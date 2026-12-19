@@ -1,0 +1,541 @@
+const el=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!
+const app=el('#app'), modal=el<HTMLDialogElement>('dialog'), root=document.documentElement
+function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem('ssc.'+key)??'null')??fallback}catch{return fallback}}
+function write(key:string,value:unknown){try{localStorage.setItem('ssc.'+key,JSON.stringify(value))}catch{say(t('Нет места в браузере для сохранения','Browser storage is full'))}}
+let ru=read('ru',!navigator.language.startsWith('en')), dark=read('dark',true), grid=read('grid',true)
+const t=(a:string,b:string)=>ru?a:b
+const h=(s:unknown)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+const icon=(n:string)=>`<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`
+const btn=(a:string,n:string,title:string,cls='')=>`<button type="button" class="square ${cls}" data-a="${a}" title="${h(title)}" aria-label="${h(title)}">${icon(n)}</button>`
+let toastTimer=0
+function say(msg:string){let e=el('#toast');e.textContent=msg;e.hidden=false;clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>e.hidden=true,5500)}
+const fail=(s:string):never=>{throw Error(s)}
+const errorText=(e:unknown)=>e instanceof TypeError?t('Сервис недоступен. Проверьте соединение и ссылку.','Service unavailable. Check your connection and link.'):String((e as Error).message||e)
+const norm=(s:string)=>s.normalize('NFC').toLowerCase()
+function path(s:string){
+ const p=s.trim().replaceAll('\\','/').replace(/^(\.\/)+/,'')
+ if(!p||/^[a-z]+:|^\/|[\x00-\x1f]/i.test(p)||p.split('/').some(v=>!v||v==='..'||v==='.'))return ''
+ return p
+}
+const folder=(s:string)=>s.slice(0,s.lastIndexOf('/')+1)
+const leaf=(s:string)=>s.split('/').pop()!
+const enc=(s:string)=>s.split('/').map(encodeURIComponent).join('/')
+const isIA=(url:string)=>/(^|\.)archive\.org$/.test(new URL(url).hostname)
+const source=(url:string)=>isIA(url)?'Internet Archive':t('Яндекс Диск','Yandex Disk')
+const noXml=()=>t('Не найден gamelist.xml. Откройте ссылку на папку системы или сборник.','No gamelist.xml found. Try the system folder or collection link.')
+type Candidate={url:string,xml:string,zip:string}
+type Item={name:string,path:string,type:string,size?:number,md5?:string}
+type Game={name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
+type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,removed?:number}
+let saved=read<Saved[]>('saved',[]), controller=new AbortController()
+function fresh(){controller.abort();controller=new AbortController();return controller.signal}
+async function request(url:string,signal:AbortSignal){
+ const res=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer'})
+ if(!res.ok)fail('HTTP '+res.status+' · '+(res.status===404?t('Файл или папка не найдены','File or folder not found'):t('Не удалось получить данные','Request failed')))
+ return res
+}
+async function textFile(url:string,signal:AbortSignal,max=64*1024*1024){
+ const r=await request(url,signal)
+ if(Number(r.headers.get('content-length'))>max){await r.body?.cancel();fail(t('Слишком большой файл','File too large'))}
+ const buf=await r.arrayBuffer()
+ if(buf.byteLength>max)fail(t('Слишком большой файл','File too large'))
+ return new TextDecoder().decode(buf)
+}
+const api='https://cloud-api.yandex.net/v1/disk/public/resources'
+class Source {
+ ia:boolean; key:string; start=''; lists=new Map<string,Promise<Item[]>>()
+ files=new Map<string,Item>(); links=new Map<string,{until:number,url:string}>()
+ constructor(public url:string,public signal:AbortSignal,public zip=''){
+  const u=new URL(url)
+  if(u.protocol!=='https:'||u.username||u.password||u.port)fail(t('Нужна публичная HTTPS-ссылка','Use a public HTTPS link'))
+  this.ia=isIA(url)
+  const m=this.ia?u.pathname.match(/^\/(?:details|download)\/([\w.-]+)(?:\/(.*))?$/):u.pathname.match(/^(\/[di]\/[^/]+)(?:\/(.*))?$/)
+  if(!m||!(this.ia?/^(www\.)?archive\.org$/:/^(disk(\.360)?\.yandex\.(ru|com|by|kz|com\.tr)|yadi\.sk)$/).test(u.hostname))throw Error(t('Поддерживаются ссылки Яндекс Диска и Internet Archive','Use a Yandex Disk or Internet Archive link'))
+  this.key=this.ia?m[1]:u.origin+m[1]
+  this.start=decodeURIComponent(m[2]||'').replace(/\/+$/,'')
+ }
+ async json(url:string){return (await request(url,this.signal)).json()}
+ async list(dir:string){
+  const k=dir.replace(/\/$/,'')
+  if(!this.lists.has(k))this.lists.set(k,this.loadFolder(k))
+  return this.lists.get(k)!
+ }
+ async loadFolder(dir:string){
+  const out:Item[]=[]
+  for(;;){
+   const q=new URLSearchParams({public_key:this.key,limit:'1000',offset:String(out.length),fields:'name,type,path,size,_embedded.total,_embedded.items.name,_embedded.items.type,_embedded.items.path,_embedded.items.size,_embedded.items.md5'})
+   if(dir)q.set('path','/'+dir)
+   const obj=await this.json(api+'?'+q)
+   if(obj.type==='file')return [{name:obj.name,path:dir,type:'file',size:obj.size}]
+   const page=obj._embedded
+   if(!page?.items)fail(noXml())
+   for(const v of page.items)out.push({...v,path:(dir?dir+'/':'')+v.name})
+   if(!page.items.length||out.length>=page.total)break
+  }
+  return out
+ }
+ archiveBase(){return 'https://archive.org/download/'+this.key+'/'}
+ async archive(){
+  this.files.clear()
+  if(this.zip){
+   const html=await textFile(this.archiveBase()+enc(this.zip)+'/',this.signal)
+   // View Archive rows contain relative member names. Never insert remote markup into the page.
+   const rows=html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)||[]
+   for(const row of rows){
+    const ref=row.match(/href="([^"]+)"/i)?.[1];if(!ref)continue
+    const u=new URL(ref,'https://archive.org'),prefix='/download/'+this.key+'/'+this.zip+'/'
+    const decoded=decodeURIComponent(u.pathname)
+    if(!decoded.startsWith(prefix))continue
+    const p=path(decoded.slice(prefix.length))
+    if(p)this.files.set(p,{path:p,name:leaf(p),type:'file',size:Number(row.match(/id="size">([0-9]+)/)?.[1])||undefined})
+   }
+  }else{
+   const meta=await this.json('https://archive.org/metadata/'+this.key)
+   if(!meta.files||meta.metadata?.['access-restricted-item']==='true')fail(t('Нет открытых файлов','No public files'))
+   for(const f of meta.files)if(f.source==='original'&&path(f.name))this.files.set(f.name,{name:leaf(f.name),type:'file',size:Number(f.size),path:f.name,md5:f.md5})
+  }
+ }
+ async discover():Promise<Candidate[]>{
+  const result:Candidate[]=[]
+  const record=(p:string)=>result.push({url:this.url,xml:p,zip:this.zip})
+  if(this.ia){
+   await this.archive()
+   const all=[...this.files.keys()].filter(p=>!this.start||p===this.start||p.startsWith(this.start+'/')||this.start.startsWith(p+'/'))
+   all.filter(p=>norm(leaf(p))==='gamelist.xml').forEach(record)
+   if(!result.length){
+    const zips=all.filter(p=>/\.zip$/i.test(p))
+    if(zips.length>12)fail(t('Укажите ссылку на один ZIP-сборник','Provide the link to one ZIP collection'))
+    for(const z of zips){this.zip=z;await this.archive();for(const p of this.files.keys())if(norm(leaf(p))==='gamelist.xml')record(p)}
+   }
+  }else{
+   let dirs=[this.start]
+   for(let depth=0;depth<=3&&dirs.length;depth++){
+    const next:string[]=[]
+    for(let i=0;i<dirs.length;i+=3)await Promise.all(dirs.slice(i,i+3).map(async dir=>{
+     const items=await this.list(dir)
+     const gl=items.find(a=>norm(a.name)==='gamelist.xml')
+     if(gl)record(gl.path)
+     else for(const f of items)if(f.type==='dir'&&!/^(media|manuals|images|videos|downloaded_images|downloaded_videos)$/i.test(f.name))next.push(f.path)
+    }))
+    dirs=next
+    if(dirs.length>100&&!result.length)fail(noXml())
+    if(dirs.length>100)break
+   }
+  }
+  if(!result.length)fail(noXml())
+  return result
+ }
+ async link(p:string){
+  if(!path(p))fail(t('Недопустимый путь','Invalid path'))
+  if(this.ia)return this.archiveBase()+(this.zip?enc(this.zip)+'/':'')+enc(p)
+  const old=this.links.get(p);if(old&&old.until>Date.now())return old.url
+  const obj=await this.json(api+'/download?'+new URLSearchParams({public_key:this.key,path:'/'+p}))
+  if(!obj.href?.startsWith('https://'))fail(t('Нет ссылки на файл','File link unavailable'))
+  this.links.set(p,{url:obj.href,until:Date.now()+240000});return String(obj.href)
+ }
+ async lookup(p:string){
+  if(this.ia)return this.files.get(p)||[...this.files.values()].find(i=>norm(i.path)===norm(p))
+  const files=await this.list(folder(p))
+  return files.find(i=>i.path===p)||files.find(i=>norm(i.path)===norm(p))
+ }
+}
+const media='image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine'.split(' ')
+const field=(g:Element,tag:string)=>g.querySelector(tag)?.textContent?.trim()||''
+const mediaPath=(g:Element,k:string)=>path(field(g,k))
+function parse(raw:string){
+ if(/<!DOCTYPE/i.test(raw))fail(t('XML с DTD не поддерживается','DTD is unsupported'))
+ const parseXML=(s:string)=>new DOMParser().parseFromString(s,'application/xml')
+ let xml=parseXML(raw)
+ if(xml.querySelector('parsererror'))xml=parseXML(raw.replace(/&(?!#\d+;|#x[\da-f]+;|\w+;)/gi,'&amp;').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,''))
+ if(xml.querySelector('parsererror')||norm(xml.documentElement.tagName)!=='gamelist')fail(t('Ошибка чтения gamelist.xml','Invalid gamelist.xml'))
+ const hidden=new Set<string>(),seen=new Set<string>(),games:Game[]=[]
+ const nodes=[...xml.documentElement.children].filter(g=>g.tagName==='game')
+ for(const n of nodes)if(/^(1|true)$/i.test(field(n,'hidden')))hidden.add(path(field(n,'path')))
+ for(const node of nodes){
+  const p=path(field(node,'path'))
+  if(!p||seen.has(p)||hidden.has(p))continue
+  seen.add(p)
+  games.push({node,path:p,name:field(node,'name')||leaf(p).replace(/\.[^.]+$/,''),year:field(node,'releasedate').slice(0,4),genre:field(node,'genre'),players:field(node,'players'),cover:['thumbnail','boxart','image','screenshot','mix','titleshot','marquee'].map(k=>mediaPath(node,k)).find(Boolean)||'',mark:''})
+ }
+ return {xml,games}
+}
+const titleMap:Record<string,string>={psx:'PlayStation',gb:'Game Boy',gbc:'Game Boy Color',nes:'NES',snes:'SNES',megadrive:'Mega Drive',n64:'Nintendo 64',psp:'PSP',sega32x:'Sega 32X',mastersystem:'Master System',gamegear:'Game Gear',segacd:'Sega CD',pcengine:'PC Engine',saturn:'Sega Saturn'}
+const titleOf=(c:Candidate)=>folder(c.xml).split('/').at(-2)||c.zip.replace(/\.zip$/i,'')||'Catalog' 
+const id=(c:Candidate)=>JSON.stringify([c.url,c.xml,c.zip])
+const findSaved=(c:Candidate)=>saved.find(s=>id(s)===id(c))
+function count(n:number){return n+' '+t(n%100>=11&&n%100<=14?'игр':n%10===1?'игра':[2,3,4].includes(n%10)?'игры':'игр',n===1?'game':'games')}
+type Catalog=ReturnType<typeof parse>&{s:Source,c:Candidate,title:string,base:string}
+let cur:Catalog|null=null,selected=new Set<string>(),shown:Game[]=[],limit=45,search='',genre='',sort='name',onlyNew=false
+let choices:Candidate[]=[],editing=-1,detail:Game|undefined
+function chrome(){
+ root.lang=ru?'ru':'en';root.dataset.theme=dark?'dark':'light'
+ el('#subtitle').textContent=t('Каталог игр','Game catalog');document.title='Save Sync · '+el('#subtitle').textContent
+ el('#options').innerHTML=`<button data-a="lang">${icon('globe')}${t('RU','EN')}</button>${btn('theme',dark?'sun':'moon',t('Сменить тему','Switch theme'),'theme-toggle')}`
+ el('footer').innerHTML=`<span>Save Sync ${t('для','for')} Batocera, KNULLI ${t('и','and')} Recalbox</span><a href="https://github.com/1DeX6/save-sync" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub ${icon('external-link')}</a>`
+}
+function home(){
+ fresh();cur=null;selected.clear();modal.close();app.className='container home';document.body.classList.remove('inCatalog');chrome()
+ app.innerHTML=`<section class="hero"><h2>${t('Открыть сборник','Open a collection')}</h2>
+ <p>${t('Вставьте публичную ссылку на Яндекс Диск или Internet Archive','Paste a public link from Yandex Disk or Internet Archive')}</p>
+ <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка','Public link')}">${btn('paste','clipboard',t('Вставить','Paste'))}</label>
+ <button class="primary">${t('Открыть','Open')} ${icon('arrow-right')}</button></form></section>
+ <div class="section"><h3>${icon('star')} ${t('Мои сборники','My collections')}</h3>${saved.length?btn('watch','refresh-cw',t('Проверить все сборники','Check all collections')):''}</div>
+ <div class="saved">${saved.map((s,i)=>`<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i%4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes?`<em>${t('Изменений','Changes')}: ${s.changes}</em>`:''}</span></button>${btn('edit:'+i,'settings-2',t('Настроить','Settings'))}</article>`).join('')}</div>
+ ${saved.length?'':`<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники','Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.','Open a link and use the bookmark in the catalog.')}</p></div></div>`}
+ <details><summary>${t('Какие ссылки подойдут?','Which links work?')}</summary><p>${t('Яндекс Диск — открытая папка с gamelist.xml и играми. Internet Archive — страница сборника с XML в папке или внутри ZIP. Для нескольких систем появится выбор. Закладки хранятся в этом браузере.','Yandex Disk — a public folder with gamelist.xml and games. Internet Archive — an item with XML in a folder or ZIP. Choose a system if several are available. Bookmarks stay in this browser.')}</p></details>`
+ el<HTMLFormElement>('#open').onsubmit=e=>{e.preventDefault();openURL(el<HTMLInputElement>('#url').value.trim())}
+ scrollTo(0,0)
+}
+function popup(title:string,html:string){
+ modal.innerHTML=`<div class="section"><h3>${h(title)}</h3>${btn('close','x',t('Закрыть','Close'))}</div>${html}`
+ if(!modal.open)modal.showModal()
+}
+let task:AbortController|undefined
+function busy(msg:string){
+ task?.abort();task=new AbortController()
+ popup(msg,`<div class="progress">${icon('loader-circle')}<span id="status">${t('Получаем список файлов…','Getting file list…')}</span></div><button data-a="close">${t('Отмена','Cancel')}</button>`)
+ return task.signal
+}
+function cancel(){task?.abort();task=undefined;modal.close()}
+modal.oncancel=cancel
+function errorPopup(e:unknown){popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
+async function openURL(url:string,known?:Candidate){
+ const sig=busy(t('Открываем сборник','Opening collection'))
+ try{
+  if(!/^https:\/\//i.test(url))fail(t('Вставьте публичную HTTPS-ссылку','Paste a public HTTPS link'))
+  const s=new Source(url,sig,known?.zip)
+  if(known&&s.ia)await s.archive()
+  const candidates=known?[known]:await s.discover()
+  sig.throwIfAborted()
+  if(candidates.length>1){
+   choices=candidates
+   popup(t('Выберите каталог','Choose catalog'),choices.map((c,i)=>`<button class="choice" data-a="choose:${i}">${icon('folder-open')}${h((c.zip?c.zip+'/':'')+c.xml)}</button>`).join(''));return
+  }
+  await enter(s,candidates[0],sig)
+ }catch(e){if(!sig.aborted)errorPopup(e)}
+}
+// Compare XML records locally without polling or storing URLs issued by providers.
+function signatures(games:Game[]){
+ return games.map(g=>{
+  let hash=0
+  for(const c of g.node.textContent||'')hash=(Math.imul(hash,31)+c.charCodeAt(0))|0
+  return [g.path,hash] as const
+ })
+}
+function snapshot(s:Saved,games:Game[],ack=false){
+ const key='seen.'+id(s),prev=read<[string,number][]>(key,[])
+ const current=signatures(games),old=new Map(prev)
+ let changes=0
+ if(!ack&&prev.length){
+  current.forEach(([p,hash],i)=>{
+   const state=!old.has(p)?'new':old.get(p)!==hash?'changed':''
+   games[i].mark=state
+   if(state)changes++
+   old.delete(p)
+  })
+ }else{
+  write(key,current)
+  for(const g of games)g.mark=''
+ }
+ s.removed=ack?0:old.size
+ s.changes=changes+s.removed;s.count=games.length;s.stamp=Date.now();write('saved',saved)
+}
+async function scan(s:Source,c:Candidate){
+ const raw=await textFile(await s.link(c.xml),s.signal)
+ const data=parse(raw),base=folder(c.xml)
+ if(s.ia){
+  const paths=new Map([...s.files.keys()].map(p=>[norm(p),p]))
+  data.games=data.games.filter(g=>paths.has(norm(base+g.path)))
+ }
+ if(!data.games.length)fail(t('Нет видимых игр в gamelist.xml','No visible games in gamelist.xml'))
+ return {...data,base,s,c}
+}
+async function enter(s:Source,c:Candidate,sig:AbortSignal){
+ el('#status').textContent=t('Читаем gamelist.xml…','Reading gamelist.xml…')
+ const data=await scan(s,c);sig.throwIfAborted()
+ const old=findSaved(c),name=field(data.xml.documentElement, "provider > system")||titleOf(c)
+ if(old)snapshot(old,data.games)
+ const refresh=cur&&id(cur.c)===id(c)
+ if(!refresh){search='';genre='';sort='name';onlyNew=false;selected.clear();history.pushState({catalog:true},'')}
+ else selected=new Set(data.games.filter(g=>selected.has(g.path)).map(g=>g.path))
+ s.signal=fresh();cur={...data,title:old?.title||titleMap[norm(name)]||name}
+ task=undefined;modal.close();catalog();scrollTo(0,0)
+}
+async function watch(){
+ const sig=busy(t('Проверяем сборники','Checking collections'));let errors:string[]=[]
+ for(const c of saved){
+  if(sig.aborted)return
+  el('#status').textContent=c.title
+  try{const s=new Source(c.url,sig,c.zip);if(s.ia)await s.archive()
+   const data=await scan(s,c);sig.throwIfAborted();snapshot(c,data.games)
+  }catch{errors.push(c.title)}
+ }
+ if(!sig.aborted){cancel();home();say(errors.length?t('Не проверены: ','Check failed: ')+errors.join(', '):t('Изменений: ','Changes: ')+saved.reduce((n,s)=>n+s.changes,0))}
+}
+function catalog(){
+ if(!cur)return
+ chrome();app.className='container catalog';document.body.classList.add('inCatalog')
+ const {c,title,games}=cur,book=findSaved(c)
+ const genres=[...new Set(games.flatMap(g=>g.genre.split(',').map(v=>v.trim()).filter(Boolean)))].sort()
+ const news=games.filter(g=>g.mark).length,removed=book?.removed||0
+ if(!news)onlyNew=false
+ if(genre&&!genres.includes(genre))genre=''
+ app.innerHTML=`<button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>
+ <div class="heading"><h2>${h(title)}</h2><span>${count(games.length)}</span><small class="provider">${icon('cloud')}${source(c.url)}</small>
+ <div class="tools">${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${btn('save','bookmark',book?t('Настроить закладку','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
+ ${news||removed?`<div class="actions">${removed?`<span>${t('Удалено','Removed')}: ${removed}</span>`:''}<button ${!news?'disabled':''} data-a="new" class="${onlyNew?'active':''}">${t('Новые и изменённые','New and changed')} · ${news}</button><button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
+ <div class="filters"><label class="input">${icon('search')}<input id="q" type="search" value="${h(search)}" placeholder="${t('Поиск по играм','Search games')}"></label>
+ <select id="genre" aria-label="${t('Жанр','Genre')}"><option value="">${t('Все жанры','All genres')}</option>${genres.map(g=>`<option ${g===genre?'selected':''}>${h(g)}</option>`).join('')}</select>
+ <select id="sort" aria-label="${t('Сортировка','Sort')}"><option value="name">${t('По названию','Name')}</option><option value="year">${t('По году','Year')}</option><option value="orig">${t('Как в сборнике','Original order')}</option></select>
+ <div class="views">${btn('grid','layout-grid',t('Плитка','Grid'),grid?'active':'')}${btn('list','list',t('Список','List'),!grid?'active':'')}</div></div>
+ <div id="games"></div><div id="bar"></div>`
+ el<HTMLInputElement>('#q').oninput=e=>{search=(e.target as HTMLInputElement).value;render()}
+ el<HTMLSelectElement>('#genre').onchange=e=>{genre=(e.target as HTMLSelectElement).value;render()}
+ el<HTMLSelectElement>('#sort').value=sort
+ el<HTMLSelectElement>('#sort').onchange=e=>{sort=(e.target as HTMLSelectElement).value;render()}
+ render()
+}
+let covers:HTMLImageElement[]=[],active=0
+const observer=new IntersectionObserver(entries=>{
+ for(const e of entries)if(e.isIntersecting){observer.unobserve(e.target);covers.push(e.target as HTMLImageElement)}
+ pump()
+},{rootMargin:'140px'})
+function pump(){
+ while(active<4&&covers.length){
+  const img=covers.shift()!,cat=cur
+  if(!img.isConnected||!cat)continue
+  active++
+  ;(async()=>{try{
+   img.src=await cat.s.link(cat.base+img.dataset.path!);await img.decode();img.classList.add('loaded')
+  }catch{img.hidden=true}finally{active--;pump()}})()
+ }
+}
+function render(){
+ if(!cur)return
+ observer.disconnect();covers=[];limit=0
+ const q=norm(search.trim())
+ shown=cur.games.filter(g=>(!onlyNew||g.mark)&&(!q||norm(g.name+' '+g.path).includes(q))&&(!genre||g.genre.split(',').map(v=>v.trim()).includes(genre)))
+ if(sort==='name')shown.sort((a,b)=>a.name.localeCompare(b.name,ru?'ru':'en',{numeric:true}))
+ if(sort==='year')shown.sort((a,b)=>b.year.localeCompare(a.year))
+ const host=el('#games');host.className=grid?'grid':'rows';host.innerHTML=shown.length?'':`<p>${t('Игр не найдено','No games found')}</p>`
+ more();bar()
+}
+function more(){
+ el('#games').querySelector('.more')?.remove()
+ const start=limit;limit=Math.min(shown.length,limit+45)
+ const frag=document.createDocumentFragment()
+ for(let i=start;i<limit;i++){
+  const g=shown[i],row=document.createElement('article')
+  row.className='game';row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b>${h(g.name)}</b>${grid?'':`<small>${h([g.year,g.genre,g.players].filter(Boolean).join(' · '))}</small>`}</span></button><input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em>${g.mark==='new'?t('Новая','New'):t('Изменена','Changed')}</em>`:''}`
+  const img=row.querySelector('img');if(img)observer.observe(img)
+  frag.append(row)
+ }
+ el('#games').append(frag)
+ if(limit<shown.length)el('#games').insertAdjacentHTML('beforeend',`<button class="more" data-a="more">${t('Показать ещё','Show more')} · ${limit} / ${shown.length}</button>`)
+}
+function bar(){
+ const n=selected.size
+ el('#bar').innerHTML=n?`<b>${t('Выбрано','Selected')}: ${n}</b><button data-a="clear">${t('Снять выбор','Clear')}</button><button class="primary" data-a="download">${icon('download')}${t('Скачать','Download')}</button>`:''
+ document.querySelectorAll<HTMLInputElement>('[data-index]').forEach(x=>x.checked=selected.has(shown[Number(x.dataset.index)].path))
+}
+function edit(i:number){
+ editing=i;const s=saved[i]
+ popup(t('Закладка','Bookmark'),`<label>${t('Название','Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><p>${h(s.url)}<br>${h(s.xml)}</p><small>${t('Проверено','Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
+ <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить','Delete')}</button><button class="primary" data-a="rename">${t('Сохранить','Save')}</button></div>`)
+}
+function showGame(g:Game){
+ detail=g
+ const get=(k:string)=>field(g.node,k)
+ const tags=['image','boxart','screenshot','video','manual','marquee','fanart','thumbnail','cartridge','boxback','titleshot','map','wheel','mix','bezel','magazine'].filter(k=>mediaPath(g.node,k))
+ popup(g.name,`<div id="preview"></div><div class="tags">${tags.map(k=>`<button data-a="media:${k}">${icon(k==='video'?'play':k==='manual'?'file-text':'image')}${h(label(k))}</button>`).join('')}</div>
+ <p>${h([g.year,g.genre,get('developer'),get('publisher'),g.players,get('region')].filter(Boolean).join(' · '))}</p><p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small>
+ <div class="actions"><button data-a="toggle">${selected.has(g.path)?t('Снять выбор','Deselect'):t('Выбрать','Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать','Download')}</button></div>`)
+ if(tags.length&&!['video','manual','magazine'].includes(tags[0]))preview(tags[0])
+}
+function label(k:string){
+ const dict:Record<string,string>={image:'Изображение',boxart:'Обложка',screenshot:'Скриншот',video:'Видео',manual:'Руководство',marquee:'Баннер',fanart:'Фон',thumbnail:'Миниатюра',cartridge:'Картридж',boxback:'Оборот',titleshot:'Заставка',map:'Карта',wheel:'Логотип',mix:'Коллаж',bezel:'Рамка',magazine:'Журнал'}
+ return ru?dict[k]||k:k[0].toUpperCase()+k.slice(1)
+}
+let previewToken=0
+async function preview(k:string){
+ const token=++previewToken,host=el('#preview'),cat=cur!,p=mediaPath(detail!.node,k)
+ host.innerHTML=icon('loader-circle')
+ try{
+  const url=await cat.s.link(cat.base+p)
+  if(token!==previewToken||!host.isConnected)return
+  if(k==='manual'||k==='magazine'){host.innerHTML=`<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${h(leaf(p))}</a>`;return}
+  const elem=document.createElement(k==='video'?'video':'img');elem.src=url
+  if(elem instanceof HTMLVideoElement){elem.controls=true;elem.playsInline=true;elem.preload='metadata'}
+  elem.onerror=()=>{if(token===previewToken)host.textContent=t('Файл недоступен','File unavailable')}
+  host.replaceChildren(elem)
+ }catch(e){if(token===previewToken)host.textContent=errorText(e)}
+}
+let batch:Game[]=[]
+function download(games:Game[]){
+ batch=games
+ const kinds=media.filter(k=>games.some(g=>mediaPath(g.node,k)))
+ popup(t('Скачать','Download')+' · '+count(games.length),`<b>${t('Включить в сборник','Include in collection')}</b><p>${t('Игры, связанные диски и gamelist.xml','Games, linked discs and gamelist.xml')}</p>
+ <div class="checks">${kinds.map(k=>`<label><input type="checkbox" name="media" value="${k}" ${k==='image'?'checked':''}>${label(k)}</label>`).join('')}</div>
+ <div class="actions"><button data-a="files">${t('По файлам','Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP','Download ZIP')}</button></div>
+ <p class="hint">${t('Для больших игр используйте «По файлам». Сохраняйте пути из списка.','For large games choose individual files. Preserve the paths shown.')}</p>`)
+}
+function refs(text:string,p:string){
+ const ext=norm(p.split('.').pop()!),lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#'))
+ const bad=()=>fail(t('Повреждён список дисков: ','Invalid disc list: ')+p)
+ if(ext==='ccd')return [leaf(p).slice(0,-4)+'.img']
+ if(ext==='m3u')return lines.length?lines:bad()
+ if(ext==='cue'){
+  const files=lines.filter(x=>/^FILE\s/i.test(x)).map(x=>{const m=x.match(/^FILE\s+(?:"([^"]+)"|(\S+))\s+\S+$/i);return m?m[1]||m[2]:bad()})
+  return files.length?files:bad()
+ }
+ const n=Number(lines.shift());if(!n||lines.length!==n)bad()
+ return lines.map((x,i)=>{const m=x.match(/^(\d+)\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))\s+\d+$/);return m&&Number(m[1])===i+1?m[2]||m[3]:bad()})
+}
+function makeXML(cat:Catalog,games:Game[],kinds:string[]){
+ const doc=document.implementation.createDocument('','gameList')
+ for(const g of games){
+  const node=doc.importNode(g.node,true)
+  for(const child of [...node.children]){
+   const k=child.tagName
+   if(k==='path')child.textContent='./'+g.path
+   else if(media.includes(k)){
+    if(!kinds.includes(k)||!mediaPath(g.node,k))child.remove()
+    else child.textContent='./'+mediaPath(g.node,k)
+   }
+  }
+  doc.documentElement.append(node)
+ }
+ return new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc))
+}
+type Planned={name:string,size:number,url:string}
+async function plan(cat:Catalog,games:Game[],kinds:string[],signal:AbortSignal){
+ const files=new Map<string,Planned>(),visiting=new Set<string>()
+ const s=new Source(cat.c.url,signal,cat.c.zip)
+ s.files=cat.s.files
+ async function add(p:string){
+  signal.throwIfAborted()
+  if(!path(p)||visiting.has(p)||visiting.size>32||norm(p)==='gamelist.xml')fail(t('Некорректная ссылка: ','Invalid reference: ')+p)
+  if(files.has(p))return
+  visiting.add(p)
+  el('#status').textContent=p
+  const info=await s.lookup(cat.base+p)
+  if(!info||info.type!=='file')throw Error(t('Не найден файл: ','Missing file: ')+p)
+  const url=await s.link(info.path)
+  if(/\.(m3u|gdi|ccd|cue)$/i.test(p)){
+   const content=await textFile(url,signal,1024*1024)
+   for(const name of refs(content,p)){
+    const rel=path(name);if(!rel)fail(t('Недоступный путь: ','Invalid path: ')+name)
+    await add(folder(p)+rel)
+   }
+   if(/\.ccd$/i.test(p)){const sub=p.slice(0,-4)+'.sub';if(await s.lookup(cat.base+sub))await add(sub)}
+  }
+  visiting.delete(p);files.set(p,{name:p,size:info.size||0,url})
+ }
+ for(const game of games){
+  await add(game.path)
+  for(const k of kinds){const p=mediaPath(game.node,k);if(p)await add(p)}
+ }
+ signal.throwIfAborted()
+ return {files:[...files.values()],xml:makeXML(cat,games,kinds)}
+}
+declare const fflate:{Zip:new(cb:(err:Error|null,chunk:Uint8Array,last:boolean)=>void)=>{add:(entry:ZipEntry)=>void,end:()=>void},ZipPassThrough:new(n:string)=>ZipEntry}
+type ZipEntry={push:(data:Uint8Array,final?:boolean)=>void}
+type Output={write:(chunk:Uint8Array)=>Promise<void>,close:()=>Promise<void>,abort:()=>Promise<void>}
+const makeBlob=(chunks:Uint8Array[],type:string)=>new Blob(chunks as BlobPart[],{type})
+function saveBlob(blob:Blob,name:string){
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+async function pack(files:Planned[],xml:Uint8Array,name:string,signal:AbortSignal,writer?:Output){
+ const chunks:Uint8Array[]=[],max=writer?3900*1048576:180*1048576
+ const tooBig=()=>fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».','Collection too large for this browser. Choose individual files.'))
+ if(files.length>60000||files.reduce((sum,f)=>sum+f.size,0)+xml.length>max)tooBig()
+ let size=0,flush=Promise.resolve()
+ const zip=new fflate.Zip((err,chunk)=>{if(err)throw err;size+=chunk.length;if(size>max)tooBig()
+  if(writer)flush=flush.then(()=>writer.write(chunk));else chunks.push(chunk)})
+ const list=new fflate.ZipPassThrough('gamelist.xml');zip.add(list);list.push(xml,true);await flush
+ for(const [i,file] of files.entries()){
+  signal.throwIfAborted()
+  const res=await request(file.url,signal)
+  if(!res.body||/text\/html/i.test(res.headers.get('content-type')||''))throw Error(file.name)
+  const rd=res.body.getReader(),entry=new fflate.ZipPassThrough(file.name);zip.add(entry)
+  let n=0
+  for(;;){
+   const {value,done}=await rd.read()
+   if(done)break
+   n+=value.length
+   if(value.length+size>max){await rd.cancel();tooBig()}
+   entry.push(value);await flush
+   el('#status').textContent=`${i+1}/${files.length} · ${file.name} · ${(n/1048576).toFixed(1)} MB`
+  }
+  if(!n||(file.size&&n!==file.size))throw Error(t('Неполный файл: ','Incomplete file: ')+file.name)
+  entry.push(new Uint8Array(),true);await flush
+ }
+ zip.end();await flush;signal.throwIfAborted()
+ if(writer)await writer.close();else saveBlob(makeBlob(chunks,'application/zip'),name)
+}
+let xmlOut=new Uint8Array() as Uint8Array
+async function prepare(asZip:boolean){
+ const cat=cur!,kinds=[...modal.querySelectorAll<HTMLInputElement>('input:checked')].map(e=>e.value)
+ const name=cat.title.replace(/[^\p{L}\p{N} _-]/gu,'_')+'.zip'
+ const sig=busy(t('Проверка файлов','Checking files'))
+ let writer:Output|undefined
+ try{
+  if(asZip&&'showSaveFilePicker' in window){
+   const handle=await (window as any).showSaveFilePicker({suggestedName:name})
+   writer=await handle.createWritable()
+  }
+  const {files,xml}=await plan(cat,batch,kinds,sig)
+  if(asZip){
+   await pack(files,xml,name,sig,writer);cancel();say(t('ZIP сформирован','ZIP prepared'))
+  }else{
+   xmlOut=xml
+   popup(t('Сохранить файлы','Save files'),`<button data-a="xml">${icon('download')}gamelist.xml</button>`+files.map(f=>`<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''))
+  }
+ }catch(e){await writer?.abort().catch(()=>{});if(!sig.aborted){if((e as Error).name==='AbortError')cancel();else errorPopup(e)}}
+}
+el('h1').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('h1').click()}}
+document.onchange=e=>{const input=e.target as HTMLInputElement
+ if(input.dataset.index){const p=shown[+input.dataset.index].path;input.checked?selected.add(p):selected.delete(p);bar()}}
+document.onclick=async e=>{
+ const target=(e.target as Element).closest<HTMLElement>('[data-a]');if(!target)return
+ const [action,arg]=target.dataset.a!.split(':'),c=cur
+ switch(action){
+  case 'theme':dark=!dark;write('dark',dark);chrome();break
+  case 'lang':ru=!ru;write('ru',ru);if(c)catalog();else{const u=el<HTMLInputElement>('#url').value;home();el<HTMLInputElement>('#url').value=u}break
+  case 'paste':try{el<HTMLInputElement>('#url').value=await navigator.clipboard.readText()}catch{el('#url').focus();say(t('Вставьте ссылку вручную','Paste your link manually'))}break
+  case 'close':cancel();break
+  case 'choose':{const k=choices[+arg];openURL(k.url,k);break}
+  case 'saved':{const k=saved[+arg];openURL(k.url,k);break}
+  case 'watch':watch();break
+  case 'back':history.back();break
+  case 'refresh':if(c)openURL(c.c.url,c.c);break
+  case 'edit':edit(+arg);break
+  case 'save':if(c){
+   const old=findSaved(c.c);if(old){edit(saved.indexOf(old));break}
+   const book={...c.c,title:c.title,count:c.games.length,stamp:Date.now(),changes:0}
+   saved.push(book);snapshot(book,c.games);catalog();say(t('Добавлено в «Мои сборники»','Collection saved'))
+  }break
+  case 'rename':case 'delete':{
+   const s=saved[editing]
+   if(action==='delete'){
+    if(!confirm(t('Удалить закладку?','Delete bookmark?')))break
+    saved.splice(editing,1);write('seen.'+id(s),[])
+   }else{s.title=el<HTMLInputElement>('#rename').value.trim()||s.title;if(c)c.title=s.title}
+   write('saved',saved);cancel();c?catalog():home();break}
+  case 'seen':if(c){const s=findSaved(c.c);if(s)snapshot(s,c.games,true);catalog()}break
+  case 'new':onlyNew=!onlyNew;catalog();break
+  case 'grid':case 'list':grid=action==='grid';write('grid',grid);catalog();break
+  case 'more':more();break
+  case 'game':showGame(shown[+arg]);break
+  case 'media':preview(arg);break
+  case 'toggle':if(detail){const p=detail.path;selected.has(p)?selected.delete(p):selected.add(p);cancel();bar()}break
+  case 'clear':selected.clear();bar();break
+  case 'single':if(detail)download([detail]);break
+  case 'download':if(c)download(c.games.filter(g=>selected.has(g.path)));break
+  case 'zip':case 'files':prepare(action==='zip');break
+  case 'xml':saveBlob(makeBlob([xmlOut],'application/xml'),'gamelist.xml');break
+ }
+}
+window.onpopstate=()=>{cancel();home()}
+modal.onclose=()=>{if(!modal.open)modal.replaceChildren()}
+home()
