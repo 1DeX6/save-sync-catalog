@@ -197,20 +197,17 @@ class Source {
     }
 }
 const media = 'image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine'.split(' ');
-const field = (g, tag)=>g.querySelector(tag)?.textContent?.trim() || '';
-const storedMedia = read('downloadMedia', [
-    'image'
-]);
-const downloadMedia = new Set(Array.isArray(storedMedia) ? media.filter((k)=>storedMedia.includes(k)) : [
-    'image'
-]);
+const field = (g, tag) => g.querySelector(tag)?.textContent?.trim() || '';
+const storedMedia = read('downloadMedia', ['image']);
+const downloadMedia = new Set(Array.isArray(storedMedia) ? media.filter(k => storedMedia.includes(k)) : ['image']);
 function rememberMedia(kind, checked) {
-    if (!media.includes(kind)) return;
-    if (checked) downloadMedia.add(kind);
-    else downloadMedia.delete(kind);
-    write('downloadMedia', [
-        ...downloadMedia
-    ]);
+    if (!media.includes(kind))
+        return;
+    if (checked)
+        downloadMedia.add(kind);
+    else
+        downloadMedia.delete(kind);
+    write('downloadMedia', [...downloadMedia]);
 }
 const mediaPath = (g, k) => path(field(g, k));
 function parse(raw) {
@@ -259,9 +256,7 @@ function chrome(animateSun = false) {
     if (animateSun && !dark) {
         const sun = theme.querySelector('svg');
         if (sun) {
-            sun.querySelectorAll('.sun-rays line').forEach((line, i)=>{
-                line.style.animationDelay = (i + 8) % 16 * .03 + 's';
-            });
+            sun.querySelectorAll('.sun-rays line').forEach((line, i) => { line.style.animationDelay = (((i + 8) % 16) * .03) + 's'; });
             sun.classList.add('sun-rays-anim');
         }
     }
@@ -280,21 +275,21 @@ function home() {
  <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка', 'Public link')}">${btn('paste', 'clipboard', t('Вставить', 'Paste'))}</label>
  <button class="primary">${t('Открыть', 'Open')} ${icon('arrow-right')}</button></form></section>
  <div class="section"><h3>${icon('star')} ${t('Мои сборники', 'My collections')}</h3>${saved.length ? btn('watch', 'refresh-cw', t('Проверить все сборники', 'Check all collections')) : ''}</div>
- <div class="saved">${saved.map((s, i)=>`<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes ? `<em>${t('Изменений', 'Changes')}: ${s.changes}</em>` : ''}</span></button>${btn('edit:' + i, 'settings-2', t('Настроить', 'Settings'))}</article>`).join('')}</div>
+ <div class="saved">${saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes ? `<em>${t('Изменений', 'Changes')}: ${s.changes}</em>` : ''}</span></button>${btn('edit:' + i, 'settings-2', t('Настроить', 'Settings'))}</article>`).join('')}</div>
  ${saved.length ? '' : `<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники', 'Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.', 'Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Яндекс Диск — открытая папка с gamelist.xml и играми. Internet Archive — страница сборника с XML в папке или внутри ZIP. Для нескольких систем появится выбор. Закладки хранятся в этом браузере.', 'Yandex Disk — a public folder with gamelist.xml and games. Internet Archive — an item with XML in a folder or ZIP. Choose a system if several are available. Bookmarks stay in this browser.')}</p></details>`;
-    el('#open').onsubmit = (e)=>{
-        e.preventDefault();
-        openURL(el('#url').value.trim());
-    };
+    el('#open').onsubmit = e => { e.preventDefault(); openURL(el('#url').value.trim()); };
     scrollTo(0, 0);
 }
 function popup(title, html, game = false) {
+    activeImageGallery?.close();
+    resetMediaPreview();
     modal.classList.toggle('game-dialog', game);
     startedOnBackdrop = false;
     modal.innerHTML = `<div class="section modal-head"><h3 id="modal-title">${h(title)}</h3>${btn('close', 'x', t('Закрыть', 'Close'))}</div>${html}`;
     modal.scrollTop = 0;
-    if (!modal.open) modal.showModal();
+    if (!modal.open)
+        modal.showModal();
 }
 let task;
 function busy(msg, files = false) {
@@ -303,28 +298,22 @@ function busy(msg, files = false) {
     popup(msg, `<div class="progress">${icon('loader-circle')}${files ? `<div class="file-progress"><strong id="file-progress-count" role="status">${t('Ищем файлы и зависимости…', 'Looking up files and dependencies…')}</strong><span id="status"></span><small id="file-progress-size"></small></div>` : `<span id="status">${t('Получаем список файлов…', 'Getting file list…')}</span>`}</div><button data-a="close">${t('Отмена', 'Cancel')}</button>`);
     return task.signal;
 }
-function cancel() {
-    task?.abort();
-    task = undefined;
-    modal.close();
-}
+function cancel() { task?.abort(); task = undefined; modal.close(); }
 modal.oncancel = cancel;
 let startedOnBackdrop = false;
 function outsideGameDialog(e) {
-    if (!modal.open || !modal.classList.contains('game-dialog') || e.target !== modal) return false;
+    if (!modal.open || !modal.classList.contains('game-dialog') || e.target !== modal)
+        return false;
     const { left, top, right, bottom } = modal.getBoundingClientRect();
     return e.clientX < left || e.clientX >= right || e.clientY < top || e.clientY >= bottom;
 }
-modal.addEventListener('pointerdown', (e)=>{
-    startedOnBackdrop = e.isPrimary && e.button === 0 && outsideGameDialog(e);
-});
-modal.addEventListener('pointercancel', ()=>{
-    startedOnBackdrop = false;
-});
-modal.addEventListener('click', (e)=>{
+modal.addEventListener('pointerdown', e => { startedOnBackdrop = e.isPrimary && e.button === 0 && outsideGameDialog(e); });
+modal.addEventListener('pointercancel', () => { startedOnBackdrop = false; });
+modal.addEventListener('click', e => {
     const startedOutside = startedOnBackdrop;
     startedOnBackdrop = false;
-    if (e.detail > 0 && startedOutside && outsideGameDialog(e)) cancel();
+    if (e.detail > 0 && startedOutside && outsideGameDialog(e))
+        cancel();
 });
 function errorPopup(e) { popup(t('Не удалось выполнить операцию', 'Operation failed'), `<p>${h(errorText(e))}</p><button data-a="close">OK</button>`); }
 async function openURL(url, known) {
@@ -550,122 +539,262 @@ function edit(i) {
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить', 'Delete')}</button><button class="primary" data-a="rename">${t('Сохранить', 'Save')}</button></div>`);
 }
 function displayRegion(value) {
-    switch(value.trim().toLowerCase()){
+    switch (value.trim().toLowerCase()) {
         case 'us':
-        case 'usa':
-            return t('США', 'USA');
+        case 'usa': return t('США', 'USA');
         case 'jp':
         case 'jpn':
-        case 'japan':
-            return t('Япония', 'Japan');
+        case 'japan': return t('Япония', 'Japan');
         case 'eu':
         case 'eur':
-        case 'europe':
-            return t('Европа', 'Europe');
+        case 'europe': return t('Европа', 'Europe');
         case 'asi':
-        case 'asia':
-            return t('Азия', 'Asia');
+        case 'asia': return t('Азия', 'Asia');
         case 'wor':
-        case 'world':
-            return t('Весь мир', 'Worldwide');
-        default:
-            return value.trim();
+        case 'world': return t('Весь мир', 'Worldwide');
+        default: return value.trim();
     }
 }
+const gameMediaKinds = ['image', 'boxart', 'screenshot', 'video', 'manual', 'marquee', 'fanart', 'thumbnail', 'cartridge', 'boxback', 'titleshot', 'map', 'wheel', 'mix', 'bezel', 'magazine'];
+function galleryImages(g) {
+    const seen = new Set();
+    return gameMediaKinds.filter(k => {
+        const p = mediaPath(g.node, k);
+        if (['video', 'manual', 'magazine'].includes(k) || !/[.](png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(p) || seen.has(p))
+            return false;
+        seen.add(p);
+        return true;
+    });
+}
+function galleryIndex(current, delta, length) { return (current + delta + length) % length; }
 function showGame(g) {
     detail = g;
-    const get = (k)=>field(g.node, k);
+    const get = (k) => field(g.node, k);
     const meta = [
-        [
-            t('Год', 'Year'),
-            g.year
-        ],
-        [
-            t('Жанр', 'Genre'),
-            g.genre
-        ],
-        [
-            t('Разработчик', 'Developer'),
-            get('developer')
-        ],
-        [
-            t('Издатель', 'Publisher'),
-            get('publisher')
-        ],
-        [
-            t('Игроков', 'Players'),
-            g.players.replace(/^(\d+)\s*-\s*(\d+)$/, '$1–$2')
-        ],
-        [
-            t('Регион', 'Region'),
-            displayRegion(get('region'))
-        ]
-    ].filter(([, value])=>value.trim());
-    const tags = [
-        'image',
-        'boxart',
-        'screenshot',
-        'video',
-        'manual',
-        'marquee',
-        'fanart',
-        'thumbnail',
-        'cartridge',
-        'boxback',
-        'titleshot',
-        'map',
-        'wheel',
-        'mix',
-        'bezel',
-        'magazine'
-    ].filter((k)=>mediaPath(g.node, k));
-    popup(g.name, `<div class="game-body">${tags.length ? `<div class="game-media"><div id="preview"></div><div class="tags">${tags.map((k)=>`<button data-a="media:${k}">${icon(k === 'video' ? 'play' : k === 'manual' ? 'file-text' : 'image')}${h(label(k))}</button>`).join('')}</div></div>` : ''}<div class="game-info">
- ${meta.length ? `<dl class="game-meta">${meta.map(([label1, value])=>`<div><dt>${h(label1)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>` : ''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
+        [t('Год', 'Year'), g.year],
+        [t('Жанр', 'Genre'), g.genre],
+        [t('Разработчик', 'Developer'), get('developer')],
+        [t('Издатель', 'Publisher'), get('publisher')],
+        [t('Игроков', 'Players'), g.players.replace(/^(\d+)\s*-\s*(\d+)$/, '$1–$2')],
+        [t('Регион', 'Region'), displayRegion(get('region'))]
+    ].filter(([, value]) => value.trim());
+    const tags = gameMediaKinds.filter(k => mediaPath(g.node, k));
+    popup(g.name, `<div class="game-body">${tags.length ? `<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k => `<button data-a="media:${k}">${icon(k === 'video' ? 'play' : k === 'manual' ? 'file-text' : 'image')}${h(label(k))}</button>`).join('')}</div></div>` : ''}<div class="game-info">
+ ${meta.length ? `<dl class="game-meta">${meta.map(([label, value]) => `<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>` : ''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path) ? t('Снять выбор', 'Deselect') : t('Выбрать', 'Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать', 'Download')}</button></div>`, true);
-    if (tags.length && ![
-        'video',
-        'manual',
-        'magazine'
-    ].includes(tags[0])) preview(tags[0]);
+    if (tags.length && !['video', 'manual', 'magazine'].includes(tags[0]))
+        preview(tags[0]);
 }
 function label(k) {
     const dict = { image: 'Изображение', boxart: 'Обложка', screenshot: 'Скриншот', video: 'Видео', manual: 'Руководство', marquee: 'Баннер', fanart: 'Фон', thumbnail: 'Миниатюра', cartridge: 'Картридж', boxback: 'Оборот', titleshot: 'Заставка', map: 'Карта', wheel: 'Логотип', mix: 'Коллаж', bezel: 'Рамка', magazine: 'Журнал' };
     return ru ? dict[k] || k : k[0].toUpperCase() + k.slice(1);
 }
-let previewToken = 0;
-async function preview(k) {
-    const token = ++previewToken, host = el('#preview'), cat = cur, p = mediaPath(detail.node, k);
-    host.innerHTML = icon('loader-circle');
+async function readManualFile(url, filename, signal) {
+    const pdf = /[.]pdf$/i.test(filename), max = 128 * 1024 * 1024;
+    if (!pdf && !/[.]txt$/i.test(filename))
+        fail(t('Поддерживаются руководства PDF и TXT', 'Manuals must be PDF or TXT'));
+    const res = await request(url, signal);
+    if (Number(res.headers.get('content-length')) > max) {
+        await res.body?.cancel();
+        fail(t('Руководство превышает 128 МиБ', 'Manual exceeds 128 MiB'));
+    }
+    if (!res.body || /text\/html/i.test(res.headers.get('content-type') || '')) {
+        await res.body?.cancel();
+        return fail(t('Руководство недоступно', 'Manual unavailable'));
+    }
+    const reader = res.body.getReader(), chunks = [];
+    let size = 0;
     try {
+        for (;;) {
+            const { value, done } = await reader.read();
+            if (done)
+                break;
+            size += value.length;
+            if (size > max) {
+                await reader.cancel();
+                fail(t('Руководство превышает 128 МиБ', 'Manual exceeds 128 MiB'));
+            }
+            chunks.push(value);
+        }
+    }
+    finally {
+        reader.releaseLock();
+    }
+    signal.throwIfAborted();
+    if (!size)
+        fail(t('Руководство недоступно', 'Manual unavailable'));
+    const blob = makeBlob(chunks, pdf ? 'application/pdf' : 'text/plain');
+    if (pdf && !new TextDecoder().decode(await blob.slice(0, 1024).arrayBuffer()).includes('%PDF-'))
+        fail(t('Некорректный PDF', 'Invalid PDF'));
+    return blob;
+}
+let previewToken = 0, manualRequest, manualUrl = '', activeImageGallery;
+function resetMediaPreview() {
+    previewToken++;
+    manualRequest?.abort();
+    manualRequest = undefined;
+    if (manualUrl) {
+        const old = manualUrl;
+        manualUrl = '';
+        window.setTimeout(() => URL.revokeObjectURL(old), 60000);
+    }
+}
+async function preview(k, restoreFocus = false) {
+    const host = el('#preview'), cat = cur, game = detail;
+    if (!host || !cat || !game)
+        return;
+    const p = mediaPath(game.node, k);
+    if (!p)
+        return;
+    resetMediaPreview();
+    const token = previewToken, alive = () => token === previewToken && host.isConnected;
+    host.innerHTML = icon('loader-circle');
+    const manualCtrl = k === 'manual' ? new AbortController() : undefined;
+    if (manualCtrl)
+        manualRequest = manualCtrl;
+    try {
+        if (manualCtrl && !/[.](pdf|txt)$/i.test(p))
+            return fail(t('Поддерживаются руководства PDF и TXT', 'Manuals must be PDF or TXT'));
         const url = await cat.s.link(cat.base + p);
-        if (token !== previewToken || !host.isConnected)
+        if (!alive())
             return;
-        if (k === 'manual' || k === 'magazine') {
+        if (manualCtrl) {
+            host.textContent = t('Загрузка руководства…', 'Loading manual…');
+            const blob = await readManualFile(url, p, manualCtrl.signal);
+            if (!alive())
+                return;
+            manualUrl = URL.createObjectURL(blob);
+            host.innerHTML = `<div class="manual-file">${h(leaf(p))}</div><div class="manual-actions"><a href="${h(manualUrl)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${t('Открыть', 'Open')}</a><a href="${h(manualUrl)}" download="${h(leaf(p))}">${icon('download')}${t('Скачать', 'Download')}</a></div>`;
+            return;
+        }
+        if (k === 'magazine') {
             host.innerHTML = `<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${h(leaf(p))}</a>`;
             return;
         }
         const elem = document.createElement(k === 'video' ? 'video' : 'img');
         elem.src = url;
+        elem.setAttribute('referrerpolicy', 'no-referrer');
+        elem.onerror = () => { if (alive())
+            host.textContent = t('Файл недоступен', 'File unavailable'); };
         if (elem instanceof HTMLVideoElement) {
             elem.controls = true;
             elem.playsInline = true;
             elem.preload = 'metadata';
+            host.replaceChildren(elem);
+            return;
         }
-        elem.onerror = () => { if (token === previewToken)
-            host.textContent = t('Файл недоступен', 'File unavailable'); };
-        host.replaceChildren(elem);
+        elem.alt = '';
+        if (!/[.](png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(p)) {
+            host.replaceChildren(elem);
+            return;
+        }
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'zoom-trigger';
+        button.dataset.a = 'imagezoom:' + k;
+        button.setAttribute('aria-label', t('Открыть изображение на весь экран', 'Open image full screen'));
+        button.append(elem);
+        host.replaceChildren(button);
+        if (restoreFocus)
+            button.focus({ preventScroll: true });
     }
     catch (e) {
-        if (token === previewToken)
+        if (alive())
             host.textContent = errorText(e);
     }
+    finally {
+        if (manualCtrl && manualRequest === manualCtrl)
+            manualRequest = undefined;
+    }
+}
+function showImageGallery(k) {
+    const game = detail, cat = cur, host = el('#preview');
+    if (!game || !cat || !host || activeImageGallery?.open)
+        return;
+    const choices = galleryImages(game);
+    if (!choices.length)
+        return;
+    const initialPath = mediaPath(game.node, k);
+    let i = Math.max(0, choices.findIndex(kind => mediaPath(game.node, kind) === initialPath)), serial = 0;
+    const box = document.createElement('dialog');
+    activeImageGallery = box;
+    box.className = 'image-gallery';
+    box.setAttribute('aria-label', t('Просмотр изображений', 'Image viewer'));
+    box.innerHTML = `<div class="gallery-head"><div class="gallery-caption" role="status"></div><button type="button" class="square gallery-close" autofocus aria-label="${t('Закрыть', 'Close')}">${icon('x')}</button></div><div class="gallery-stage"></div>${choices.length > 1 ? `<div class="gallery-nav"><button type="button" class="square gallery-prev" aria-label="${t('Предыдущее', 'Previous')}">${icon('arrow-left')}</button><button type="button" class="square gallery-next" aria-label="${t('Следующее', 'Next')}">${icon('arrow-right')}</button></div>` : ''}`;
+    const stage = box.querySelector('.gallery-stage'), caption = box.querySelector('.gallery-caption');
+    async function show() {
+        const req = ++serial, kind = choices[i];
+        caption.textContent = label(kind) + ' · ' + (i + 1) + ' / ' + choices.length;
+        stage.textContent = t('Загрузка изображения…', 'Loading image…');
+        const valid = () => box.open && req === serial;
+        try {
+            const url = await cat.s.link(cat.base + mediaPath(game.node, kind));
+            if (!valid())
+                return;
+            const image = document.createElement('img');
+            image.alt = label(kind);
+            image.referrerPolicy = 'no-referrer';
+            image.draggable = false;
+            image.onload = () => { if (valid())
+                stage.replaceChildren(image); };
+            image.onerror = () => { if (valid())
+                stage.textContent = t('Не удалось загрузить изображение', 'Image could not be loaded'); };
+            image.src = url;
+        }
+        catch (e) {
+            if (valid())
+                stage.textContent = errorText(e);
+        }
+    }
+    function step(delta) { if (choices.length < 2)
+        return; i = galleryIndex(i, delta, choices.length); void show(); }
+    box.querySelector('.gallery-close').onclick = () => box.close();
+    const prev = box.querySelector('.gallery-prev'), next = box.querySelector('.gallery-next');
+    if (prev)
+        prev.onclick = () => step(-1);
+    if (next)
+        next.onclick = () => step(1);
+    box.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        step(e.key === 'ArrowLeft' ? -1 : 1);
+    } });
+    let touch;
+    stage.addEventListener('pointerdown', e => { if (e.isPrimary && e.pointerType !== 'mouse') {
+        touch = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        stage.setPointerCapture(e.pointerId);
+    } });
+    stage.addEventListener('pointercancel', () => { touch = undefined; });
+    stage.addEventListener('pointerup', e => {
+        if (!touch || touch.id !== e.pointerId)
+            return;
+        const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+        touch = undefined;
+        if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.3)
+            step(dx < 0 ? 1 : -1);
+    });
+    const trigger = document.activeElement;
+    box.addEventListener('close', () => {
+        serial++;
+        box.remove();
+        if (activeImageGallery === box)
+            activeImageGallery = undefined;
+        if (!modal.open || !host.isConnected || detail !== game || cur !== cat)
+            return;
+        if (mediaPath(game.node, choices[i]) === initialPath && trigger instanceof HTMLElement && trigger.isConnected)
+            trigger.focus({ preventScroll: true });
+        else
+            void preview(choices[i], true);
+    }, { once: true });
+    document.body.append(box);
+    box.showModal();
+    void show();
 }
 let batch = [];
 function download(games) {
     batch = games;
-    const kinds = media.filter((k)=>games.some((g)=>mediaPath(g.node, k)));
+    const kinds = media.filter(k => games.some(g => mediaPath(g.node, k)));
     popup(t('Скачать', 'Download') + ' · ' + count(games.length), `<b>${t('Включить в сборник', 'Include in collection')}</b><p>${t('Игры, связанные диски и gamelist.xml', 'Games, linked discs and gamelist.xml')}</p>
- <div class="checks">${kinds.map((k)=>`<label><input type="checkbox" name="media" value="${k}" ${downloadMedia.has(k) ? 'checked' : ''}>${label(k)}</label>`).join('')}</div>
+ <div class="checks">${kinds.map(k => `<label><input type="checkbox" name="media" value="${k}" ${downloadMedia.has(k) ? 'checked' : ''}>${label(k)}</label>`).join('')}</div>
  <div class="actions"><button data-a="files">${t('По файлам', 'Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP', 'Download ZIP')}</button></div>
  <p class="hint">${t('Для больших игр используйте «По файлам». Сохраняйте пути из списка.', 'For large games choose individual files. Preserve the paths shown.')}</p>`);
 }
@@ -758,39 +887,49 @@ function saveBlob(blob, name) {
 }
 function setZipProgress(current, total, name, bytes) {
     const count = el('#file-progress-count'), label = current + t(' из ', ' of ') + total;
-    if (count.textContent !== label) count.textContent = label;
+    if (count.textContent !== label)
+        count.textContent = label;
     const path = el('#status');
-    if (path.textContent !== name) path.textContent = name;
+    if (path.textContent !== name)
+        path.textContent = name;
     const size = el('#file-progress-size'), value = bytes ? (bytes / 1048576).toFixed(1) + t(' МиБ', ' MiB') : '';
-    if (size.textContent !== value) size.textContent = value;
+    if (size.textContent !== value)
+        size.textContent = value;
 }
 async function pack(files, xml, name, signal, writer) {
     const chunks = [], max = writer ? 3900 * 1048576 : 180 * 1048576;
-    const tooBig = ()=>fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».', 'Collection too large for this browser. Choose individual files.'));
-    if (files.length > 60000 || files.reduce((sum, f)=>sum + f.size, 0) + xml.length > max) tooBig();
+    const tooBig = () => fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».', 'Collection too large for this browser. Choose individual files.'));
+    if (files.length > 60000 || files.reduce((sum, f) => sum + f.size, 0) + xml.length > max)
+        tooBig();
     let size = 0, flush = Promise.resolve();
-    const zip = new fflate.Zip((err, chunk)=>{
-        if (err) throw err;
+    const zip = new fflate.Zip((err, chunk) => {
+        if (err)
+            throw err;
         size += chunk.length;
-        if (size > max) tooBig();
-        if (writer) flush = flush.then(()=>writer.write(chunk));
-        else chunks.push(chunk);
+        if (size > max)
+            tooBig();
+        if (writer)
+            flush = flush.then(() => writer.write(chunk));
+        else
+            chunks.push(chunk);
     });
     const list = new fflate.ZipPassThrough('gamelist.xml');
     zip.add(list);
     list.push(xml, true);
     await flush;
-    for (const [i, file] of files.entries()){
+    for (const [i, file] of files.entries()) {
         signal.throwIfAborted();
         setZipProgress(i + 1, files.length, file.name, 0);
         const res = await request(file.url, signal);
-        if (!res.body || /text\/html/i.test(res.headers.get('content-type') || '')) throw Error(file.name);
+        if (!res.body || /text\/html/i.test(res.headers.get('content-type') || ''))
+            throw Error(file.name);
         const rd = res.body.getReader(), entry = new fflate.ZipPassThrough(file.name);
         zip.add(entry);
         let n = 0;
-        for(;;){
+        for (;;) {
             const { value, done } = await rd.read();
-            if (done) break;
+            if (done)
+                break;
             n += value.length;
             if (value.length + size > max) {
                 await rd.cancel();
@@ -801,29 +940,28 @@ async function pack(files, xml, name, signal, writer) {
             signal.throwIfAborted();
             setZipProgress(i + 1, files.length, file.name, n);
         }
-        if (!n || file.size && n !== file.size) throw Error(t('Неполный файл: ', 'Incomplete file: ') + file.name);
+        if (!n || (file.size && n !== file.size))
+            throw Error(t('Неполный файл: ', 'Incomplete file: ') + file.name);
         entry.push(new Uint8Array(), true);
         await flush;
     }
     zip.end();
     await flush;
     signal.throwIfAborted();
-    if (writer) await writer.close();
-    else saveBlob(makeBlob(chunks, 'application/zip'), name);
+    if (writer)
+        await writer.close();
+    else
+        saveBlob(makeBlob(chunks, 'application/zip'), name);
 }
 let xmlOut = new Uint8Array();
 async function prepare(asZip) {
-    const cat = cur, kinds = [
-        ...modal.querySelectorAll('input:checked')
-    ].map((e)=>e.value);
+    const cat = cur, kinds = [...modal.querySelectorAll('input:checked')].map(e => e.value);
     const name = cat.title.replace(/[^\p{L}\p{N} _-]/gu, '_') + '.zip';
     const sig = busy(t('Проверка файлов', 'Checking files'), true);
     let writer;
     try {
         if (asZip && 'showSaveFilePicker' in window) {
-            const handle = await window.showSaveFilePicker({
-                suggestedName: name
-            });
+            const handle = await window.showSaveFilePicker({ suggestedName: name });
             writer = await handle.createWritable();
         }
         const { files, xml } = await plan(cat, batch, kinds, sig);
@@ -832,15 +970,19 @@ async function prepare(asZip) {
             await pack(files, xml, name, sig, writer);
             cancel();
             say(t('ZIP сформирован', 'ZIP prepared'));
-        } else {
-            xmlOut = xml;
-            popup(t('Сохранить файлы', 'Save files'), `<button data-a="xml">${icon('download')}gamelist.xml</button>` + files.map((f)=>`<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''));
         }
-    } catch (e) {
-        await writer?.abort().catch(()=>{});
+        else {
+            xmlOut = xml;
+            popup(t('Сохранить файлы', 'Save files'), `<button data-a="xml">${icon('download')}gamelist.xml</button>` + files.map(f => `<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''));
+        }
+    }
+    catch (e) {
+        await writer?.abort().catch(() => { });
         if (!sig.aborted) {
-            if (e.name === 'AbortError') cancel();
-            else errorPopup(e);
+            if (e.name === 'AbortError')
+                cancel();
+            else
+                errorPopup(e);
         }
     }
 }
@@ -848,7 +990,7 @@ el('h1').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
     el('h1').click();
 } };
-document.onchange = (e)=>{
+document.onchange = e => {
     const input = e.target;
     if (input instanceof HTMLInputElement && input.type === 'checkbox' && input.name === 'media' && modal.contains(input)) {
         rememberMedia(input.value, input.checked);
@@ -977,6 +1119,9 @@ document.onclick = async (e) => {
         case 'media':
             preview(arg);
             break;
+        case 'imagezoom':
+            showImageGallery(arg);
+            break;
         case 'toggle':
             if (detail) {
                 const p = detail.path;
@@ -1007,6 +1152,9 @@ document.onclick = async (e) => {
     }
 };
 window.onpopstate = () => { cancel(); home(); };
-modal.onclose = () => { if (!modal.open)
-    modal.replaceChildren(); };
+modal.onclose = () => { if (!modal.open) {
+    activeImageGallery?.close();
+    resetMediaPreview();
+    modal.replaceChildren();
+} };
 home();
