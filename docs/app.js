@@ -265,7 +265,7 @@ function chrome(animateSun = false) {
             sun.classList.add('sun-rays-anim');
         }
     }
-    el('footer').innerHTML = `<span>Save Sync ${t('для', 'for')} Batocera, KNULLI ${t('и', 'and')} Recalbox</span><a href="https://github.com/1DeX6/save-sync" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub ${icon('external-link')}</a>`;
+    el('footer').innerHTML = `<span>${t("Save Sync для Batocera, KNULLI и Recalbox: облачная синхронизация сохранений, копирование и загрузка ромов.", "Save Sync for Batocera, KNULLI and Recalbox: cloud save synchronization, ROM copying and downloads.")}</span><a href="https://github.com/1DeX6/save-sync" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub ${icon('external-link')}</a>`;
 }
 function home() {
     fresh();
