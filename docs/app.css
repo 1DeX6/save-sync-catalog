@@ -90,6 +90,7 @@ em{background:var(--strong);color:var(--btn);font-size:12px;font-style:normal}
 .filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;margin:18px 0 25px}
 .views{gap:6px}.filters select{height:100%;width:100%;text-overflow:ellipsis}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min)),1fr));--tile-min:clamp(110px,12vw,120px);gap:22px 14px}
+@media(min-width:920px){.grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 .game{position:relative;min-width:0}
 .card{display:block;width:100%;height:100%;text-align:left;background:var(--panel);border:none;border-radius:10px;padding:7px;overflow:hidden;font-weight:400}
 @media(hover:hover) and (pointer:fine){.card:hover{background:var(--raised)}}
