@@ -194,9 +194,9 @@ function popup(title:string,html:string,game=false){
  if(!modal.open)modal.showModal()
 }
 let task:AbortController|undefined
-function busy(msg:string){
+function busy(msg:string,files=false){
  task?.abort();task=new AbortController()
- popup(msg,`<div class="progress">${icon('loader-circle')}<span id="status">${t('Получаем список файлов…','Getting file list…')}</span></div><button data-a="close">${t('Отмена','Cancel')}</button>`)
+ popup(msg,`<div class="progress">${icon('loader-circle')}${files?`<div class="file-progress"><strong id="file-progress-count" role="status">${t('Ищем файлы и зависимости…','Looking up files and dependencies…')}</strong><span id="status"></span><small id="file-progress-size"></small></div>`:`<span id="status">${t('Получаем список файлов…','Getting file list…')}</span>`}</div><button data-a="close">${t('Отмена','Cancel')}</button>`)
  return task.signal
 }
 function cancel(){task?.abort();task=undefined;modal.close()}
@@ -461,6 +461,14 @@ const makeBlob=(chunks:Uint8Array[],type:string)=>new Blob(chunks as BlobPart[],
 function saveBlob(blob:Blob,name:string){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
+function setZipProgress(current:number,total:number,name:string,bytes:number){
+ const count=el('#file-progress-count'),label=current+t(' из ',' of ')+total
+ if(count.textContent!==label)count.textContent=label
+ const path=el('#status')
+ if(path.textContent!==name)path.textContent=name
+ const size=el('#file-progress-size'),value=bytes?(bytes/1048576).toFixed(1)+t(' МиБ',' MiB'):''
+ if(size.textContent!==value)size.textContent=value
+}
 async function pack(files:Planned[],xml:Uint8Array,name:string,signal:AbortSignal,writer?:Output){
  const chunks:Uint8Array[]=[],max=writer?3900*1048576:180*1048576
  const tooBig=()=>fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».','Collection too large for this browser. Choose individual files.'))
@@ -471,6 +479,7 @@ async function pack(files:Planned[],xml:Uint8Array,name:string,signal:AbortSigna
  const list=new fflate.ZipPassThrough('gamelist.xml');zip.add(list);list.push(xml,true);await flush
  for(const [i,file] of files.entries()){
   signal.throwIfAborted()
+  setZipProgress(i+1,files.length,file.name,0)
   const res=await request(file.url,signal)
   if(!res.body||/text\/html/i.test(res.headers.get('content-type')||''))throw Error(file.name)
   const rd=res.body.getReader(),entry=new fflate.ZipPassThrough(file.name);zip.add(entry)
@@ -481,7 +490,8 @@ async function pack(files:Planned[],xml:Uint8Array,name:string,signal:AbortSigna
    n+=value.length
    if(value.length+size>max){await rd.cancel();tooBig()}
    entry.push(value);await flush
-   el('#status').textContent=`${i+1}/${files.length} · ${file.name} · ${(n/1048576).toFixed(1)} MB`
+   signal.throwIfAborted()
+   setZipProgress(i+1,files.length,file.name,n)
   }
   if(!n||(file.size&&n!==file.size))throw Error(t('Неполный файл: ','Incomplete file: ')+file.name)
   entry.push(new Uint8Array(),true);await flush
@@ -493,7 +503,7 @@ let xmlOut=new Uint8Array() as Uint8Array
 async function prepare(asZip:boolean){
  const cat=cur!,kinds=[...modal.querySelectorAll<HTMLInputElement>('input:checked')].map(e=>e.value)
  const name=cat.title.replace(/[^\p{L}\p{N} _-]/gu,'_')+'.zip'
- const sig=busy(t('Проверка файлов','Checking files'))
+ const sig=busy(t('Проверка файлов','Checking files'),true)
  let writer:Output|undefined
  try{
   if(asZip&&'showSaveFilePicker' in window){
@@ -502,6 +512,7 @@ async function prepare(asZip:boolean){
   }
   const {files,xml}=await plan(cat,batch,kinds,sig)
   if(asZip){
+   el('#modal-title').textContent=t('Создание ZIP','Creating ZIP')
    await pack(files,xml,name,sig,writer);cancel();say(t('ZIP сформирован','ZIP prepared'))
   }else{
    xmlOut=xml
