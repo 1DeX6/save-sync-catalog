@@ -25,7 +25,7 @@ const source=(url:string)=>isIA(url)?'Internet Archive':t('Яндекс Диск
 const noXml=()=>t('Не найден gamelist.xml. Откройте ссылку на папку системы или сборник.','No gamelist.xml found. Try the system folder or collection link.')
 type Candidate={url:string,xml:string,zip:string}
 type Item={name:string,path:string,type:string,size?:number,md5?:string}
-type Game={name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
+type Game={size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
 type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,removed?:number}
 let saved=read<Saved[]>('saved',[]), controller=new AbortController()
 function fresh(){controller.abort();controller=new AbortController();return controller.signal}
@@ -43,6 +43,7 @@ async function textFile(url:string,signal:AbortSignal,max=64*1024*1024){
 }
 const api='https://cloud-api.yandex.net/v1/disk/public/resources'
 class Source {
+ private folderItems=new Map<string,Item>()
  ia:boolean; key:string; start=''; lists=new Map<string,Promise<Item[]>>()
  files=new Map<string,Item>(); links=new Map<string,{until:number,url:string}>()
  constructor(public url:string,public signal:AbortSignal,public zip=''){
@@ -72,6 +73,7 @@ class Source {
    for(const v of page.items)out.push({...v,path:(dir?dir+'/':'')+v.name})
    if(!page.items.length||out.length>=page.total)break
   }
+  for(const item of out)this.folderItems.set(item.path,item)
   return out
  }
  archiveBase(){return 'https://archive.org/download/'+this.key+'/'}
@@ -136,7 +138,7 @@ class Source {
  async lookup(p:string){
   if(this.ia)return this.files.get(p)||[...this.files.values()].find(i=>norm(i.path)===norm(p))
   const files=await this.list(folder(p))
-  return files.find(i=>i.path===p)||files.find(i=>norm(i.path)===norm(p))
+  return this.folderItems.get(p)||files.find(i=>norm(i.path)===norm(p))
  }
 }
 const media='image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine'.split(' ')
@@ -281,8 +283,12 @@ async function scan(s:Source,c:Candidate){
  const raw=await textFile(await s.link(c.xml),s.signal)
  const data=parse(raw),base=folder(c.xml)
  if(s.ia){
-  const paths=new Map([...s.files.keys()].map(p=>[norm(p),p]))
-  data.games=data.games.filter(g=>paths.has(norm(base+g.path)))
+  const paths=new Map([...s.files.values()].map(item=>[norm(item.path),item]))
+  data.games=data.games.filter(g=>{
+   const item=s.files.get(base+g.path)||paths.get(norm(base+g.path))
+   g.size=item?.size
+   return !!item
+  })
  }
  if(!data.games.length)fail(t('Нет видимых игр в gamelist.xml','No visible games in gamelist.xml'))
  return {...data,base,s,c}
@@ -349,7 +355,7 @@ function pump(){
 }
 function render(){
  if(!cur)return
- observer.disconnect();covers=[];limit=0
+ observer.disconnect();sizeObserver.disconnect();sizeQueue.length=0;covers=[];limit=0
  const q=norm(search.trim())
  shown=cur.games.filter(g=>(!onlyNew||g.mark)&&(!q||norm(g.name+' '+g.path).includes(q))&&(!genre||g.genre.split(',').map(v=>v.trim()).includes(genre)))
  if(sort==='name')shown.sort((a,b)=>a.name.localeCompare(b.name,ru?'ru':'en',{numeric:true}))
@@ -362,14 +368,53 @@ function getManualPath(g:Game){
  const p=mediaPath(g.node,'manual')
  return /[.](pdf|txt)$/i.test(p)?p:''
 }
+function romSize(bytes:number|undefined){
+ if(!bytes||!Number.isFinite(bytes)||bytes<0)return ''
+ const units=ru?['Б','КБ','МБ','ГБ','ТБ']:['B','KB','MB','GB','TB']
+ let i=0
+ while(bytes>=1024&&i<units.length-1){bytes/=1024;i++}
+ return bytes.toFixed(i?1:0)+' '+units[i]
+}
+function romMeta(g:Game){
+ const info=[/^\d{4}$/.test(g.year)&&g.year!=='0000'?g.year:'',romSize(g.size)]
+ if(!grid)info.push(g.genre,g.players?t('Игроки: ','Players: ')+g.players:'')
+ return info.filter(Boolean).join(' · ')
+}
+// Yandex lists are cached per directory. Only resolve metadata near the viewport.
+const sizeQueue:HTMLElement[]=[]
+let sizing=0
+const sizeObserver=new IntersectionObserver(entries=>{
+ for(const e of entries)if(e.isIntersecting){
+  sizeObserver.unobserve(e.target)
+  sizeQueue.push(e.target as HTMLElement)
+ }
+ fillSizes()
+},{rootMargin:'160px'})
+function fillSizes(){
+ while(sizeQueue.length&&sizing<2){
+  const label=sizeQueue.shift()!,cat=cur
+  if(!cat||!label.isConnected)continue
+  const g=shown[Number(label.dataset.rom)]
+  if(!g)continue
+  sizing++
+  cat.s.lookup(cat.base+g.path).then(item=>{
+   if(item?.type==='file'){
+    g.size=item.size
+    if(label.isConnected&&cur===cat)label.textContent=romMeta(g)
+   }
+  }).catch(()=>{/* A missing size must not interrupt browsing. */}).finally(()=>{sizing--;fillSizes()})
+ }
+}
 function more(){
  el('#games').querySelector('.more')?.remove()
  const start=limit;limit=Math.min(shown.length,limit+45)
  const frag=document.createDocumentFragment()
  for(let i=start;i<limit;i++){
   const g=shown[i],row=document.createElement('article'),manual=getManualPath(g)
-  row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b>${h(g.name)}</b>${grid?'':`<small>${h([g.year,g.genre,g.players].filter(Boolean).join(' · '))}</small>`}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em>${g.mark==='new'?t('Новая','New'):t('Изменена','Changed')}</em>`:''}`
+  const desc=grid?'':field(g.node,'desc')
+  row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small data-rom="${i}">${h(romMeta(g))}</small>${desc?`<span class="rom-desc">${h(desc)}</span>`:''}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em>${g.mark==='new'?t('Новая','New'):t('Изменена','Changed')}</em>`:''}`
   const img=row.querySelector('img');if(img)observer.observe(img)
+  if(cur&&!cur.s.ia&&g.size===undefined)sizeObserver.observe(row.querySelector('[data-rom]')!)
   frag.append(row)
  }
  el('#games').append(frag)
