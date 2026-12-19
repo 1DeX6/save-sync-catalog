@@ -379,12 +379,30 @@ function edit(i:number){
  popup(t('Закладка','Bookmark'),`<label>${t('Название','Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка','Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр','Game list')}</dt><dd>${h(s.xml)}</dd></div></dl><small>${t('Проверено','Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить','Delete')}</button><button class="primary" data-a="rename">${t('Сохранить','Save')}</button></div>`)
 }
+function displayRegion(value:string){
+ switch(value.trim().toLowerCase()){
+  case 'us':case 'usa':return t('США','USA')
+  case 'jp':case 'jpn':case 'japan':return t('Япония','Japan')
+  case 'eu':case 'eur':case 'europe':return t('Европа','Europe')
+  case 'asi':case 'asia':return t('Азия','Asia')
+  case 'wor':case 'world':return t('Весь мир','Worldwide')
+  default:return value.trim()
+ }
+}
 function showGame(g:Game){
  detail=g
  const get=(k:string)=>field(g.node,k)
+ const meta=[
+  [t('Год','Year'),g.year],
+  [t('Жанр','Genre'),g.genre],
+  [t('Разработчик','Developer'),get('developer')],
+  [t('Издатель','Publisher'),get('publisher')],
+  [t('Игроков','Players'),g.players.replace(/^(\d+)\s*-\s*(\d+)$/,'$1–$2')],
+  [t('Регион','Region'),displayRegion(get('region'))]
+ ].filter(([,value])=>value.trim())
  const tags=['image','boxart','screenshot','video','manual','marquee','fanart','thumbnail','cartridge','boxback','titleshot','map','wheel','mix','bezel','magazine'].filter(k=>mediaPath(g.node,k))
  popup(g.name,`<div class="game-body">${tags.length?`<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k=>`<button data-a="media:${k}">${icon(k==='video'?'play':k==='manual'?'file-text':'image')}${h(label(k))}</button>`).join('')}</div></div>`:''}<div class="game-info">
- <p class="game-meta">${h([g.year,g.genre,get('developer'),get('publisher'),g.players,get('region')].filter(Boolean).join(' · '))}</p><p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
+ ${meta.length?`<dl class="game-meta">${meta.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>`:''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path)?t('Снять выбор','Deselect'):t('Выбрать','Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать','Download')}</button></div>`,true)
  if(tags.length&&!['video','manual','magazine'].includes(tags[0]))preview(tags[0])
 }

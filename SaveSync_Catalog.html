@@ -223,6 +223,13 @@ dialog:has(.file-progress){width:min(94vw,860px)}
 .bookmark-source dt .icon{width:17px;height:17px;color:var(--accent)}
 .bookmark-source dd{min-width:0;margin:0;color:var(--muted);overflow-wrap:anywhere;user-select:text}
 @media(max-width:480px){.bookmark-source>div{grid-template-columns:minmax(0,1fr);gap:2px}.bookmark-source dd{padding-inline-start:23px}}
+
+.game-info .game-meta{margin:0 0 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;color:var(--ink)}
+.game-meta div{min-width:0;overflow-wrap:anywhere}
+.game-meta dt,.game-meta dd{display:inline;margin:0}
+.game-meta dt{font-weight:550;color:var(--muted)}
+.game-meta dt::after{content:":\00a0"}
+@media(max-width:480px){.game-info .game-meta{grid-template-columns:minmax(0,1fr);gap:4px}}
 </style><style>#ssSky{--ss-rider-opacity:.28;--ss-sky-cutout:#0f172a;position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;color:#aab4d1}
 [data-theme="light"] #ssSky{--ss-rider-opacity:.30;color:#526b91;--ss-sky-cutout:#DCE8F4}
 #ssSky svg[data-character="goku"]{--ss-rider-base-opacity:.23}
@@ -965,9 +972,58 @@ function edit(i) {
     popup(t('Закладка', 'Bookmark'), `<label>${t('Название', 'Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка', 'Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр', 'Game list')}</dt><dd>${h(s.xml)}</dd></div></dl><small>${t('Проверено', 'Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить', 'Delete')}</button><button class="primary" data-a="rename">${t('Сохранить', 'Save')}</button></div>`);
 }
+function displayRegion(value) {
+    switch(value.trim().toLowerCase()){
+        case 'us':
+        case 'usa':
+            return t('США', 'USA');
+        case 'jp':
+        case 'jpn':
+        case 'japan':
+            return t('Япония', 'Japan');
+        case 'eu':
+        case 'eur':
+        case 'europe':
+            return t('Европа', 'Europe');
+        case 'asi':
+        case 'asia':
+            return t('Азия', 'Asia');
+        case 'wor':
+        case 'world':
+            return t('Весь мир', 'Worldwide');
+        default:
+            return value.trim();
+    }
+}
 function showGame(g) {
     detail = g;
     const get = (k)=>field(g.node, k);
+    const meta = [
+        [
+            t('Год', 'Year'),
+            g.year
+        ],
+        [
+            t('Жанр', 'Genre'),
+            g.genre
+        ],
+        [
+            t('Разработчик', 'Developer'),
+            get('developer')
+        ],
+        [
+            t('Издатель', 'Publisher'),
+            get('publisher')
+        ],
+        [
+            t('Игроков', 'Players'),
+            g.players.replace(/^(\d+)\s*-\s*(\d+)$/, '$1–$2')
+        ],
+        [
+            t('Регион', 'Region'),
+            displayRegion(get('region'))
+        ]
+    ].filter(([, value])=>value.trim());
     const tags = [
         'image',
         'boxart',
@@ -987,14 +1043,7 @@ function showGame(g) {
         'magazine'
     ].filter((k)=>mediaPath(g.node, k));
     popup(g.name, `<div class="game-body">${tags.length ? `<div class="game-media"><div id="preview"></div><div class="tags">${tags.map((k)=>`<button data-a="media:${k}">${icon(k === 'video' ? 'play' : k === 'manual' ? 'file-text' : 'image')}${h(label(k))}</button>`).join('')}</div></div>` : ''}<div class="game-info">
- <p class="game-meta">${h([
-        g.year,
-        g.genre,
-        get('developer'),
-        get('publisher'),
-        g.players,
-        get('region')
-    ].filter(Boolean).join(' · '))}</p><p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
+ ${meta.length ? `<dl class="game-meta">${meta.map(([label1, value])=>`<div><dt>${h(label1)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>` : ''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path) ? t('Снять выбор', 'Deselect') : t('Выбрать', 'Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать', 'Download')}</button></div>`, true);
     if (tags.length && ![
         'video',
