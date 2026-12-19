@@ -199,3 +199,13 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
  #theme-toggle{transition:none}
  #theme-toggle .sun-rays-anim .sun-rays line{animation:none;stroke-dashoffset:0}
 }
+
+/* Keep file progress steady between lookup and ZIP creation. */
+dialog:has(.file-progress){width:min(94vw,860px)}
+.progress:has(.file-progress)>.file-progress{flex:1;grid-template-columns:minmax(0,1fr)}
+.file-progress #file-progress-count{block-size:1.25em;overflow:hidden}
+.file-progress #status{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;block-size:2.8em;line-height:1.4;overflow:hidden;overflow-wrap:anywhere}
+.file-progress #file-progress-size{display:block;block-size:1.4em;line-height:1.4}
+@media(max-width:600px){
+ .file-progress #file-progress-count{block-size:2.5em}
+}
