@@ -1,0 +1,51 @@
+#ssSky{--ss-rider-opacity:.28;--ss-sky-cutout:#0f172a;position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;color:#aab4d1}
+[data-theme="light"] #ssSky{--ss-rider-opacity:.30;color:#526b91;--ss-sky-cutout:#DCE8F4}
+#ssSky svg[data-character="goku"]{--ss-rider-base-opacity:.23}
+#ssSky svg[data-character="tao"]{--ss-rider-base-opacity:.33}
+[data-theme="light"] #ssSky svg[data-character="goku"]{--ss-rider-base-opacity:.28}
+[data-theme="light"] #ssSky svg[data-character="tao"]{--ss-rider-base-opacity:.40}
+#ssSky .ss-char-light{display:none} #ssSky .ss-char-dark{display:inline} [data-theme="light"] #ssSky .ss-char-light{display:inline} [data-theme="light"] #ssSky .ss-char-dark{display:none}
+#ssSky svg[data-character]{filter:none;--ss-rider-opacity:calc(var(--ss-rider-base-opacity) * var(--ss-preview-opacity,1))}
+/* In-dialog sky sample; independent of the background flight scheduler. */
+.ss-rider-scene{position:relative;height:116px;overflow:hidden;border-radius:12px;margin:0 0 12px;background:#0f172a;color:#aab4d1;--ss-sky-cutout:#0f172a;pointer-events:none}
+[data-theme="light"] .ss-rider-scene{background:#DCE8F4;color:#526b91;--ss-sky-cutout:#DCE8F4}
+.ss-rider-scene svg{position:absolute;display:block;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.25;stroke-opacity:.72}
+.ss-rider-scene svg[data-character="goku"]{--ss-rider-base-opacity:.23}
+.ss-rider-scene svg[data-character="tao"]{--ss-rider-base-opacity:.33}
+[data-theme="light"] .ss-rider-scene svg[data-character="goku"]{--ss-rider-base-opacity:.28}
+[data-theme="light"] .ss-rider-scene svg[data-character="tao"]{--ss-rider-base-opacity:.40}
+.ss-rider-scene .ss-char-light{display:none} .ss-rider-scene .ss-char-dark{display:inline} [data-theme="light"] .ss-rider-scene .ss-char-light{display:inline} [data-theme="light"] .ss-rider-scene .ss-char-dark{display:none}
+.ss-rider-scene svg[data-character]{filter:none;--ss-rider-opacity:calc(var(--ss-rider-base-opacity) * var(--ss-preview-opacity,1))}
+.ss-rider-scene .ss-sample-track{position:absolute;inset:0 0 0 0;animation:ssSampleFlight 12s linear infinite alternate}
+.ss-rider-scene .ss-sample-rider{left:0;top:50%;height:60px;transform:translateY(-50%);opacity:var(--ss-rider-opacity);z-index:1}
+@keyframes ssSampleFlight{from{transform:translateX(8%)}to{transform:translateX(calc(92% - 88px))}}
+@media(prefers-reduced-motion:reduce){.ss-rider-scene .ss-sample-track{animation:none;transform:translateX(40%)}}
+/* Temporary rider preview, using the confirmation dialog styling. */
+.ss-rider-preview.ss-dialog-shade{background:transparent;pointer-events:none}
+.ss-rider-preview .ss-dialog{pointer-events:auto}
+.ss-rider-preview h3{display:flex;align-items:center;gap:10px}
+.ss-rider-preview h3 img{width:28px;height:28px;flex:none}
+.ss-rider-tabs{display:flex;gap:8px;margin-bottom:16px}
+.ss-rider-tabs button{flex:1;border:0;border-radius:12px;padding:10px;background:var(--bg-hover);color:var(--text-primary);font:inherit;cursor:pointer}
+.ss-rider-tabs button[aria-pressed=true]{background:var(--accent);color:#fff}
+.ss-rider-control{display:block;margin:12px 0;color:var(--text-primary);font-size:14px}
+.ss-rider-control span{display:flex;justify-content:space-between;gap:12px}
+.ss-rider-control output{color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.ss-rider-control input{display:block;width:100%;margin:8px 0 0;accent-color:var(--accent);cursor:pointer}
+.ss-rider-preview .ss-dialog-actions button{width:100%;margin:0}
+@media(max-width:600px){.ss-rider-preview .ss-dialog{padding:18px;border-radius:18px}.ss-rider-preview h3{font-size:18px}}
+
+#ssSky svg{position:absolute;display:block;overflow:hidden;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.25;stroke-opacity:.72;pointer-events:none}
+/* Sky motion uses compositor-friendly transforms; no background polling. */
+#ssSky .ss-drift{animation:ssCloudDrift var(--ss-duration) ease-in-out var(--ss-delay) infinite alternate;transform:translateX(var(--ss-from)) scaleX(var(--ss-flip))}
+@keyframes ssCloudDrift{from{transform:translateX(var(--ss-from)) scaleX(var(--ss-flip))}to{transform:translateX(var(--ss-to)) scaleX(var(--ss-flip))}}
+#ssSky .ss-flight-zone{position:absolute;overflow:hidden;pointer-events:none;z-index:1}
+#ssSky .ss-cloud-far{z-index:0}
+#ssSky .ss-cloud-near{z-index:2}
+#ssSky > svg[data-rider="1"]{z-index:1}
+#ssSky .ss-flight{animation:ssRiderFlight var(--ss-duration) linear var(--ss-delay) both;transform:translateX(var(--ss-from)) scaleX(var(--ss-flip));opacity:0}
+@keyframes ssRiderFlight{0%{transform:translateX(var(--ss-from)) scaleX(var(--ss-flip));opacity:0}8%{opacity:var(--ss-rider-opacity)}92%{opacity:var(--ss-rider-opacity)}100%{transform:translateX(var(--ss-to)) scaleX(var(--ss-flip));opacity:0}}
+#ssSky.ss-paused .ss-drift,#ssSky.ss-paused .ss-flight{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){#ssSky .ss-drift,#ssSky .ss-flight{animation:none!important}}
+
+.container {position:relative;z-index:1;}
