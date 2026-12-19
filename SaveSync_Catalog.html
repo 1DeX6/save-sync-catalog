@@ -30,7 +30,7 @@ h1{font-size:clamp(22px,2vw,30px);color:var(--accent);letter-spacing:-.7px;user-
 h1 svg{width:52px;height:auto}
 [data-theme=light] h1 svg{filter:brightness(.58) saturate(1.8)}
 #subtitle{font-size:19px;border-left:1px solid var(--line);padding-left:22px;margin-left:10px}
-#options{gap:4px}#options .theme-toggle{border-left:1px solid var(--line);border-radius:0;padding-left:21px}
+#options{gap:4px;margin-inline-end:44px}
 .container{margin:0 auto;width:min(94%,1660px)}
 .home{width:min(90%,1060px);padding:clamp(52px,9vh,132px) 0 60px}
 .hero{text-align:center;margin:0 auto clamp(48px,8vh,92px);max-width:900px}
@@ -111,7 +111,7 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
 }
 @media(max-width:600px){
  header{height:66px}#subtitle{display:none}h1{gap:7px}h1 svg{width:39px}
- #options button,#options .theme-toggle{padding:7px;gap:6px}
+ #options button{padding:7px;gap:6px}
  .home{padding:48px 0 36px}.hero{margin-bottom:36px}.hero p{margin:12px auto 20px}
  form{flex-direction:column;gap:10px}form .primary{padding:12px;font-size:17px}form .input{padding:4px 6px 4px 12px;gap:8px;font-size:16px}
  .empty{padding:18px;gap:14px}.empty b{font-size:16px}.empty p,footer,.savedMain small{font-size:13px}
@@ -186,6 +186,24 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
 .file-progress span,.file-progress small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .file-progress :empty{display:none}
 .progress:has(.file-progress){align-items:flex-start}
+
+/* Floating theme control from the main Save Sync panel. */
+#theme-toggle{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);line-height:1;transition:transform .2s ease;-webkit-tap-highlight-color:transparent}
+#theme-toggle svg{width:32px;height:32px;flex:none}
+#theme-toggle .theme-sun{width:48px;height:48px}
+@media(hover:hover){#theme-toggle:hover{transform:scale(1.12)}}
+#theme-toggle:active{transform:scale(.82)}
+#theme-toggle .sun-rays-anim .sun-rays line{stroke-dasharray:1;stroke-dashoffset:1;animation:catalogSunRay .3s ease-out forwards}
+@keyframes catalogSunRay{to{stroke-dashoffset:0}}
+@media(max-width:600px){
+ #theme-toggle{top:max(5px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right))}
+ #theme-toggle svg{width:26px;height:26px}
+ #theme-toggle .theme-sun{width:36px;height:36px}
+}
+@media(prefers-reduced-motion:reduce){
+ #theme-toggle{transition:none}
+ #theme-toggle .sun-rays-anim .sun-rays line{animation:none;stroke-dashoffset:0}
+}
 </style><style>#ssSky{--ss-rider-opacity:.28;--ss-sky-cutout:#0f172a;position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;color:#aab4d1}
 [data-theme="light"] #ssSky{--ss-rider-opacity:.30;color:#526b91;--ss-sky-cutout:#DCE8F4}
 #ssSky svg[data-character="goku"]{--ss-rider-base-opacity:.23}
@@ -371,6 +389,7 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
 </symbol></svg>
 <div id="ssSky" aria-hidden="true"></div>
+<button type="button" id="theme-toggle" data-a="theme" aria-label="Включить светлую тему"></button>
 <header><div class="header-brand"><h1 tabindex="0"><svg width="37" height="33" viewBox="0 0 380 341" xmlns="http://www.w3.org/2000/svg" style="color:var(--accent);flex-shrink:0">
         <g transform="translate(0,341) scale(0.1,-0.1)" fill="#98a9ff"><path d="M1725 3260 c-344 -73 -625 -291 -764 -593 -21 -45 -41 -89 -44 -98 -4 -11 -23 -18 -65 -22 -70 -8 -207 -49 -277 -85 -231 -116 -415 -341 -484 -592 -74 -271 -23 -594 129 -815 91 -132 242 -259 373 -313 121 -50 110 -55 204 93 45 72 82 137 82 146 1 11 -18 23 -57 38 -84 30 -168 88 -237 162 -237 254 -225 645 26 889 118 115 267 177 454 188 l110 7 7 60 c11 89 35 160 84 256 133 258 411 413 709 396 121 -7 195 -26 300 -77 139 -67 258 -186 330 -330 42 -84 54 -124 69 -218 l12 -77 104 -12 c173 -19 301 -77 408 -185 199 -201 246 -495 121 -747 -70 -142 -217 -271 -356 -312 -24 -7 -43 -18 -43 -26 0 -7 37 -74 81 -148 91 -151 75 -142 182 -100 328 130 555 485 557 871 1 369 -199 704 -515 860 -49 24 -121 51 -160 60 -38 9 -76 19 -83 23 -8 3 -25 38 -38 76 -106 305 -411 558 -757 629 -109 23 -344 20 -462 -4z"/><path fill-rule="evenodd" d="M1510 2125 a375 375 0 1 0 750 0 a375 375 0 1 0 -750 0 Z M1885.00 2195.00 L1903.10 2149.92 L1951.57 2146.63 L1914.29 2115.48 L1926.15 2068.37 L1885.00 2094.20 L1843.85 2068.37 L1855.71 2115.48 L1818.43 2146.63 L1866.90 2149.92 Z"/><path d="M1734 1743 A411 411 0 0 1 2030 1740 V1041 l-32 -17 c-67 -35 -217 -27 -250 14 -10 11 -13 100 -14 375 Z"/><path d="M974 1903 c-164 -202 -174 -215 -174 -234 0 -21 20 -28 98 -31 l54 -3 -2 -189 c-1 -233 -5 -226 117 -226 131 0 123 -14 123 220 l0 200 63 0 c63 0 104 16 96 38 -9 26 -261 332 -274 332 -8 0 -53 -48 -101 -107z"/><path d="M2576 1994 c-14 -13 -16 -47 -16 -215 l0 -199 -63 0 c-62 0 -87 -11 -87 -37 0 -13 221 -285 253 -311 23 -19 33 -11 133 108 170 202 167 197 154 219 -9 18 -20 21 -75 21 l-65 0 0 198 c0 243 6 232 -128 232 -69 0 -94 -4 -106 -16z"/><path d="M1393 1225 c-23 -10 -44 -35 -78 -94 -40 -69 -51 -81 -73 -81 -48 0 -105 -21 -131 -48 -15 -15 -93 -138 -175 -274 -160 -268 -178 -315 -162 -419 17 -113 109 -203 222 -218 33 -5 455 -6 939 -4 976 5 930 1 1007 71 22 20 49 54 60 76 29 56 35 157 15 227 -18 61 -284 512 -322 546 -28 25 -84 43 -132 43 -23 0 -37 7 -46 23 -8 12 -29 48 -47 79 -47 79 -69 88 -219 88 l-121 0 0 -34 c0 -23 8 -44 25 -62 107 -115 -17 -250 -240 -262 -95 -5 -173 7 -230 35 -49 24 -104 84 -111 119 -7 37 19 99 47 115 14 7 19 21 19 49 l0 40 -107 0 c-69 -1 -119 -6 -140 -15z m851 -419 c42 -17 76 -61 76 -97 0 -60 -102 -117 -182 -103 -74 14 -128 62 -128 113 0 26 38 71 74 87 40 17 118 18 160 0z m420 0 c39 -16 76 -60 76 -91 0 -12 -10 -35 -22 -50 -58 -74 -208 -74 -266 0 -38 48 -23 97 42 136 37 23 121 25 170 5z"/></g>
       </svg>Save Sync</h1><span id="subtitle"></span></div><div id="options"></div></header>
@@ -607,12 +626,28 @@ const findSaved = (c) => saved.find(s => id(s) === id(c));
 function count(n) { return n + ' ' + t(n % 100 >= 11 && n % 100 <= 14 ? 'игр' : n % 10 === 1 ? 'игра' : [2, 3, 4].includes(n % 10) ? 'игры' : 'игр', n === 1 ? 'game' : 'games'); }
 let cur = null, selected = new Set(), shown = [], limit = 45, search = '', genre = '', sort = 'name', onlyNew = false;
 let choices = [], editing = -1, detail;
-function chrome() {
+const THEME_ICON_SUN = "<svg class=\"theme-sun\" width=\"1em\" height=\"1em\" aria-hidden=\"true\" style=\"display:block\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"30.4 24.1 464.0 464.0\" transform=\"rotate(180)\"><g class=\"sun-rays\" stroke=\"#ffb300\" stroke-width=\"16\" stroke-linecap=\"round\"><line pathLength=\"1\" x1=\"262.4\" y1=\"80.1\" x2=\"262.4\" y2=\"34.1\"/><line pathLength=\"1\" x1=\"329.7\" y1=\"93.5\" x2=\"338.9\" y2=\"71.3\"/><line pathLength=\"1\" x1=\"386.8\" y1=\"131.6\" x2=\"419.3\" y2=\"99.1\"/><line pathLength=\"1\" x1=\"425.0\" y1=\"188.7\" x2=\"447.1\" y2=\"179.6\"/><line pathLength=\"1\" x1=\"438.4\" y1=\"256.1\" x2=\"484.4\" y2=\"256.1\"/><line pathLength=\"1\" x1=\"425.0\" y1=\"323.4\" x2=\"447.1\" y2=\"332.6\"/><line pathLength=\"1\" x1=\"386.8\" y1=\"380.5\" x2=\"419.3\" y2=\"413.1\"/><line pathLength=\"1\" x1=\"329.7\" y1=\"418.7\" x2=\"338.9\" y2=\"440.9\"/><line pathLength=\"1\" x1=\"262.4\" y1=\"432.1\" x2=\"262.4\" y2=\"478.1\"/><line pathLength=\"1\" x1=\"195.0\" y1=\"418.7\" x2=\"185.8\" y2=\"440.9\"/><line pathLength=\"1\" x1=\"137.9\" y1=\"380.5\" x2=\"105.4\" y2=\"413.1\"/><line pathLength=\"1\" x1=\"99.7\" y1=\"323.4\" x2=\"77.6\" y2=\"332.6\"/><line pathLength=\"1\" x1=\"86.4\" y1=\"256.1\" x2=\"40.4\" y2=\"256.1\"/><line pathLength=\"1\" x1=\"99.7\" y1=\"188.7\" x2=\"77.6\" y2=\"179.6\"/><line pathLength=\"1\" x1=\"137.9\" y1=\"131.6\" x2=\"105.4\" y2=\"99.1\"/><line pathLength=\"1\" x1=\"195.0\" y1=\"93.5\" x2=\"185.8\" y2=\"71.3\"/></g><g><g><circle style=\"fill:#f7c931;\" cx=\"262.352\" cy=\"256.091\" r=\"148.94\"/></g><g><path style=\"fill:#ffb300;\" d=\"M166.905,256.091c0-73.127,52.701-133.942,122.194-146.544c-8.678-1.574-17.617-2.4-26.748-2.4 c-82.26,0-148.944,66.684-148.944,148.944s66.684,148.944,148.944,148.944c9.131,0,18.071-0.826,26.748-2.4 C219.607,390.033,166.905,329.218,166.905,256.091z\"/><path style=\"fill:#ffb300;\" d=\"M367.456,300.387c-0.807,0-1.629-0.125-2.438-0.39c-4.115-1.345-6.36-5.772-5.016-9.887 c3.58-10.952,5.395-22.398,5.395-34.019c0-4.329,3.51-7.84,7.84-7.84s7.84,3.51,7.84,7.84c0,13.279-2.076,26.364-6.17,38.89 C373.825,298.287,370.755,300.387,367.456,300.387z\"/><path style=\"fill:#ffb300;\" d=\"M281.708,378.606c-3.579,0-6.811-2.467-7.638-6.104c-0.96-4.223,1.686-8.423,5.908-9.381 c24.888-5.654,47.207-20.014,62.847-40.436c2.634-3.437,7.555-4.09,10.991-1.458c3.438,2.633,4.09,7.553,1.458,10.991 c-17.863,23.324-43.369,39.729-71.822,46.193C282.869,378.542,282.284,378.606,281.708,378.606z\"/></g></g></svg>";
+const THEME_ICON_MOON = "<svg width=\"1em\" height=\"1em\" aria-hidden=\"true\" style=\"display:block\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><g transform=\"rotate(-90 256 256)\"><g><g><path style=\"fill:#FCE4A8;\" d=\"M90.822,60.408c105.574-92.296,264.984-76,357.28,29.574s84.138,262.286-21.436,354.583 S158.688,529.26,66.392,423.687S-14.752,152.704,90.822,60.408z\"/><path style=\"fill:#F6D89C;\" d=\"M107.702,89.331c99.918-87.352,248.823-74.176,333.823,23.051s75.389,243.385-24.528,330.736 c-99.918,87.352-251.733,82.319-336.733-14.909S7.784,176.683,107.702,89.331z\"/><g><path style=\"fill:#F0C684;\" d=\"M244.034,141.578C226.114,178.849,181.001,192.92,143.73,175 c-37.271-17.92-53.236-61.358-35.316-98.629c17.92-37.271,62.836-54.047,100.107-36.127 C245.792,58.164,261.954,104.307,244.034,141.578z\"/><path style=\"opacity:0.06;fill:#040000;\" d=\"M128.089,97.737c17.92-37.271,62.836-54.047,100.107-36.127 c4.127,1.984,7.995,4.316,11.586,6.943c-7.335-11.909-17.951-21.909-31.261-28.309c-37.271-17.92-82.187-1.144-100.107,36.127 c-15.805,32.873-5.247,70.539,23.036,91.267C118.965,147.179,116.792,121.234,128.089,97.737z\"/></g><path style=\"fill:#F0C684;\" d=\"M217.126,218.456c-1.17-5.733,2.71-11.178,8.442-12.348c5.733-1.17,11.248,2.359,12.418,8.092 s-2.456,11.466-8.189,12.636C224.065,228.005,218.296,224.189,217.126,218.456z\"/><path style=\"opacity:0.5;fill:#FFFFFF;\" d=\"M363.159,97.031c-1.17-5.733,2.71-11.178,8.442-12.348s11.248,2.359,12.418,8.092 c1.17,5.733-2.456,11.466-8.189,12.636C370.097,106.581,364.328,102.764,363.159,97.031z\"/><path style=\"fill:#F0C684;\" d=\"M282.758,398.482c8.691-7.598,21.813-6.256,29.411,2.434c7.598,8.691,6.926,21.591-1.765,29.189 c-8.691,7.598-22.06,6.972-29.658-1.719C273.149,419.697,274.067,406.08,282.758,398.482z\"/><path style=\"opacity:0.5;fill:#FFFFFF;\" d=\"M58.328,221.051c-1.17-5.733,2.71-11.178,8.442-12.348 c5.733-1.17,11.248,2.359,12.418,8.092c1.17,5.733-2.456,11.466-8.189,12.636C65.267,230.6,59.498,226.784,58.328,221.051z\"/><path style=\"fill:#F0C684;\" d=\"M468.957,281.792c-3.725,36.65-37.257,62.1-73.907,58.374c-36.65-3.725-63.179-35.28-59.453-71.93 c3.725-36.65,36.273-64.306,72.923-60.581C445.17,211.381,472.683,245.142,468.957,281.792z\"/><g><path style=\"fill:#F0C684;\" d=\"M173.243,331.228c14.631,25.328,4.867,57.296-20.461,71.927 c-25.328,14.631-57.072,6.642-71.703-18.687c-14.631-25.328-6.526-58.259,18.802-72.89 C125.209,296.946,158.611,305.899,173.243,331.228z\"/><path style=\"opacity:0.06;fill:#040000;\" d=\"M112.82,324.421c18.464-10.666,41.211-8.787,57.856,2.82 c-15.693-22.239-46.848-29.497-70.796-15.664c-25.328,14.631-33.433,47.562-18.802,72.89c4.04,6.993,9.388,12.657,15.541,16.895 c-0.915-1.299-1.789-2.644-2.602-4.052C79.387,371.983,87.492,339.052,112.82,324.421z\"/></g><path style=\"opacity:0.06;fill:#040000;\" d=\"M349.708,282.184c3.725-36.65,36.272-64.306,72.923-60.581 c12.217,1.242,23.416,5.824,32.783,12.736c-11.007-14.534-27.695-24.731-46.895-26.682c-36.65-3.725-69.197,23.931-72.922,60.581 c-2.465,24.248,8.316,46.262,26.507,59.465C352.784,315.151,347.977,299.219,349.708,282.184z\"/></g><path style=\"opacity:0.1;fill:#040000;\" d=\"M254.816,381.8c-105.36,0-198.423-52.065-254.726-131.657 C-2.613,349.865,55.643,444.482,154.03,486.89c128.776,55.508,279.654,1.534,335.162-127.242 c15.267-35.419,21.657-72.749,20.289-109.419C453.171,329.772,360.138,381.8,254.816,381.8z\"/></g></g></svg>";
+function chrome(animateSun = false) {
     root.lang = ru ? 'ru' : 'en';
     root.dataset.theme = dark ? 'dark' : 'light';
     el('#subtitle').textContent = t('Каталог игр', 'Game catalog');
     document.title = 'Save Sync · ' + el('#subtitle').textContent;
-    el('#options').innerHTML = `<button data-a="lang">${icon('globe')}${t('RU', 'EN')}</button>${btn('theme', dark ? 'sun' : 'moon', t('Сменить тему', 'Switch theme'), 'theme-toggle')}`;
+    el('#options').innerHTML = `<button data-a="lang">${icon('globe')}${t('RU', 'EN')}</button>`;
+    const theme = el('#theme-toggle');
+    const themeLabel = dark ? t('Включить светлую тему', 'Switch to light theme') : t('Включить тёмную тему', 'Switch to dark theme');
+    theme.setAttribute('aria-label', themeLabel);
+    theme.title = themeLabel;
+    theme.innerHTML = dark ? THEME_ICON_MOON : THEME_ICON_SUN;
+    if (animateSun && !dark) {
+        const sun = theme.querySelector('svg');
+        if (sun) {
+            sun.querySelectorAll('.sun-rays line').forEach((line, i)=>{
+                line.style.animationDelay = (i + 8) % 16 * .03 + 's';
+            });
+            sun.classList.add('sun-rays-anim');
+        }
+    }
     el('footer').innerHTML = `<span>Save Sync ${t('для', 'for')} Batocera, KNULLI ${t('и', 'and')} Recalbox</span><a href="https://github.com/1DeX6/save-sync" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub ${icon('external-link')}</a>`;
 }
 function home() {
@@ -1171,7 +1206,7 @@ document.onclick = async (e) => {
         case 'theme':
             dark = !dark;
             write('dark', dark);
-            chrome();
+            chrome(true);
             break;
         case 'lang':
             ru = !ru;
