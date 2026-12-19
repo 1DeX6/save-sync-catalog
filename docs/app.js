@@ -250,10 +250,13 @@ function home() {
  <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка', 'Public link')}">${btn('paste', 'clipboard', t('Вставить', 'Paste'))}</label>
  <button class="primary">${t('Открыть', 'Open')} ${icon('arrow-right')}</button></form></section>
  <div class="section"><h3>${icon('star')} ${t('Мои сборники', 'My collections')}</h3>${saved.length ? btn('watch', 'refresh-cw', t('Проверить все сборники', 'Check all collections')) : ''}</div>
- <div class="saved">${saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes ? `<em>${t('Изменений', 'Changes')}: ${s.changes}</em>` : ''}</span></button>${btn('edit:' + i, 'settings-2', t('Настроить', 'Settings'))}</article>`).join('')}</div>
+ <div class="saved">${saved.map((s, i)=>`<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes ? `<em>${t('Изменений', 'Changes')}: ${s.changes}</em>` : ''}</span></button>${btn('edit:' + i, 'settings-2', t('Настроить', 'Settings'))}</article>`).join('')}</div>
  ${saved.length ? '' : `<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники', 'Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.', 'Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Яндекс Диск — открытая папка с gamelist.xml и играми. Internet Archive — страница сборника с XML в папке или внутри ZIP. Для нескольких систем появится выбор. Закладки хранятся в этом браузере.', 'Yandex Disk — a public folder with gamelist.xml and games. Internet Archive — an item with XML in a folder or ZIP. Choose a system if several are available. Bookmarks stay in this browser.')}</p></details>`;
-    el('#open').onsubmit = e => { e.preventDefault(); openURL(el('#url').value.trim()); };
+    el('#open').onsubmit = (e)=>{
+        e.preventDefault();
+        openURL(el('#url').value.trim());
+    };
     scrollTo(0, 0);
 }
 function popup(title, html, game = false) {
@@ -264,10 +267,10 @@ function popup(title, html, game = false) {
     if (!modal.open) modal.showModal();
 }
 let task;
-function busy(msg) {
+function busy(msg, files = false) {
     task?.abort();
     task = new AbortController();
-    popup(msg, `<div class="progress">${icon('loader-circle')}<span id="status">${t('Получаем список файлов…', 'Getting file list…')}</span></div><button data-a="close">${t('Отмена', 'Cancel')}</button>`);
+    popup(msg, `<div class="progress">${icon('loader-circle')}${files ? `<div class="file-progress"><strong id="file-progress-count" role="status">${t('Ищем файлы и зависимости…', 'Looking up files and dependencies…')}</strong><span id="status"></span><small id="file-progress-size"></small></div>` : `<span id="status">${t('Получаем список файлов…', 'Getting file list…')}</span>`}</div><button data-a="close">${t('Отмена', 'Cancel')}</button>`);
     return task.signal;
 }
 function cancel() {
@@ -681,39 +684,41 @@ function saveBlob(blob, name) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+function setZipProgress(current, total, name, bytes) {
+    const count = el('#file-progress-count'), label = current + t(' из ', ' of ') + total;
+    if (count.textContent !== label) count.textContent = label;
+    const path = el('#status');
+    if (path.textContent !== name) path.textContent = name;
+    const size = el('#file-progress-size'), value = bytes ? (bytes / 1048576).toFixed(1) + t(' МиБ', ' MiB') : '';
+    if (size.textContent !== value) size.textContent = value;
+}
 async function pack(files, xml, name, signal, writer) {
     const chunks = [], max = writer ? 3900 * 1048576 : 180 * 1048576;
-    const tooBig = () => fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».', 'Collection too large for this browser. Choose individual files.'));
-    if (files.length > 60000 || files.reduce((sum, f) => sum + f.size, 0) + xml.length > max)
-        tooBig();
+    const tooBig = ()=>fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».', 'Collection too large for this browser. Choose individual files.'));
+    if (files.length > 60000 || files.reduce((sum, f)=>sum + f.size, 0) + xml.length > max) tooBig();
     let size = 0, flush = Promise.resolve();
-    const zip = new fflate.Zip((err, chunk) => {
-        if (err)
-            throw err;
+    const zip = new fflate.Zip((err, chunk)=>{
+        if (err) throw err;
         size += chunk.length;
-        if (size > max)
-            tooBig();
-        if (writer)
-            flush = flush.then(() => writer.write(chunk));
-        else
-            chunks.push(chunk);
+        if (size > max) tooBig();
+        if (writer) flush = flush.then(()=>writer.write(chunk));
+        else chunks.push(chunk);
     });
     const list = new fflate.ZipPassThrough('gamelist.xml');
     zip.add(list);
     list.push(xml, true);
     await flush;
-    for (const [i, file] of files.entries()) {
+    for (const [i, file] of files.entries()){
         signal.throwIfAborted();
+        setZipProgress(i + 1, files.length, file.name, 0);
         const res = await request(file.url, signal);
-        if (!res.body || /text\/html/i.test(res.headers.get('content-type') || ''))
-            throw Error(file.name);
+        if (!res.body || /text\/html/i.test(res.headers.get('content-type') || '')) throw Error(file.name);
         const rd = res.body.getReader(), entry = new fflate.ZipPassThrough(file.name);
         zip.add(entry);
         let n = 0;
-        for (;;) {
+        for(;;){
             const { value, done } = await rd.read();
-            if (done)
-                break;
+            if (done) break;
             n += value.length;
             if (value.length + size > max) {
                 await rd.cancel();
@@ -721,50 +726,49 @@ async function pack(files, xml, name, signal, writer) {
             }
             entry.push(value);
             await flush;
-            el('#status').textContent = `${i + 1}/${files.length} · ${file.name} · ${(n / 1048576).toFixed(1)} MB`;
+            signal.throwIfAborted();
+            setZipProgress(i + 1, files.length, file.name, n);
         }
-        if (!n || (file.size && n !== file.size))
-            throw Error(t('Неполный файл: ', 'Incomplete file: ') + file.name);
+        if (!n || file.size && n !== file.size) throw Error(t('Неполный файл: ', 'Incomplete file: ') + file.name);
         entry.push(new Uint8Array(), true);
         await flush;
     }
     zip.end();
     await flush;
     signal.throwIfAborted();
-    if (writer)
-        await writer.close();
-    else
-        saveBlob(makeBlob(chunks, 'application/zip'), name);
+    if (writer) await writer.close();
+    else saveBlob(makeBlob(chunks, 'application/zip'), name);
 }
 let xmlOut = new Uint8Array();
 async function prepare(asZip) {
-    const cat = cur, kinds = [...modal.querySelectorAll('input:checked')].map(e => e.value);
+    const cat = cur, kinds = [
+        ...modal.querySelectorAll('input:checked')
+    ].map((e)=>e.value);
     const name = cat.title.replace(/[^\p{L}\p{N} _-]/gu, '_') + '.zip';
-    const sig = busy(t('Проверка файлов', 'Checking files'));
+    const sig = busy(t('Проверка файлов', 'Checking files'), true);
     let writer;
     try {
         if (asZip && 'showSaveFilePicker' in window) {
-            const handle = await window.showSaveFilePicker({ suggestedName: name });
+            const handle = await window.showSaveFilePicker({
+                suggestedName: name
+            });
             writer = await handle.createWritable();
         }
         const { files, xml } = await plan(cat, batch, kinds, sig);
         if (asZip) {
+            el('#modal-title').textContent = t('Создание ZIP', 'Creating ZIP');
             await pack(files, xml, name, sig, writer);
             cancel();
             say(t('ZIP сформирован', 'ZIP prepared'));
-        }
-        else {
+        } else {
             xmlOut = xml;
-            popup(t('Сохранить файлы', 'Save files'), `<button data-a="xml">${icon('download')}gamelist.xml</button>` + files.map(f => `<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''));
+            popup(t('Сохранить файлы', 'Save files'), `<button data-a="xml">${icon('download')}gamelist.xml</button>` + files.map((f)=>`<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''));
         }
-    }
-    catch (e) {
-        await writer?.abort().catch(() => { });
+    } catch (e) {
+        await writer?.abort().catch(()=>{});
         if (!sig.aborted) {
-            if (e.name === 'AbortError')
-                cancel();
-            else
-                errorPopup(e);
+            if (e.name === 'AbortError') cancel();
+            else errorPopup(e);
         }
     }
 }

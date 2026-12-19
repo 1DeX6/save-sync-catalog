@@ -51,7 +51,7 @@ h3 .icon{width:30px;height:30px;color:var(--accent)}
 .c1{background:#5fc6e11c;color:#62b7de}.c2{background:#62c89320;color:#68c998}.c3{background:#fd937920;color:#dc937f}
 .empty{gap:22px;padding:28px 32px;border-style:dashed;background:color-mix(in srgb,var(--panel) 70%,transparent)}
 .empty b{font-size:19px}.empty p{margin-top:5px}
-details{margin-top:20px;color:var(--muted);font-size:15px}details p{max-width:740px;padding:10px 0}
+details{margin-top:20px;color:var(--muted);font-size:15px}details p{padding:10px 0}
 summary:hover{color:var(--accent)}
 .catalog{padding-bottom:115px;min-height:70vh}
 .back{padding-left:0;margin:16px 0 6px}
@@ -175,3 +175,9 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
  #app .square{min-width:40px}
  #app .game input{width:24px;height:24px}
 }
+
+.file-progress{display:grid;min-width:0;gap:4px}
+.file-progress strong{font-size:clamp(17px,2.2vw,21px);line-height:1.25;font-variant-numeric:tabular-nums}
+.file-progress span,.file-progress small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.file-progress :empty{display:none}
+.progress:has(.file-progress){align-items:flex-start}
