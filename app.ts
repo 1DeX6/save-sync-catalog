@@ -186,8 +186,11 @@ function home(){
  el<HTMLFormElement>('#open').onsubmit=e=>{e.preventDefault();openURL(el<HTMLInputElement>('#url').value.trim())}
  scrollTo(0,0)
 }
-function popup(title:string,html:string){
- modal.innerHTML=`<div class="section"><h3>${h(title)}</h3>${btn('close','x',t('Закрыть','Close'))}</div>${html}`
+function popup(title:string,html:string,game=false){
+ modal.classList.toggle('game-dialog',game)
+ startedOnBackdrop=false
+ modal.innerHTML=`<div class="section modal-head"><h3 id="modal-title">${h(title)}</h3>${btn('close','x',t('Закрыть','Close'))}</div>${html}`
+ modal.scrollTop=0
  if(!modal.open)modal.showModal()
 }
 let task:AbortController|undefined
@@ -198,6 +201,19 @@ function busy(msg:string){
 }
 function cancel(){task?.abort();task=undefined;modal.close()}
 modal.oncancel=cancel
+let startedOnBackdrop=false
+function outsideGameDialog(e:MouseEvent){
+ if(!modal.open||!modal.classList.contains('game-dialog')||e.target!==modal)return false
+ const {left,top,right,bottom}=modal.getBoundingClientRect()
+ return e.clientX<left||e.clientX>=right||e.clientY<top||e.clientY>=bottom
+}
+modal.addEventListener('pointerdown',e=>{startedOnBackdrop=e.isPrimary&&e.button===0&&outsideGameDialog(e)})
+modal.addEventListener('pointercancel',()=>{startedOnBackdrop=false})
+modal.addEventListener('click',e=>{
+ const startedOutside=startedOnBackdrop
+ startedOnBackdrop=false
+ if(e.detail>0&&startedOutside&&outsideGameDialog(e))cancel()
+})
 function errorPopup(e:unknown){popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
 async function openURL(url:string,known?:Candidate){
  const sig=busy(t('Открываем сборник','Opening collection'))
@@ -347,9 +363,9 @@ function showGame(g:Game){
  detail=g
  const get=(k:string)=>field(g.node,k)
  const tags=['image','boxart','screenshot','video','manual','marquee','fanart','thumbnail','cartridge','boxback','titleshot','map','wheel','mix','bezel','magazine'].filter(k=>mediaPath(g.node,k))
- popup(g.name,`<div id="preview"></div><div class="tags">${tags.map(k=>`<button data-a="media:${k}">${icon(k==='video'?'play':k==='manual'?'file-text':'image')}${h(label(k))}</button>`).join('')}</div>
- <p>${h([g.year,g.genre,get('developer'),get('publisher'),g.players,get('region')].filter(Boolean).join(' · '))}</p><p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small>
- <div class="actions"><button data-a="toggle">${selected.has(g.path)?t('Снять выбор','Deselect'):t('Выбрать','Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать','Download')}</button></div>`)
+ popup(g.name,`<div class="game-body">${tags.length?`<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k=>`<button data-a="media:${k}">${icon(k==='video'?'play':k==='manual'?'file-text':'image')}${h(label(k))}</button>`).join('')}</div></div>`:''}<div class="game-info">
+ <p class="game-meta">${h([g.year,g.genre,get('developer'),get('publisher'),g.players,get('region')].filter(Boolean).join(' · '))}</p><p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
+ <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path)?t('Снять выбор','Deselect'):t('Выбрать','Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать','Download')}</button></div>`,true)
  if(tags.length&&!['video','manual','magazine'].includes(tags[0]))preview(tags[0])
 }
 function label(k:string){
