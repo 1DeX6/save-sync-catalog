@@ -1,5 +1,5 @@
-:root{color-scheme:dark;--sky:#0f172a;--panel:#192439;--raised:#222f49;--line:#364663;--ink:#f4f6ff;--muted:#a9bad4;--accent:#a4b2ff;--strong:#97a9ff;--btn:#111b38;--header:#101a2ee8;--shade:#060d1daa;--text-primary:var(--ink);--text-secondary:var(--muted);--bg-hover:var(--raised);font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif}
-[data-theme=light]{color-scheme:light;--sky:#e5eef8;--panel:#fcfdff;--raised:#e8effb;--line:#c0cfe4;--ink:#16294a;--muted:#495f7d;--accent:#3456bd;--strong:#385bc6;--btn:white;--header:#eff6fff2;--shade:#0c1a3977}
+:root{color-scheme:dark;--sky:#0f172a;--panel:#192439;--chip:#2b3b54;--raised:#222f49;--line:#364663;--ink:#f4f6ff;--muted:#a9bad4;--accent:#a4b2ff;--strong:#97a9ff;--btn:#111b38;--header:#101a2ee8;--shade:#060d1daa;--text-primary:var(--ink);--text-secondary:var(--muted);--bg-hover:var(--raised);font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif}
+[data-theme=light]{color-scheme:light;--sky:#e5eef8;--panel:#fcfdff;--chip:#e4ebf6;--raised:#e8effb;--line:#c0cfe4;--ink:#16294a;--muted:#495f7d;--accent:#3456bd;--strong:#385bc6;--btn:white;--header:#eff6fff2;--shade:#0c1a3977}
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);background:var(--sky);min-height:100dvh;display:flex;flex-direction:column;line-height:1.45}
 .icon{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -13,7 +13,14 @@ a,button{border-color:transparent;justify-content:center;font-weight:550;transit
 button.primary,.ss-primary{background:var(--strong);border-color:transparent;color:var(--btn);font-weight:700}
 @media(hover:hover) and (pointer:fine){button.primary:hover{filter:brightness(1.09)}}
 .square{padding:9px;min-width:44px}
-.active,.square.active{color:var(--accent);background:var(--raised)}
+/* Secondary actions need a distinct fill on top of panels. */
+:where(dialog,.input,.saved,#bar) :is(button,a){background:var(--chip)}
+@media(hover:hover) and (pointer:fine){
+ :where(dialog,.input,.saved,#bar) :is(button,a):not(.primary,.active):hover,.manual-icon:hover{background:color-mix(in srgb,var(--chip) 84%,var(--accent))}
+}
+.active,.square.active{color:var(--btn);background:var(--strong)}
+.tools .square.savedFlag{background:var(--panel);color:var(--accent)}
+@media(hover:hover) and (pointer:fine){.tools .square.savedFlag:hover{background:var(--chip)}}
 .savedFlag .icon{fill:currentColor}
 header,footer,.section,.heading,.filters,.tools,.actions,.views,#options,.header-brand,h1,h3,.progress,#bar{display:flex;align-items:center;gap:12px}
 header,footer{margin:0 auto;width:min(94%,1660px);position:relative;z-index:2;justify-content:space-between}
@@ -249,7 +256,7 @@ dialog:has(.file-progress){width:min(94vw,860px)}
 
 #preview .zoom-trigger{display:inline-flex;max-width:100%;padding:0;border:0;background:var(--panel);cursor:zoom-in}
 #preview .zoom-trigger img{display:block}
-.manual-icon{position:absolute;inset:5px 5px auto auto;display:grid;place-items:center;min-width:32px;min-height:32px;padding:4px;border-radius:9px;color:var(--accent);background:var(--panel)}
+.manual-icon{position:absolute;inset:5px 5px auto auto;display:grid;place-items:center;min-width:32px;min-height:32px;padding:4px;border-radius:9px;color:var(--accent);background:var(--chip)}
 .manual-icon .icon,.manual-panel summary .icon{width:17px;height:17px}
 .grid .game:has(em) .manual-icon{top:38px}
 .rows .has-manual .card{padding-inline-end:42px}
