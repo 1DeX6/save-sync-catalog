@@ -207,6 +207,7 @@ function home(){
  scrollTo(0,0)
 }
 function popup(title:string,html:string,game=false){
+ activeImageGallery?.close();resetMediaPreview()
  modal.classList.toggle('game-dialog',game)
  startedOnBackdrop=false
  modal.innerHTML=`<div class="section modal-head"><h3 id="modal-title">${h(title)}</h3>${btn('close','x',t('Закрыть','Close'))}</div>${html}`
@@ -356,13 +357,18 @@ function render(){
  const host=el('#games');host.className=grid?'grid':'rows';host.innerHTML=shown.length?'':`<p>${t('Игр не найдено','No games found')}</p>`
  more();bar()
 }
+const manualIcon='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7C9 4 5 4 2 5v15c4-1 7 0 10 2 3-2 6-3 10-2V5c-3-1-7-1-10 2z"/><path d="M12 7v15"/></svg>'
+function getManualPath(g:Game){
+ const p=mediaPath(g.node,'manual')
+ return /[.](pdf|txt)$/i.test(p)?p:''
+}
 function more(){
  el('#games').querySelector('.more')?.remove()
  const start=limit;limit=Math.min(shown.length,limit+45)
  const frag=document.createDocumentFragment()
  for(let i=start;i<limit;i++){
-  const g=shown[i],row=document.createElement('article')
-  row.className='game';row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b>${h(g.name)}</b>${grid?'':`<small>${h([g.year,g.genre,g.players].filter(Boolean).join(' · '))}</small>`}</span></button><input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em>${g.mark==='new'?t('Новая','New'):t('Изменена','Changed')}</em>`:''}`
+  const g=shown[i],row=document.createElement('article'),manual=getManualPath(g)
+  row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b>${h(g.name)}</b>${grid?'':`<small>${h([g.year,g.genre,g.players].filter(Boolean).join(' · '))}</small>`}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em>${g.mark==='new'?t('Новая','New'):t('Изменена','Changed')}</em>`:''}`
   const img=row.querySelector('img');if(img)observer.observe(img)
   frag.append(row)
  }
@@ -389,7 +395,17 @@ function displayRegion(value:string){
   default:return value.trim()
  }
 }
-function showGame(g:Game){
+const gameMediaKinds=['image','boxart','screenshot','video','manual','marquee','fanart','thumbnail','cartridge','boxback','titleshot','map','wheel','mix','bezel','magazine']
+function galleryImages(g:Game){
+ const seen=new Set<string>()
+ return gameMediaKinds.filter(k=>{
+  const p=mediaPath(g.node,k)
+  if(['video','manual','magazine'].includes(k)||!/[.](png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(p)||seen.has(p))return false
+  seen.add(p);return true
+ })
+}
+function galleryIndex(current:number,delta:number,length:number){return (current+delta+length)%length}
+function showGame(g:Game,openManual=false){
  detail=g
  const get=(k:string)=>field(g.node,k)
  const meta=[
@@ -400,29 +416,135 @@ function showGame(g:Game){
   [t('Игроков','Players'),g.players.replace(/^(\d+)\s*-\s*(\d+)$/,'$1–$2')],
   [t('Регион','Region'),displayRegion(get('region'))]
  ].filter(([,value])=>value.trim())
- const tags=['image','boxart','screenshot','video','manual','marquee','fanart','thumbnail','cartridge','boxback','titleshot','map','wheel','mix','bezel','magazine'].filter(k=>mediaPath(g.node,k))
- popup(g.name,`<div class="game-body">${tags.length?`<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k=>`<button data-a="media:${k}">${icon(k==='video'?'play':k==='manual'?'file-text':'image')}${h(label(k))}</button>`).join('')}</div></div>`:''}<div class="game-info">
+ const tags=gameMediaKinds.filter(k=>k!=='manual'&&mediaPath(g.node,k)),manual=getManualPath(g)
+ popup(g.name,`<div class="game-body">${tags.length?`<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k=>`<button data-a="media:${k}">${icon(k==='video'?'play':'image')}${h(label(k))}</button>`).join('')}</div></div>`:''}<div class="game-info">
+ ${manual?`<details class="manual-panel"${openManual?' open':''}><summary>${manualIcon}<span>${t('Руководство к игре','Game manual')}</span><small>${manual.slice(manual.lastIndexOf('.')+1).toUpperCase()}</small></summary><div class="manual-content" aria-live="polite"></div></details>`:''}
  ${meta.length?`<dl class="game-meta">${meta.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>`:''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path)?t('Снять выбор','Deselect'):t('Выбрать','Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать','Download')}</button></div>`,true)
- if(tags.length&&!['video','manual','magazine'].includes(tags[0]))preview(tags[0])
+ if(tags.length&&!['video','magazine'].includes(tags[0]))preview(tags[0])
+ if(manual){
+  const panel=el<HTMLDetailsElement>('.manual-panel'),host=panel.querySelector<HTMLElement>('.manual-content')!
+  const load=()=>{if(panel.open)void loadManual(host,manual)}
+  panel.addEventListener('toggle',load)
+  if(openManual){load();panel.querySelector('summary')?.focus()}
+ }
 }
 function label(k:string){
  const dict:Record<string,string>={image:'Изображение',boxart:'Обложка',screenshot:'Скриншот',video:'Видео',manual:'Руководство',marquee:'Баннер',fanart:'Фон',thumbnail:'Миниатюра',cartridge:'Картридж',boxback:'Оборот',titleshot:'Заставка',map:'Карта',wheel:'Логотип',mix:'Коллаж',bezel:'Рамка',magazine:'Журнал'}
  return ru?dict[k]||k:k[0].toUpperCase()+k.slice(1)
 }
-let previewToken=0
-async function preview(k:string){
- const token=++previewToken,host=el('#preview'),cat=cur!,p=mediaPath(detail!.node,k)
+async function readManualFile(url:string,filename:string,signal:AbortSignal){
+ const pdf=/[.]pdf$/i.test(filename), max=128*1024*1024
+ if(!pdf&&!/[.]txt$/i.test(filename))fail(t('Поддерживаются руководства PDF и TXT','Manuals must be PDF or TXT'))
+ const res=await request(url,signal)
+ if(Number(res.headers.get('content-length'))>max){await res.body?.cancel();fail(t('Руководство превышает 128 МиБ','Manual exceeds 128 MiB'))}
+ if(!res.body||/text\/html/i.test(res.headers.get('content-type')||'')){await res.body?.cancel();return fail(t('Руководство недоступно','Manual unavailable'))}
+ const reader=res.body.getReader(), chunks:Uint8Array[]=[]
+ let size=0
+ try{
+  for(;;){
+   const {value,done}=await reader.read()
+   if(done)break
+   size+=value.length
+   if(size>max){await reader.cancel();fail(t('Руководство превышает 128 МиБ','Manual exceeds 128 MiB'))}
+   chunks.push(value)
+  }
+ }finally{reader.releaseLock()}
+ signal.throwIfAborted()
+ if(!size)fail(t('Руководство недоступно','Manual unavailable'))
+ const blob=makeBlob(chunks,pdf?'application/pdf':'text/plain')
+ if(pdf&&!new TextDecoder().decode(await blob.slice(0,1024).arrayBuffer()).includes('%PDF-'))fail(t('Некорректный PDF','Invalid PDF'))
+ return blob
+}
+let previewToken=0, manualRequest:AbortController|undefined,manualUrl='', activeImageGallery:HTMLDialogElement|undefined
+function resetMediaPreview(){
+ previewToken++;manualRequest?.abort();manualRequest=undefined
+ if(manualUrl){const old=manualUrl;manualUrl='';window.setTimeout(()=>URL.revokeObjectURL(old),60000)}
+}
+async function loadManual(host:HTMLElement,p:string){
+ const cat=cur
+ if(!cat||!host.isConnected||host.dataset.ready||manualRequest)return
+ const controller=new AbortController();manualRequest=controller
+ const signal=controller.signal,alive=()=>!signal.aborted&&host.isConnected
+ host.textContent=t('Загрузка руководства…','Loading manual…')
+ try{
+  const url=await cat.s.link(cat.base+p)
+  if(!alive())return
+  const blob=await readManualFile(url,p,signal)
+  if(!alive())return
+  manualUrl=URL.createObjectURL(blob)
+  host.dataset.ready='true'
+  host.innerHTML=`<div class="manual-actions"><a href="${h(manualUrl)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${t('Открыть руководство','Open manual')}</a><a href="${h(manualUrl)}" download="${h(leaf(p))}">${icon('download')}${t('Скачать руководство','Download manual')}</a></div>`
+ }catch(e){if(alive())host.textContent=errorText(e)}
+ finally{if(manualRequest===controller)manualRequest=undefined}
+}
+async function preview(k:string,restoreFocus=false){
+ const host=el('#preview'),cat=cur,game=detail
+ if(!host||!cat||!game)return
+ const p=mediaPath(game.node,k);if(!p)return
+ const token=++previewToken,alive=()=>token===previewToken&&host.isConnected
  host.innerHTML=icon('loader-circle')
  try{
   const url=await cat.s.link(cat.base+p)
-  if(token!==previewToken||!host.isConnected)return
-  if(k==='manual'||k==='magazine'){host.innerHTML=`<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${h(leaf(p))}</a>`;return}
-  const elem=document.createElement(k==='video'?'video':'img');elem.src=url
-  if(elem instanceof HTMLVideoElement){elem.controls=true;elem.playsInline=true;elem.preload='metadata'}
-  elem.onerror=()=>{if(token===previewToken)host.textContent=t('Файл недоступен','File unavailable')}
-  host.replaceChildren(elem)
- }catch(e){if(token===previewToken)host.textContent=errorText(e)}
+  if(!alive())return
+  if(k==='magazine'){host.innerHTML=`<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${h(leaf(p))}</a>`;return}
+  const elem=document.createElement(k==='video'?'video':'img');elem.src=url;elem.setAttribute('referrerpolicy','no-referrer')
+  elem.onerror=()=>{if(alive())host.textContent=t('Файл недоступен','File unavailable')}
+  if(elem instanceof HTMLVideoElement){elem.controls=true;elem.playsInline=true;elem.preload='metadata';host.replaceChildren(elem);return}
+  elem.alt=''
+  if(!/[.](png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(p)){host.replaceChildren(elem);return}
+  const button=document.createElement('button');button.type='button';button.className='zoom-trigger';button.dataset.a='imagezoom:'+k
+  button.setAttribute('aria-label',t('Открыть изображение на весь экран','Open image full screen'))
+  button.append(elem);host.replaceChildren(button)
+  if(restoreFocus)button.focus({preventScroll:true})
+ }catch(e){if(alive())host.textContent=errorText(e)}
+}
+function showImageGallery(k:string){
+ const game=detail,cat=cur,host=el('#preview')
+ if(!game||!cat||!host||activeImageGallery?.open)return
+ const choices=galleryImages(game);if(!choices.length)return
+ const initialPath=mediaPath(game.node,k)
+ let i=Math.max(0,choices.findIndex(kind=>mediaPath(game.node,kind)===initialPath)),serial=0
+ const box=document.createElement('dialog');activeImageGallery=box;box.className='image-gallery'
+ box.setAttribute('aria-label',t('Просмотр изображений','Image viewer'))
+ box.innerHTML=`<div class="gallery-head"><div class="gallery-caption" role="status"></div><button type="button" class="square gallery-close" autofocus aria-label="${t('Закрыть','Close')}">${icon('x')}</button></div><div class="gallery-stage"></div>${choices.length>1?`<div class="gallery-nav"><button type="button" class="square gallery-prev" aria-label="${t('Предыдущее','Previous')}">${icon('arrow-left')}</button><button type="button" class="square gallery-next" aria-label="${t('Следующее','Next')}">${icon('arrow-right')}</button></div>`:''}`
+ const stage=box.querySelector<HTMLElement>('.gallery-stage')!, caption=box.querySelector<HTMLElement>('.gallery-caption')!
+ async function show(){
+  const req=++serial,kind=choices[i]
+  caption.textContent=label(kind)+' · '+(i+1)+' / '+choices.length
+  stage.textContent=t('Загрузка изображения…','Loading image…')
+  const valid=()=>box.open&&req===serial
+  try{
+   const url=await cat!.s.link(cat!.base+mediaPath(game!.node,kind))
+   if(!valid())return
+   const image=document.createElement('img');image.alt=label(kind);image.referrerPolicy='no-referrer';image.draggable=false
+   image.onload=()=>{if(valid())stage.replaceChildren(image)}
+   image.onerror=()=>{if(valid())stage.textContent=t('Не удалось загрузить изображение','Image could not be loaded')}
+   image.src=url
+  }catch(e){if(valid())stage.textContent=errorText(e)}
+ }
+ function step(delta:number){if(choices.length<2)return;i=galleryIndex(i,delta,choices.length);void show()}
+ box.querySelector<HTMLButtonElement>('.gallery-close')!.onclick=()=>box.close()
+ const prev=box.querySelector<HTMLButtonElement>('.gallery-prev'),next=box.querySelector<HTMLButtonElement>('.gallery-next')
+ if(prev)prev.onclick=()=>step(-1)
+ if(next)next.onclick=()=>step(1)
+ box.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}})
+ let touch:{x:number,y:number,id:number}|undefined
+ stage.addEventListener('pointerdown',e=>{if(e.isPrimary&&e.pointerType!=='mouse'){touch={x:e.clientX,y:e.clientY,id:e.pointerId};stage.setPointerCapture(e.pointerId)}})
+ stage.addEventListener('pointercancel',()=>{touch=undefined})
+ stage.addEventListener('pointerup',e=>{
+  if(!touch||touch.id!==e.pointerId)return
+  const dx=e.clientX-touch.x,dy=e.clientY-touch.y;touch=undefined
+  if(Math.abs(dx)>=45&&Math.abs(dx)>Math.abs(dy)*1.3)step(dx<0?1:-1)
+ })
+ const trigger=document.activeElement
+ box.addEventListener('close',()=>{
+  serial++;box.remove();if(activeImageGallery===box)activeImageGallery=undefined
+  if(!modal.open||!host.isConnected||detail!==game||cur!==cat)return
+  if(mediaPath(game.node,choices[i])===initialPath&&trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus({preventScroll:true})
+  else void preview(choices[i],true)
+ },{once:true})
+ document.body.append(box);box.showModal();void show()
 }
 let batch:Game[]=[]
 function download(games:Game[]){
@@ -595,7 +717,9 @@ document.onclick=async e=>{
   case 'grid':case 'list':grid=action==='grid';write('grid',grid);catalog();break
   case 'more':more();break
   case 'game':showGame(shown[+arg]);break
+  case 'game-manual':showGame(shown[+arg],true);break
   case 'media':preview(arg);break
+  case 'imagezoom':showImageGallery(arg);break
   case 'toggle':if(detail){const p=detail.path;selected.has(p)?selected.delete(p):selected.add(p);cancel();bar()}break
   case 'clear':selected.clear();bar();break
   case 'single':if(detail)download([detail]);break
@@ -605,5 +729,5 @@ document.onclick=async e=>{
  }
 }
 window.onpopstate=()=>{cancel();home()}
-modal.onclose=()=>{if(!modal.open)modal.replaceChildren()}
+modal.onclose=()=>{if(!modal.open){activeImageGallery?.close();resetMediaPreview();modal.replaceChildren()}}
 home()
