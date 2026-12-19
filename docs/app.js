@@ -60,6 +60,7 @@ class Source {
         this.url = url;
         this.signal = signal;
         this.zip = zip;
+        this.folderItems = new Map();
         this.start = '';
         this.lists = new Map();
         this.files = new Map();
@@ -98,6 +99,8 @@ class Source {
             if (!page.items.length || out.length >= page.total)
                 break;
         }
+        for (const item of out)
+            this.folderItems.set(item.path, item);
         return out;
     }
     archiveBase() { return 'https://archive.org/download/' + this.key + '/'; }
@@ -193,7 +196,7 @@ class Source {
         if (this.ia)
             return this.files.get(p) || [...this.files.values()].find(i => norm(i.path) === norm(p));
         const files = await this.list(folder(p));
-        return files.find(i => i.path === p) || files.find(i => norm(i.path) === norm(p));
+        return this.folderItems.get(p) || files.find(i => norm(i.path) === norm(p));
     }
 }
 const media = 'image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine'.split(' ');
@@ -375,8 +378,12 @@ async function scan(s, c) {
     const raw = await textFile(await s.link(c.xml), s.signal);
     const data = parse(raw), base = folder(c.xml);
     if (s.ia) {
-        const paths = new Map([...s.files.keys()].map(p => [norm(p), p]));
-        data.games = data.games.filter(g => paths.has(norm(base + g.path)));
+        const paths = new Map([...s.files.values()].map(item => [norm(item.path), item]));
+        data.games = data.games.filter(g => {
+            const item = s.files.get(base + g.path) || paths.get(norm(base + g.path));
+            g.size = item?.size;
+            return !!item;
+        });
     }
     if (!data.games.length)
         fail(t('Нет видимых игр в gamelist.xml', 'No visible games in gamelist.xml'));
@@ -495,6 +502,8 @@ function render() {
     if (!cur)
         return;
     observer.disconnect();
+    sizeObserver.disconnect();
+    sizeQueue.length = 0;
     covers = [];
     limit = 0;
     const q = norm(search.trim());
@@ -514,6 +523,52 @@ function getManualPath(g) {
     const p = mediaPath(g.node, 'manual');
     return /[.](pdf|txt)$/i.test(p) ? p : '';
 }
+function romSize(bytes) {
+    if (!bytes || !Number.isFinite(bytes) || bytes < 0)
+        return '';
+    const units = ru ? ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'] : ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    while (bytes >= 1024 && i < units.length - 1) {
+        bytes /= 1024;
+        i++;
+    }
+    return bytes.toFixed(i ? 1 : 0) + ' ' + units[i];
+}
+function romMeta(g) {
+    const info = [/^\d{4}$/.test(g.year) && g.year !== '0000' ? g.year : '', romSize(g.size)];
+    if (!grid)
+        info.push(g.genre, g.players ? t('Игроки: ', 'Players: ') + g.players : '');
+    return info.filter(Boolean).join(' · ');
+}
+// Yandex lists are cached per directory. Only resolve metadata near the viewport.
+const sizeQueue = [];
+let sizing = 0;
+const sizeObserver = new IntersectionObserver(entries => {
+    for (const e of entries)
+        if (e.isIntersecting) {
+            sizeObserver.unobserve(e.target);
+            sizeQueue.push(e.target);
+        }
+    fillSizes();
+}, { rootMargin: '160px' });
+function fillSizes() {
+    while (sizeQueue.length && sizing < 2) {
+        const label = sizeQueue.shift(), cat = cur;
+        if (!cat || !label.isConnected)
+            continue;
+        const g = shown[Number(label.dataset.rom)];
+        if (!g)
+            continue;
+        sizing++;
+        cat.s.lookup(cat.base + g.path).then(item => {
+            if (item?.type === 'file') {
+                g.size = item.size;
+                if (label.isConnected && cur === cat)
+                    label.textContent = romMeta(g);
+            }
+        }).catch(() => { }).finally(() => { sizing--; fillSizes(); });
+    }
+}
 function more() {
     el('#games').querySelector('.more')?.remove();
     const start = limit;
@@ -521,11 +576,14 @@ function more() {
     const frag = document.createDocumentFragment();
     for (let i = start; i < limit; i++) {
         const g = shown[i], row = document.createElement('article'), manual = getManualPath(g);
+        const desc = grid ? '' : field(g.node, 'desc');
         row.className = 'game' + (manual ? ' has-manual' : '');
-        row.innerHTML = `<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b>${h(g.name)}</b>${grid ? '' : `<small>${h([g.year, g.genre, g.players].filter(Boolean).join(' · '))}</small>`}</span></button>${manual ? `<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре', 'Game manual')}" aria-label="${h(t('Руководство к игре', 'Game manual') + ': ' + g.name)}">${manualIcon}</button>` : ''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em>${g.mark === 'new' ? t('Новая', 'New') : t('Изменена', 'Changed')}</em>` : ''}`;
+        row.innerHTML = `<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small data-rom="${i}">${h(romMeta(g))}</small>${desc ? `<span class="rom-desc">${h(desc)}</span>` : ''}</span></button>${manual ? `<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре', 'Game manual')}" aria-label="${h(t('Руководство к игре', 'Game manual') + ': ' + g.name)}">${manualIcon}</button>` : ''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em>${g.mark === 'new' ? t('Новая', 'New') : t('Изменена', 'Changed')}</em>` : ''}`;
         const img = row.querySelector('img');
         if (img)
             observer.observe(img);
+        if (cur && !cur.s.ia && g.size === undefined)
+            sizeObserver.observe(row.querySelector('[data-rom]'));
         frag.append(row);
     }
     el('#games').append(frag);
