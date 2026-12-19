@@ -1531,12 +1531,12 @@ home();
         const cx=Math.max(-a*.35,Math.min(w-a*.35,x+(offsets[(i+4)%64]-.5)*step*.78));
         const cy=-b*.25+offsets[(i+51)%64]*Math.max(1,topBand-b*.10);
         if(themeClear(cx,cy,a,b))slots.push({x:cx,y:cy,a,b,v,index:i,edge:true});
-        else if(safe(x,4,a,b))slots.push({x,y:4,a,b,v,index:i});
+        else if(themeClear(x,4,a,b))slots.push({x,y:4,a,b,v,index:i,edge:true});
         const ra=Math.min(w<=600?66:94,(r.top-9)*120/82),rb=ra*82/120;
         if(ra>=15&&safe(x,4,ra,rb))candidates.push({x,y:4,a:ra,b:rb});
       }
     }
-    // Both sides use the same scattering algorithm. Ordinary clouds may be clipped.
+    // Reuse side-cloud slots across the transparent catalog background.
     for(let side=0;side<2;side++){
       const gap=Math.max(0,side===0?r.left:w-r.right);
       if(gap<=1)continue;
@@ -1547,15 +1547,16 @@ home();
         // Density decreases towards the bottom. Opacity fades independently.
         if(y>=h||offsets[(k+23)%64] > 1-(w<=600?.85:.8)*Math.pow(f,1.55))continue;
         const maxA= w<=600?48:64;
-        const a=mode<.4?Math.min(maxA,Math.max(12,gap*1.3))*(.55+v*.45):maxA*(.55+v*.45), b=a*.5;
+        const inside=(i+side)%3!==0;
+        const a=!inside&&mode<.4?Math.min(maxA,Math.max(12,gap*1.3))*(.55+v*.45):maxA*(.55+v*.45), b=a*.5;
         let left;
         if(mode<.4)left=(gap-a)*q;
         else if(mode<.8)left=-a*(.12+q*.48);
         else left=gap-a*(.25+q*.45);
         // On narrow gutters let the visible slice range across the cloud body.
         if(a>gap)left=Math.min(gap-a*.12,Math.max(-a*.88,left));
-        const x=side===0?left:w-left-a;
-        if(y>=0&&y+b<=h&&x+a>0&&x<w&&themeClear(x,y,a,b))slots.push({x,y,a,b,v,index:16+side*30+i,edge:true});
+        const x=inside?(w-a)*(.15+.70*q):(side===0?left:w-left-a);
+        if(y>=0&&y+b<=h&&x+a>0&&x<w&&themeClear(x,y,a,b))slots.push({x,y,a,b,v,index:16+side*30+i,edge:true,inside});
       }
       // Rider can use any genuinely open side zone, independent of cloud density.
       const l=side===0?4:r.right+5,u=side===0?r.left-5:w-4;
@@ -1581,7 +1582,7 @@ home();
       }
     }
     const chosen=candidates.length?candidates[Math.floor(rand*candidates.length)]:null;
-    if(clouds)slots.forEach(s=>{add(s.x,s.y,s.a,s.b,false,Math.max(.10,(.132+s.v*.176)*(1-.55*Math.pow(horizon(s.y),1.35))),s.index,!!s.edge);});
+    if(clouds)slots.forEach(s=>{add(s.x,s.y,s.a,s.b,false,(s.inside?.72:1)*Math.max(.10,(.132+s.v*.176)*(1-.55*Math.pow(horizon(s.y),1.35))),s.index,!!s.edge);});
     function flight(c,delay,isTao=false){
       if(!c||token!==generation)return;
       
