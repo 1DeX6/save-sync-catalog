@@ -14,9 +14,9 @@ button.primary,.ss-primary{background:var(--strong);border-color:transparent;col
 @media(hover:hover) and (pointer:fine){button.primary:hover{filter:brightness(1.09)}}
 .square{padding:9px;min-width:44px}
 /* Secondary actions need a distinct fill on top of panels. */
-:where(dialog,.input,.saved,#bar) :is(button,a){background:var(--chip)}
+:where(dialog,.input,#bar) :is(button,a){background:var(--chip)}
 @media(hover:hover) and (pointer:fine){
- :where(dialog,.input,.saved,#bar) :is(button,a):not(.primary,.active):hover,.manual-icon:hover{background:color-mix(in srgb,var(--chip) 84%,var(--accent))}
+ :where(dialog,.input,#bar) :is(button,a):not(.primary,.active):hover,.manual-icon:hover{background:color-mix(in srgb,var(--chip) 84%,var(--accent))}
 }
 .active,.square.active{color:var(--btn);background:var(--strong)}
 .tools .square.savedFlag{background:var(--panel);color:var(--accent)}
@@ -27,7 +27,8 @@ header,footer{margin:0 auto;width:min(94%,1660px);position:relative;z-index:2;ju
 header{height:82px;border-bottom:1px solid var(--line)}
 footer{margin-top:auto;border-top:1px solid var(--line);padding:16px 0 20px;color:var(--muted);font-size:15px}
 footer a,#options button{background:transparent;border-color:transparent}
-.saved article{gap:8px}
+.saved article{gap:8px;transition:background .16s}
+.saved .square{background:var(--chip)}
 .input .square{color:var(--ink);margin-block:4px}
 @media(hover:hover) and (pointer:fine){footer a:hover,#options button:hover,.tools button:hover,.back:hover,.saved button:hover{color:var(--accent)}}
 h1,h2,h3,p{margin:0}
@@ -52,14 +53,14 @@ input::placeholder{color:var(--muted);opacity:.87}
 h3{font-size:clamp(22px,2vw,30px);line-height:1.22;letter-spacing:-.025em;overflow-wrap:anywhere}
 h3 .icon{width:30px;height:30px;color:var(--accent)}
 .saved,.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.saved article,.empty{display:flex;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:12px}
-@media(hover:hover) and (pointer:fine){.saved article:hover{border-color:var(--accent)}}
-.savedMain{flex:1;text-align:left;justify-content:flex-start;padding:4px;gap:18px}
+.saved article,.empty{display:flex;align-items:center;background:var(--panel);border-radius:18px;padding:12px}
+@media(hover:hover) and (pointer:fine){.saved article:hover{background:var(--raised)}.saved .square:hover{background:color-mix(in srgb,var(--chip) 84%,var(--accent))}}
+.saved .savedMain{background:transparent;flex:1;text-align:left;justify-content:flex-start;padding:4px;gap:18px}
 .savedMain b{font-size:21px;overflow-wrap:anywhere}.savedMain small{display:block;font-weight:400;margin-top:3px;font-size:15px}
 .system,.library{color:var(--accent);display:grid;place-items:center;width:78px;height:78px;border-radius:14px;background:#95a3ff20;flex:none}
 .system svg,.library svg{width:44px;height:44px;stroke-width:1.45}
 .c1{background:#5fc6e11c;color:#62b7de}.c2{background:#62c89320;color:#68c998}.c3{background:#fd937920;color:#dc937f}
-.empty{gap:22px;padding:28px 32px;border-style:dashed;background:color-mix(in srgb,var(--panel) 70%,transparent)}
+.empty{gap:22px;padding:28px 32px;border:1px dashed var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent)}
 .empty b{font-size:19px}.empty p{margin-top:5px}
 details{margin-top:20px;color:var(--muted);font-size:15px}details p{padding:10px 0}
 details[open] > summary{color:var(--accent)}
