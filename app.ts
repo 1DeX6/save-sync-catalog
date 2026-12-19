@@ -463,15 +463,19 @@ function showGame(g:Game,openManual=false){
  ].filter(([,value])=>value.trim())
  const tags=gameMediaKinds.filter(k=>k!=='manual'&&mediaPath(g.node,k)),manual=getManualPath(g)
  popup(g.name,`<div class="game-body">${tags.length?`<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k=>`<button data-a="media:${k}">${icon(k==='video'?'play':'image')}${h(label(k))}</button>`).join('')}</div></div>`:''}<div class="game-info">
- ${manual?`<details class="manual-panel"${openManual?' open':''}><summary>${manualIcon}<span>${t('Руководство к игре','Game manual')}</span><small>${manual.slice(manual.lastIndexOf('.')+1).toUpperCase()}</small></summary><div class="manual-content" aria-live="polite"></div></details>`:''}
+ ${manual?`<section class="manual-panel" aria-labelledby="manual-title">
+  <div class="manual-row"><strong id="manual-title">${manualIcon}${t('Руководство к игре','Game manual')}<small>${manual.slice(-3).toUpperCase()}</small></strong>
+  <div class="manual-actions"><button type="button" aria-label="${t('Открыть руководство','Open manual')}">${icon('external-link')}${t('Открыть','Open')}</button><button type="button" aria-label="${t('Скачать руководство','Download manual')}">${icon('download')}${t('Скачать','Download')}</button></div></div>
+  <div class="manual-status" role="status"></div></section>`:''}
  ${meta.length?`<dl class="game-meta">${meta.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>`:''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path)?t('Снять выбор','Deselect'):t('Выбрать','Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать','Download')}</button></div>`,true)
  if(tags.length&&!['video','magazine'].includes(tags[0]))preview(tags[0])
  if(manual){
-  const panel=el<HTMLDetailsElement>('.manual-panel'),host=panel.querySelector<HTMLElement>('.manual-content')!
-  const load=()=>{if(panel.open)void loadManual(host,manual)}
-  panel.addEventListener('toggle',load)
-  if(openManual){load();panel.querySelector('summary')?.focus()}
+  const panel=el('.manual-panel')
+  const [view,save]=panel.querySelectorAll('button')
+  view.onclick=()=>loadManual(panel,manual,'view')
+  save.onclick=()=>loadManual(panel,manual,'save')
+  if(openManual){view.focus();panel.scrollIntoView({block:'nearest'})}
  }
 }
 function label(k:string){
@@ -506,22 +510,41 @@ function resetMediaPreview(){
  previewToken++;manualRequest?.abort();manualRequest=undefined
  if(manualUrl){const old=manualUrl;manualUrl='';window.setTimeout(()=>URL.revokeObjectURL(old),60000)}
 }
-async function loadManual(host:HTMLElement,p:string){
+async function loadManual(panel:HTMLElement,p:string,action:'view'|'save'){
  const cat=cur
- if(!cat||!host.isConnected||host.dataset.ready||manualRequest)return
+ if(!cat||!panel.isConnected||manualRequest)return
+ const status=panel.querySelector<HTMLElement>('.manual-status')!
+ const buttons=panel.querySelectorAll('button')
+ // Reserve the tab during the click so the browser permits async file loading.
+ const tab=action==='view'?window.open('about:blank','_blank'):null
+ if(action==='view'&&!tab){status.textContent=t('Разрешите открытие новой вкладки или скачайте руководство.','Allow pop-ups or download the manual.');return}
+ if(tab){tab.opener=null;tab.document.body.textContent=t('Загрузка руководства…','Loading manual…')}
  const controller=new AbortController();manualRequest=controller
- const signal=controller.signal,alive=()=>!signal.aborted&&host.isConnected
- host.textContent=t('Загрузка руководства…','Loading manual…')
+ const signal=controller.signal
+ const closePending=()=>{if(tab&&!tab.closed)tab.close()}
+ signal.addEventListener('abort',closePending,{once:true})
+ buttons.forEach(b=>b.disabled=true)
+ status.textContent=t('Загрузка руководства…','Loading manual…')
  try{
-  const url=await cat.s.link(cat.base+p)
-  if(!alive())return
-  const blob=await readManualFile(url,p,signal)
-  if(!alive())return
-  manualUrl=URL.createObjectURL(blob)
-  host.dataset.ready='true'
-  host.innerHTML=`<div class="manual-actions"><a href="${h(manualUrl)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${t('Открыть руководство','Open manual')}</a><a href="${h(manualUrl)}" download="${h(leaf(p))}">${icon('download')}${t('Скачать руководство','Download manual')}</a></div>`
- }catch(e){if(alive())host.textContent=errorText(e)}
- finally{if(manualRequest===controller)manualRequest=undefined}
+  if(!manualUrl){
+   const url=await cat.s.link(cat.base+p)
+   signal.throwIfAborted()
+   const blob=await readManualFile(url,p,signal)
+   signal.throwIfAborted()
+   manualUrl=URL.createObjectURL(blob)
+  }
+  if(tab){if(!tab.closed)tab.location.replace(manualUrl)}
+  else{
+   const link=document.createElement('a')
+   link.href=manualUrl;link.download=leaf(p);panel.append(link);link.click();link.remove()
+  }
+  status.textContent=''
+ }catch(e){closePending();if(!signal.aborted)status.textContent=errorText(e)}
+ finally{
+  signal.removeEventListener('abort',closePending)
+  buttons.forEach(b=>b.disabled=false)
+  if(manualRequest===controller)manualRequest=undefined
+ }
 }
 async function preview(k:string,restoreFocus=false){
  const host=el('#preview'),cat=cur,game=detail
