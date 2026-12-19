@@ -141,6 +141,13 @@ class Source {
 }
 const media='image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine'.split(' ')
 const field=(g:Element,tag:string)=>g.querySelector(tag)?.textContent?.trim()||''
+const storedMedia=read<unknown>('downloadMedia',['image'])
+const downloadMedia=new Set(Array.isArray(storedMedia)?media.filter(k=>storedMedia.includes(k)):['image'])
+function rememberMedia(kind:string,checked:boolean){
+ if(!media.includes(kind))return
+ if(checked)downloadMedia.add(kind);else downloadMedia.delete(kind)
+ write('downloadMedia',[...downloadMedia])
+}
 const mediaPath=(g:Element,k:string)=>path(field(g,k))
 function parse(raw:string){
  if(/<!DOCTYPE/i.test(raw))fail(t('XML с DTD не поддерживается','DTD is unsupported'))
@@ -404,7 +411,7 @@ function download(games:Game[]){
  batch=games
  const kinds=media.filter(k=>games.some(g=>mediaPath(g.node,k)))
  popup(t('Скачать','Download')+' · '+count(games.length),`<b>${t('Включить в сборник','Include in collection')}</b><p>${t('Игры, связанные диски и gamelist.xml','Games, linked discs and gamelist.xml')}</p>
- <div class="checks">${kinds.map(k=>`<label><input type="checkbox" name="media" value="${k}" ${k==='image'?'checked':''}>${label(k)}</label>`).join('')}</div>
+ <div class="checks">${kinds.map(k=>`<label><input type="checkbox" name="media" value="${k}" ${downloadMedia.has(k)?'checked':''}>${label(k)}</label>`).join('')}</div>
  <div class="actions"><button data-a="files">${t('По файлам','Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP','Download ZIP')}</button></div>
  <p class="hint">${t('Для больших игр используйте «По файлам». Сохраняйте пути из списка.','For large games choose individual files. Preserve the paths shown.')}</p>`)
 }
@@ -535,6 +542,9 @@ async function prepare(asZip:boolean){
 }
 el('h1').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('h1').click()}}
 document.onchange=e=>{const input=e.target as HTMLInputElement
+ if(input instanceof HTMLInputElement&&input.type==='checkbox'&&input.name==='media'&&modal.contains(input)){
+  rememberMedia(input.value,input.checked);return
+ }
  if(input.dataset.index){const p=shown[+input.dataset.index].path;input.checked?selected.add(p):selected.delete(p);bar()}}
 document.onclick=async e=>{
  const target=(e.target as Element).closest<HTMLElement>('[data-a]');if(!target)return
