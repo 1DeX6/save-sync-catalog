@@ -546,7 +546,7 @@ function bar() {
 function edit(i) {
     editing = i;
     const s = saved[i];
-    popup(t('Закладка', 'Bookmark'), `<label>${t('Название', 'Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><p>${h(s.url)}<br>${h(s.xml)}</p><small>${t('Проверено', 'Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
+    popup(t('Закладка', 'Bookmark'), `<label>${t('Название', 'Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка', 'Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр', 'Game list')}</dt><dd>${h(s.xml)}</dd></div></dl><small>${t('Проверено', 'Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить', 'Delete')}</button><button class="primary" data-a="rename">${t('Сохранить', 'Save')}</button></div>`);
 }
 function showGame(g) {

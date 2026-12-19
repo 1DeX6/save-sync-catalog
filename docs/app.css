@@ -211,3 +211,10 @@ dialog:has(.file-progress){width:min(94vw,860px)}
 @media(max-width:600px){
  .file-progress #file-progress-count{block-size:2.5em}
 }
+
+.bookmark-source{display:grid;gap:8px;margin:12px 0 16px;font-size:14px}
+.bookmark-source>div{display:grid;grid-template-columns:8em minmax(0,1fr);align-items:start;gap:8px}
+.bookmark-source dt{display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:550}
+.bookmark-source dt .icon{width:17px;height:17px;color:var(--accent)}
+.bookmark-source dd{min-width:0;margin:0;color:var(--muted);overflow-wrap:anywhere;user-select:text}
+@media(max-width:480px){.bookmark-source>div{grid-template-columns:minmax(0,1fr);gap:2px}.bookmark-source dd{padding-inline-start:23px}}
