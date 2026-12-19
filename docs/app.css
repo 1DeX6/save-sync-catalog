@@ -19,14 +19,16 @@ header,footer,.section,.heading,.filters,.tools,.actions,.views,#options,.header
 header,footer{margin:0 auto;width:min(94%,1660px);position:relative;z-index:2;justify-content:space-between}
 header{height:82px;border-bottom:1px solid var(--line)}
 footer{margin-top:auto;border-top:1px solid var(--line);padding:16px 0 20px;color:var(--muted);font-size:15px}
-footer a,#options button,.back,.tools button,.saved button,.input button{background:transparent;border-color:transparent}
+.saved article{gap:8px}
+.savedMain{border-color:var(--panel)}
+.input .square{color:var(--ink);margin-block:4px}
 @media(hover:hover) and (pointer:fine){footer a:hover,#options button:hover,.tools button:hover,.back:hover,.saved button:hover{color:var(--accent)}}
 h1,h2,h3,p{margin:0}
 h1{font-size:clamp(22px,2vw,30px);color:var(--accent);letter-spacing:-.7px;user-select:none;touch-action:manipulation;white-space:nowrap;cursor:default}
 h1 img{width:52px;height:auto}
 [data-theme=light] h1 img{filter:brightness(.58) saturate(1.8)}
 #subtitle{font-size:19px;border-left:1px solid var(--line);padding-left:22px;margin-left:10px}
-#options{gap:4px;margin-inline-end:44px}
+#options{gap:4px;margin-inline-end:54px}
 .container{margin:0 auto;width:min(94%,1660px)}
 .home{width:min(90%,1060px);padding:clamp(52px,9vh,132px) 0 60px}
 .hero{text-align:center;margin:0 auto clamp(48px,8vh,92px);max-width:900px}
@@ -56,11 +58,23 @@ details{margin-top:20px;color:var(--muted);font-size:15px}details p{padding:10px
 details[open] > summary{color:var(--accent)}
 @media(hover:hover) and (pointer:fine){summary:hover{color:var(--accent)}}
 .catalog{padding-bottom:115px;min-height:70vh}
-.back{padding-left:0;margin:16px 0 6px}
+.back{margin:16px 0 6px}
 .heading{gap:17px;flex-wrap:wrap;margin-bottom:22px}
 .heading h2{font-size:clamp(31px,3.8vw,54px)}
 .heading span{font-size:18px}
-.tools{margin-left:auto;gap:6px}
+.tools{flex:1 0 96px;justify-content:flex-end;gap:8px;container:catalog-tools / inline-size}
+.home .section{container:collection-tools / inline-size}
+/* Reuse the translated action names. Keep the two catalog labels together. */
+@media(min-width:601px){
+ @container catalog-tools (min-width:24em){
+  #app .tools .square{padding-inline:14px;white-space:nowrap}
+  .tools .square::after{content:attr(title)}
+ }
+ @container collection-tools (min-width:32em){
+  #app [data-a="watch"]{padding-inline:14px;white-space:nowrap}
+  [data-a="watch"]::after{content:attr(title)}
+ }
+}
 .tools svg{width:26px;height:26px}
 .provider,em{display:inline-flex;align-items:center;gap:7px;border-radius:8px;padding:4px 10px;border:1px solid var(--line);font-size:14px}
 em{background:var(--strong);color:var(--btn);font-size:12px;font-style:normal}
@@ -69,8 +83,8 @@ em{background:var(--strong);color:var(--btn);font-size:12px;font-style:normal}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:22px 14px}
 
 .game{position:relative;min-width:0}
-.card{display:block;width:100%;text-align:left;background:none;border:none;padding:0;overflow:hidden;font-size:15px}
-@media(hover:hover) and (pointer:fine){.card:hover{background:none;color:var(--accent)}}
+.card{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);padding:0;overflow:hidden;font-size:15px}
+@media(hover:hover) and (pointer:fine){.card:hover{background:var(--raised);border-color:var(--accent);color:var(--accent)}}
 .art{position:relative;display:grid;place-items:center;overflow:hidden;aspect-ratio:3/4;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--line)}
 .art .icon{width:42px;height:42px}
 .art img{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;opacity:0;transition:opacity .2s}
@@ -82,7 +96,7 @@ input[type=checkbox]{accent-color:var(--strong);width:20px;height:20px;flex:none
 .game input{position:absolute;top:6px;left:6px;margin:0;width:24px;height:24px;filter:drop-shadow(0 1px 3px #0009)}
 .game em{position:absolute;right:4px;top:4px;pointer-events:none}
 .rows .game{border-bottom:1px solid var(--line);padding:8px 0 8px 45px}
-.rows .card{display:flex;justify-content:flex-start;gap:14px}
+.rows .card{padding:4px;display:flex;justify-content:flex-start;gap:14px}
 .rows .art{width:58px;flex:none}.rows .caption{padding:0}.rows .game input{top:calc(50% - 12px)}
 .more{grid-column:1/-1;width:100%;margin-top:14px}
 #bar:not(:empty){position:fixed;bottom:15px;left:50%;transform:translateX(-50%);width:min(95%,1670px);border:1px solid var(--line);background:var(--header);backdrop-filter:blur(20px);padding:12px 18px;border-radius:15px;box-shadow:0 8px 26px #050a1850;z-index:4}
@@ -114,7 +128,7 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
  .empty{padding:18px;gap:14px}.empty b{font-size:16px}.empty p,footer,.savedMain small{font-size:13px}
  .system,.library{width:52px;height:52px}.system svg,.library svg{width:32px;height:32px}
  .savedMain{gap:12px}.savedMain b{font-size:18px}
- .tools{gap:0}.tools button{padding:5px;min-width:34px}.tools svg{width:21px}
+ .tools{flex-basis:88px}
  .heading span{font-size:14px}.heading{gap:8px}.heading h2{max-width:100%}
  .filters{gap:7px}.filters select{font-size:13px;padding:7px}.views{gap:3px}.views button{min-width:36px;padding:6px}
  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{font-size:14px}
@@ -147,7 +161,7 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
 #app .heading span{font-size:15px}
 #app .heading{margin-bottom:14px}
 #app .filters{margin:12px 0 18px}
-#app .caption{padding-top:6px}
+#app .grid .caption{padding:7px 9px 9px}
 #app .card{font-size:14px}
 #app .art .icon{width:31px;height:31px}
 #app .game input{width:20px;height:20px}
@@ -185,15 +199,15 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
 .progress:has(.file-progress){align-items:flex-start}
 
 /* Floating theme control from the main Save Sync panel. */
-#theme-toggle{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);line-height:1;transition:transform .2s ease;-webkit-tap-highlight-color:transparent}
+#theme-toggle{position:fixed;top:max(19px,env(safe-area-inset-top));right:max(3%,50% - 830px,env(safe-area-inset-right));z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;color:var(--ink);line-height:1;transition:transform .2s ease;-webkit-tap-highlight-color:transparent}
 #theme-toggle svg{width:32px;height:32px;flex:none}
-#theme-toggle .theme-sun{width:48px;height:48px}
+#theme-toggle .theme-sun{width:38px;height:38px}
 @media(hover:hover) and (pointer:fine){#theme-toggle:hover{transform:scale(1.12)}}
 #theme-toggle:active{transform:scale(.82)}
 #theme-toggle .sun-rays-anim .sun-rays line{stroke-dasharray:1;stroke-dashoffset:1;animation:catalogSunRay .3s ease-out forwards}
 @keyframes catalogSunRay{to{stroke-dashoffset:0}}
 @media(max-width:600px){
- #theme-toggle{top:max(5px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right))}
+ #theme-toggle{top:max(11px,env(safe-area-inset-top))}
  #theme-toggle svg{width:26px;height:26px}
  #theme-toggle .theme-sun{width:36px;height:36px}
 }
@@ -226,7 +240,7 @@ dialog:has(.file-progress){width:min(94vw,860px)}
 .game-meta dt::after{content:":\00a0"}
 @media(max-width:480px){.game-info .game-meta{grid-template-columns:minmax(0,1fr);gap:4px}}
 
-#preview .zoom-trigger{display:inline-flex;max-width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+#preview .zoom-trigger{display:inline-flex;max-width:100%;padding:0;border:0;background:var(--panel);cursor:zoom-in}
 #preview .zoom-trigger img{display:block}
 .manual-icon{position:absolute;inset:5px 5px auto auto;display:grid;place-items:center;min-width:32px;min-height:32px;padding:4px;border-radius:9px;color:var(--accent);background:var(--panel)}
 .manual-icon .icon,.manual-panel summary .icon{width:17px;height:17px}
