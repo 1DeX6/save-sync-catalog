@@ -216,6 +216,13 @@ dialog:has(.file-progress){width:min(94vw,860px)}
 @media(max-width:600px){
  .file-progress #file-progress-count{block-size:2.5em}
 }
+
+.bookmark-source{display:grid;gap:8px;margin:12px 0 16px;font-size:14px}
+.bookmark-source>div{display:grid;grid-template-columns:8em minmax(0,1fr);align-items:start;gap:8px}
+.bookmark-source dt{display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:550}
+.bookmark-source dt .icon{width:17px;height:17px;color:var(--accent)}
+.bookmark-source dd{min-width:0;margin:0;color:var(--muted);overflow-wrap:anywhere;user-select:text}
+@media(max-width:480px){.bookmark-source>div{grid-template-columns:minmax(0,1fr);gap:2px}.bookmark-source dd{padding-inline-start:23px}}
 </style><style>#ssSky{--ss-rider-opacity:.28;--ss-sky-cutout:#0f172a;position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;color:#aab4d1}
 [data-theme="light"] #ssSky{--ss-rider-opacity:.30;color:#526b91;--ss-sky-cutout:#DCE8F4}
 #ssSky svg[data-character="goku"]{--ss-rider-base-opacity:.23}
@@ -955,7 +962,7 @@ function bar() {
 function edit(i) {
     editing = i;
     const s = saved[i];
-    popup(t('Закладка', 'Bookmark'), `<label>${t('Название', 'Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><p>${h(s.url)}<br>${h(s.xml)}</p><small>${t('Проверено', 'Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
+    popup(t('Закладка', 'Bookmark'), `<label>${t('Название', 'Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка', 'Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр', 'Game list')}</dt><dd>${h(s.xml)}</dd></div></dl><small>${t('Проверено', 'Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить', 'Delete')}</button><button class="primary" data-a="rename">${t('Сохранить', 'Save')}</button></div>`);
 }
 function showGame(g) {
