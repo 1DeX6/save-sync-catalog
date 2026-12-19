@@ -25,7 +25,7 @@ h1{font-size:clamp(22px,2vw,30px);color:var(--accent);letter-spacing:-.7px;user-
 h1 img{width:52px;height:auto}
 [data-theme=light] h1 img{filter:brightness(.58) saturate(1.8)}
 #subtitle{font-size:19px;border-left:1px solid var(--line);padding-left:22px;margin-left:10px}
-#options{gap:4px}#options .theme-toggle{border-left:1px solid var(--line);border-radius:0;padding-left:21px}
+#options{gap:4px;margin-inline-end:44px}
 .container{margin:0 auto;width:min(94%,1660px)}
 .home{width:min(90%,1060px);padding:clamp(52px,9vh,132px) 0 60px}
 .hero{text-align:center;margin:0 auto clamp(48px,8vh,92px);max-width:900px}
@@ -106,7 +106,7 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
 }
 @media(max-width:600px){
  header{height:66px}#subtitle{display:none}h1{gap:7px}h1 img{width:39px}
- #options button,#options .theme-toggle{padding:7px;gap:6px}
+ #options button{padding:7px;gap:6px}
  .home{padding:48px 0 36px}.hero{margin-bottom:36px}.hero p{margin:12px auto 20px}
  form{flex-direction:column;gap:10px}form .primary{padding:12px;font-size:17px}form .input{padding:4px 6px 4px 12px;gap:8px;font-size:16px}
  .empty{padding:18px;gap:14px}.empty b{font-size:16px}.empty p,footer,.savedMain small{font-size:13px}
@@ -181,3 +181,21 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
 .file-progress span,.file-progress small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .file-progress :empty{display:none}
 .progress:has(.file-progress){align-items:flex-start}
+
+/* Floating theme control from the main Save Sync panel. */
+#theme-toggle{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);line-height:1;transition:transform .2s ease;-webkit-tap-highlight-color:transparent}
+#theme-toggle svg{width:32px;height:32px;flex:none}
+#theme-toggle .theme-sun{width:48px;height:48px}
+@media(hover:hover){#theme-toggle:hover{transform:scale(1.12)}}
+#theme-toggle:active{transform:scale(.82)}
+#theme-toggle .sun-rays-anim .sun-rays line{stroke-dasharray:1;stroke-dashoffset:1;animation:catalogSunRay .3s ease-out forwards}
+@keyframes catalogSunRay{to{stroke-dashoffset:0}}
+@media(max-width:600px){
+ #theme-toggle{top:max(5px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right))}
+ #theme-toggle svg{width:26px;height:26px}
+ #theme-toggle .theme-sun{width:36px;height:36px}
+}
+@media(prefers-reduced-motion:reduce){
+ #theme-toggle{transition:none}
+ #theme-toggle .sun-rays-anim .sun-rays line{animation:none;stroke-dashoffset:0}
+}
