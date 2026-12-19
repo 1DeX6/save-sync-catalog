@@ -228,9 +228,21 @@ dialog:has(.file-progress){width:min(94vw,860px)}
 
 #preview .zoom-trigger{display:inline-flex;max-width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
 #preview .zoom-trigger img{display:block}
-.manual-file{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.manual-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin:9px 0}
-.manual-actions a{font-size:13px;padding:7px 10px}
+.manual-icon{position:absolute;inset:5px 5px auto auto;display:grid;place-items:center;min-width:32px;min-height:32px;padding:4px;border-radius:9px;color:var(--accent);background:var(--panel)}
+.manual-icon .icon,.manual-panel summary .icon{width:17px;height:17px}
+.grid .game:has(em) .manual-icon{top:38px}
+.rows .has-manual .card{padding-inline-end:42px}
+.rows .manual-icon{inset:50% 4px auto auto;transform:translateY(-50%)}
+.rows .has-manual em{right:42px}
+.manual-panel{margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.manual-panel summary{display:flex;align-items:center;gap:8px;min-height:42px;padding:6px 10px;cursor:pointer;list-style:none;color:var(--accent);font-weight:650}
+.manual-panel summary::-webkit-details-marker{display:none}
+.manual-panel summary small{margin-inline-start:auto}
+.manual-panel summary:after{content:'';margin-inline:2px 3px;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}
+.manual-panel[open] summary:after{transform:rotate(225deg) translateY(-1px)}
+.manual-content{border-top:1px solid var(--line);padding:8px 10px;color:var(--muted)}
+.manual-actions{display:flex;flex-wrap:wrap;gap:6px}
+.manual-actions a{font-size:13px;padding:5px 8px;min-height:34px}
 dialog.image-gallery[open]{margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:#0b1220;color:#f5f7ff;border:0;border-radius:0}
 .gallery-head,.gallery-nav{display:flex;align-items:center;gap:10px}
 .gallery-head{justify-content:space-between}

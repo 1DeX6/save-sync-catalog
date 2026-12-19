@@ -509,15 +509,20 @@ function render() {
     more();
     bar();
 }
+const manualIcon = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7C9 4 5 4 2 5v15c4-1 7 0 10 2 3-2 6-3 10-2V5c-3-1-7-1-10 2z"/><path d="M12 7v15"/></svg>';
+function getManualPath(g) {
+    const p = mediaPath(g.node, 'manual');
+    return /[.](pdf|txt)$/i.test(p) ? p : '';
+}
 function more() {
     el('#games').querySelector('.more')?.remove();
     const start = limit;
     limit = Math.min(shown.length, limit + 45);
     const frag = document.createDocumentFragment();
     for (let i = start; i < limit; i++) {
-        const g = shown[i], row = document.createElement('article');
-        row.className = 'game';
-        row.innerHTML = `<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b>${h(g.name)}</b>${grid ? '' : `<small>${h([g.year, g.genre, g.players].filter(Boolean).join(' · '))}</small>`}</span></button><input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em>${g.mark === 'new' ? t('Новая', 'New') : t('Изменена', 'Changed')}</em>` : ''}`;
+        const g = shown[i], row = document.createElement('article'), manual = getManualPath(g);
+        row.className = 'game' + (manual ? ' has-manual' : '');
+        row.innerHTML = `<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b>${h(g.name)}</b>${grid ? '' : `<small>${h([g.year, g.genre, g.players].filter(Boolean).join(' · '))}</small>`}</span></button>${manual ? `<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре', 'Game manual')}" aria-label="${h(t('Руководство к игре', 'Game manual') + ': ' + g.name)}">${manualIcon}</button>` : ''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em>${g.mark === 'new' ? t('Новая', 'New') : t('Изменена', 'Changed')}</em>` : ''}`;
         const img = row.querySelector('img');
         if (img)
             observer.observe(img);
@@ -567,7 +572,7 @@ function galleryImages(g) {
     });
 }
 function galleryIndex(current, delta, length) { return (current + delta + length) % length; }
-function showGame(g) {
+function showGame(g, openManual = false) {
     detail = g;
     const get = (k) => field(g.node, k);
     const meta = [
@@ -578,12 +583,23 @@ function showGame(g) {
         [t('Игроков', 'Players'), g.players.replace(/^(\d+)\s*-\s*(\d+)$/, '$1–$2')],
         [t('Регион', 'Region'), displayRegion(get('region'))]
     ].filter(([, value]) => value.trim());
-    const tags = gameMediaKinds.filter(k => mediaPath(g.node, k));
-    popup(g.name, `<div class="game-body">${tags.length ? `<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k => `<button data-a="media:${k}">${icon(k === 'video' ? 'play' : k === 'manual' ? 'file-text' : 'image')}${h(label(k))}</button>`).join('')}</div></div>` : ''}<div class="game-info">
+    const tags = gameMediaKinds.filter(k => k !== 'manual' && mediaPath(g.node, k)), manual = getManualPath(g);
+    popup(g.name, `<div class="game-body">${tags.length ? `<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k => `<button data-a="media:${k}">${icon(k === 'video' ? 'play' : 'image')}${h(label(k))}</button>`).join('')}</div></div>` : ''}<div class="game-info">
+ ${manual ? `<details class="manual-panel"${openManual ? ' open' : ''}><summary>${manualIcon}<span>${t('Руководство к игре', 'Game manual')}</span><small>${manual.slice(manual.lastIndexOf('.') + 1).toUpperCase()}</small></summary><div class="manual-content" aria-live="polite"></div></details>` : ''}
  ${meta.length ? `<dl class="game-meta">${meta.map(([label, value]) => `<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>` : ''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path) ? t('Снять выбор', 'Deselect') : t('Выбрать', 'Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать', 'Download')}</button></div>`, true);
-    if (tags.length && !['video', 'manual', 'magazine'].includes(tags[0]))
+    if (tags.length && !['video', 'magazine'].includes(tags[0]))
         preview(tags[0]);
+    if (manual) {
+        const panel = el('.manual-panel'), host = panel.querySelector('.manual-content');
+        const load = () => { if (panel.open)
+            void loadManual(host, manual); };
+        panel.addEventListener('toggle', load);
+        if (openManual) {
+            load();
+            panel.querySelector('summary')?.focus();
+        }
+    }
 }
 function label(k) {
     const dict = { image: 'Изображение', boxart: 'Обложка', screenshot: 'Скриншот', video: 'Видео', manual: 'Руководство', marquee: 'Баннер', fanart: 'Фон', thumbnail: 'Миниатюра', cartridge: 'Картридж', boxback: 'Оборот', titleshot: 'Заставка', map: 'Карта', wheel: 'Логотип', mix: 'Коллаж', bezel: 'Рамка', magazine: 'Журнал' };
@@ -639,6 +655,34 @@ function resetMediaPreview() {
         window.setTimeout(() => URL.revokeObjectURL(old), 60000);
     }
 }
+async function loadManual(host, p) {
+    const cat = cur;
+    if (!cat || !host.isConnected || host.dataset.ready || manualRequest)
+        return;
+    const controller = new AbortController();
+    manualRequest = controller;
+    const signal = controller.signal, alive = () => !signal.aborted && host.isConnected;
+    host.textContent = t('Загрузка руководства…', 'Loading manual…');
+    try {
+        const url = await cat.s.link(cat.base + p);
+        if (!alive())
+            return;
+        const blob = await readManualFile(url, p, signal);
+        if (!alive())
+            return;
+        manualUrl = URL.createObjectURL(blob);
+        host.dataset.ready = 'true';
+        host.innerHTML = `<div class="manual-actions"><a href="${h(manualUrl)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${t('Открыть руководство', 'Open manual')}</a><a href="${h(manualUrl)}" download="${h(leaf(p))}">${icon('download')}${t('Скачать руководство', 'Download manual')}</a></div>`;
+    }
+    catch (e) {
+        if (alive())
+            host.textContent = errorText(e);
+    }
+    finally {
+        if (manualRequest === controller)
+            manualRequest = undefined;
+    }
+}
 async function preview(k, restoreFocus = false) {
     const host = el('#preview'), cat = cur, game = detail;
     if (!host || !cat || !game)
@@ -646,27 +690,12 @@ async function preview(k, restoreFocus = false) {
     const p = mediaPath(game.node, k);
     if (!p)
         return;
-    resetMediaPreview();
-    const token = previewToken, alive = () => token === previewToken && host.isConnected;
+    const token = ++previewToken, alive = () => token === previewToken && host.isConnected;
     host.innerHTML = icon('loader-circle');
-    const manualCtrl = k === 'manual' ? new AbortController() : undefined;
-    if (manualCtrl)
-        manualRequest = manualCtrl;
     try {
-        if (manualCtrl && !/[.](pdf|txt)$/i.test(p))
-            return fail(t('Поддерживаются руководства PDF и TXT', 'Manuals must be PDF or TXT'));
         const url = await cat.s.link(cat.base + p);
         if (!alive())
             return;
-        if (manualCtrl) {
-            host.textContent = t('Загрузка руководства…', 'Loading manual…');
-            const blob = await readManualFile(url, p, manualCtrl.signal);
-            if (!alive())
-                return;
-            manualUrl = URL.createObjectURL(blob);
-            host.innerHTML = `<div class="manual-file">${h(leaf(p))}</div><div class="manual-actions"><a href="${h(manualUrl)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${t('Открыть', 'Open')}</a><a href="${h(manualUrl)}" download="${h(leaf(p))}">${icon('download')}${t('Скачать', 'Download')}</a></div>`;
-            return;
-        }
         if (k === 'magazine') {
             host.innerHTML = `<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${h(leaf(p))}</a>`;
             return;
@@ -701,10 +730,6 @@ async function preview(k, restoreFocus = false) {
     catch (e) {
         if (alive())
             host.textContent = errorText(e);
-    }
-    finally {
-        if (manualCtrl && manualRequest === manualCtrl)
-            manualRequest = undefined;
     }
 }
 function showImageGallery(k) {
@@ -1115,6 +1140,9 @@ document.onclick = async (e) => {
             break;
         case 'game':
             showGame(shown[+arg]);
+            break;
+        case 'game-manual':
+            showGame(shown[+arg], true);
             break;
         case 'media':
             preview(arg);
