@@ -7,10 +7,11 @@ button,input,select{font:inherit;color:inherit;min-width:0}
 button,a,summary,select,input[type=checkbox]{cursor:pointer}
 a,button,.input,select,.full{display:inline-flex;align-items:center;gap:10px;border-radius:12px;padding:10px 15px;border:1px solid var(--line);background:var(--panel);text-decoration:none;color:inherit;min-height:44px}
 a,button{justify-content:center;font-weight:550;transition:background .16s,border-color .16s}
-button:hover,a:hover,.input:focus-within,select:hover{border-color:var(--accent);background:var(--raised)}
+.input:focus-within{border-color:var(--accent);background:var(--raised)}
+@media(hover:hover) and (pointer:fine){button:hover,a:hover,select:hover{border-color:var(--accent);background:var(--raised)}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 button.primary,.ss-primary{background:var(--strong);border-color:transparent;color:var(--btn);font-weight:700}
-button.primary:hover{filter:brightness(1.09)}
+@media(hover:hover) and (pointer:fine){button.primary:hover{filter:brightness(1.09)}}
 .square{padding:9px;min-width:44px}
 .active,.square.active{color:var(--accent);background:var(--raised);border-color:var(--accent)}
 .savedFlag .icon{fill:currentColor}
@@ -19,7 +20,7 @@ header,footer{margin:0 auto;width:min(94%,1660px);position:relative;z-index:2;ju
 header{height:82px;border-bottom:1px solid var(--line)}
 footer{margin-top:auto;border-top:1px solid var(--line);padding:16px 0 20px;color:var(--muted);font-size:15px}
 footer a,#options button,.back,.tools button,.saved button,.input button{background:transparent;border-color:transparent}
-footer a:hover,#options button:hover,.tools button:hover,.back:hover,.saved button:hover{color:var(--accent)}
+@media(hover:hover) and (pointer:fine){footer a:hover,#options button:hover,.tools button:hover,.back:hover,.saved button:hover{color:var(--accent)}}
 h1,h2,h3,p{margin:0}
 h1{font-size:clamp(22px,2vw,30px);color:var(--accent);letter-spacing:-.7px;user-select:none;touch-action:manipulation;white-space:nowrap;cursor:default}
 h1 img{width:52px;height:auto}
@@ -43,7 +44,7 @@ h3{font-size:clamp(22px,2vw,30px);line-height:1.22;letter-spacing:-.025em;overfl
 h3 .icon{width:30px;height:30px;color:var(--accent)}
 .saved,.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .saved article,.empty{display:flex;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:12px}
-.saved article:hover{border-color:var(--accent)}
+@media(hover:hover) and (pointer:fine){.saved article:hover{border-color:var(--accent)}}
 .savedMain{flex:1;text-align:left;justify-content:flex-start;padding:4px;gap:18px}
 .savedMain b{font-size:21px;overflow-wrap:anywhere}.savedMain small{display:block;font-weight:400;margin-top:3px;font-size:15px}
 .system,.library{color:var(--accent);display:grid;place-items:center;width:78px;height:78px;border-radius:14px;background:#95a3ff20;flex:none}
@@ -52,7 +53,8 @@ h3 .icon{width:30px;height:30px;color:var(--accent)}
 .empty{gap:22px;padding:28px 32px;border-style:dashed;background:color-mix(in srgb,var(--panel) 70%,transparent)}
 .empty b{font-size:19px}.empty p{margin-top:5px}
 details{margin-top:20px;color:var(--muted);font-size:15px}details p{padding:10px 0}
-summary:hover{color:var(--accent)}
+details[open] > summary{color:var(--accent)}
+@media(hover:hover) and (pointer:fine){summary:hover{color:var(--accent)}}
 .catalog{padding-bottom:115px;min-height:70vh}
 .back{padding-left:0;margin:16px 0 6px}
 .heading{gap:17px;flex-wrap:wrap;margin-bottom:22px}
@@ -68,12 +70,12 @@ em{background:var(--strong);color:var(--btn);font-size:12px;font-style:normal}
 
 .game{position:relative;min-width:0}
 .card{display:block;width:100%;text-align:left;background:none;border:none;padding:0;overflow:hidden;font-size:15px}
-.card:hover{background:none;color:var(--accent)}
+@media(hover:hover) and (pointer:fine){.card:hover{background:none;color:var(--accent)}}
 .art{position:relative;display:grid;place-items:center;overflow:hidden;aspect-ratio:3/4;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--line)}
 .art .icon{width:42px;height:42px}
 .art img{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;opacity:0;transition:opacity .2s}
 .art img.loaded{opacity:1;background:#0b1220}
-.game:hover .art{border-color:var(--accent)}
+@media(hover:hover) and (pointer:fine){.game:hover .art{border-color:var(--accent)}}
 .game:has(input:checked) .art{outline:3px solid var(--accent);outline-offset:-3px}
 .caption{display:block;padding:8px 4px 0}.caption b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 input[type=checkbox]{accent-color:var(--strong);width:20px;height:20px;flex:none}
@@ -186,7 +188,7 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
 #theme-toggle{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:5;display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);line-height:1;transition:transform .2s ease;-webkit-tap-highlight-color:transparent}
 #theme-toggle svg{width:32px;height:32px;flex:none}
 #theme-toggle .theme-sun{width:48px;height:48px}
-@media(hover:hover){#theme-toggle:hover{transform:scale(1.12)}}
+@media(hover:hover) and (pointer:fine){#theme-toggle:hover{transform:scale(1.12)}}
 #theme-toggle:active{transform:scale(.82)}
 #theme-toggle .sun-rays-anim .sun-rays line{stroke-dasharray:1;stroke-dashoffset:1;animation:catalogSunRay .3s ease-out forwards}
 @keyframes catalogSunRay{to{stroke-dashoffset:0}}
