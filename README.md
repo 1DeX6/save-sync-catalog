@@ -102,6 +102,8 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 ## English
 
+<p align="center"><img src="screenshots/catalog-logo.png" width="416" height="300" alt="Save Sync Catalog logo"></p>
+
 [Русский ↑](#русский) · **EN** · [Screenshots](#screenshots)
 
 [Open the web catalog](https://1dex6.github.io/save-sync-catalog/) · [Main Save Sync project](https://github.com/1DeX6/save-sync)
