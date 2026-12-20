@@ -414,7 +414,7 @@ function chrome(animateSun=false){
  const homeLink=el('#home-link')
  homeLink.setAttribute('aria-label',t('Save Sync: главная страница','Save Sync: home page'))
  if(cur)homeLink.removeAttribute('aria-current');else homeLink.setAttribute('aria-current','page')
- el('#subtitle').textContent=t('Каталог игр','Game catalog');document.title='Save Sync · '+el('#subtitle').textContent
+ document.title="Save Sync Catalog"
  el('#options').innerHTML=`<button data-a="lang">${icon('globe')}${t('RU','EN')}</button>`
  const theme=el<HTMLButtonElement>('#theme-toggle')
  const themeLabel=dark?t('Включить светлую тему','Switch to light theme'):t('Включить тёмную тему','Switch to dark theme')
