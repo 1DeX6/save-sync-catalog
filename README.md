@@ -1,5 +1,9 @@
 # Save Sync Catalog
 
+<p align="center">
+  <img src="./logo.png" width="416" height="300" alt="Save Sync Catalog">
+</p>
+
 **RU** · [English ↓](#english) · [Скриншоты](#скриншоты)
 
 ## Русский
