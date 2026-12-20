@@ -96,22 +96,22 @@ Choose your firmware under **Download for** and the catalog will build an archiv
 
 ### Screenshots
 
-![NES catalog with the game selection bar in dark mode](screenshots/catalog.jpg)
+![NES catalog with the game selection bar in dark mode](screenshots/catalog-en.jpg)
 
 <details>
 <summary>Home, game details, and download options</summary>
 
 **Open a collection from a link or a ZIP file**
 
-![Light-mode home page with a link field and the local ZIP button](screenshots/web.jpg)
+![Light-mode home page with a link field and the local ZIP button](screenshots/web-en.jpg)
 
 **Game details and manual**
 
-![Blackthorne details with artwork, a description, and manual controls](screenshots/rom.jpg)
+![Blackthorne details with artwork, a description, and manual controls](screenshots/rom-en.jpg)
 
 **Choose a system and media to download**
 
-![Dark-mode download dialog with Batocera and media options](screenshots/download.jpg)
+![Dark-mode download dialog with Batocera and media options](screenshots/download-en.jpg)
 
 </details>
 
