@@ -51,6 +51,11 @@ h1 svg{width:52px;height:auto;flex:none;color:#929fef}
 h2{font-size:clamp(29px,3.8vw,52px);line-height:1.1;letter-spacing:-.045em;overflow-wrap:anywhere}
 p,small,.heading span{color:var(--muted);overflow-wrap:anywhere}
 .hero p{margin:10px auto 19px;font-size:clamp(14px,1.35vw,18px)}
+.local-zip{display:grid;justify-items:center;gap:4px;margin-top:14px}
+#app .local-picker{display:inline-flex;justify-content:center;min-height:44px;max-width:100%;padding:6px 12px;color:var(--accent);background:var(--chip);border:1px solid var(--line);border-radius:11px}
+.local-zip small{font-size:clamp(12px,1.15vw,14px)}
+.hero.file-drag{outline:2px dashed var(--accent);outline-offset:8px;border-radius:12px}
+@media (hover:hover){#app .local-picker:hover{background:color-mix(in srgb,var(--chip) 82%,var(--accent));border-color:var(--accent)}}
 form{display:flex;gap:14px}
 form .primary{padding:9px 22px;font-size:16px;border-radius:15px}
 .input{flex:1;min-width:0;padding:0 10px 0 18px;color:var(--muted)}

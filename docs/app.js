@@ -109,15 +109,19 @@ async function directSize(url, signal) {
 }
 // Read only the ZIP index and requested members; never fall back to a full GET.
 class RemoteZip {
-    constructor(size, endpoint) {
+    constructor(size, endpoint, localFile) {
         this.size = size;
         this.endpoint = endpoint;
+        this.localFile = localFile;
         this.entries = new Map();
         this.normalized = new Map();
     }
     async span(offset, length, signal) {
         if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 1 || length > this.size - offset)
             zipBad();
+        signal.throwIfAborted();
+        if (this.localFile)
+            return this.localFile.slice(offset, offset + length).stream();
         const finish = offset + length - 1;
         const r = await zipFetch(await this.endpoint(signal), signal, { headers: { Range: 'bytes=' + offset + '-' + finish } });
         const cr = r.headers.get('Content-Range'), len = r.headers.get('Content-Length');
@@ -138,7 +142,9 @@ class RemoteZip {
         }));
     }
     async bytes(start, length, signal) {
-        return new Uint8Array(await new Response(await this.span(start, length, signal)).arrayBuffer());
+        const bytes = new Uint8Array(await new Response(await this.span(start, length, signal)).arrayBuffer());
+        signal.throwIfAborted();
+        return bytes;
     }
     async index(signal) {
         if (this.size < 22)
@@ -264,10 +270,11 @@ class RemoteZip {
     }
 }
 class Source {
-    constructor(url, signal, zip = '') {
+    constructor(url, signal, zip = '', localFile) {
         this.url = url;
         this.signal = signal;
         this.zip = zip;
+        this.localFile = localFile;
         this.folderItems = new Map();
         this.start = '';
         this.mediaUrls = new Map();
@@ -276,6 +283,12 @@ class Source {
         this.lists = new Map();
         this.files = new Map();
         this.links = new Map();
+        if (localFile) {
+            this.ia = false;
+            this.yd = false;
+            this.key = '';
+            return;
+        }
         const u = new URL(url);
         if (u.protocol !== 'https:' || u.username || u.password || u.port)
             fail(t('Нужна публичная HTTPS-ссылка', 'Use a public HTTPS link'));
@@ -351,6 +364,14 @@ class Source {
     async mountZip(file) {
         if (this.remote)
             return;
+        if (this.localFile) {
+            this.zip = this.localFile.name;
+            const zip = new RemoteZip(this.localFile.size, undefined, this.localFile);
+            await zip.index(this.signal);
+            this.remote = zip;
+            this.files = zip.entries;
+            return;
+        }
         const u = new URL(this.url);
         let endpoint, size;
         if (this.yd) {
@@ -410,7 +431,7 @@ class Source {
     }
     async discover() {
         const result = [];
-        const record = (p) => result.push({ url: this.url, xml: p, zip: this.zip, ...(this.remote ? { remoteZip: true } : {}) });
+        const record = (p) => result.push({ url: this.url, xml: p, zip: this.zip, ...(this.localFile ? { localFile: this.localFile } : this.remote ? { remoteZip: true } : {}) });
         if (!this.ia) {
             if (!this.yd)
                 await this.mountZip();
@@ -550,8 +571,8 @@ function parse(raw) {
 }
 const titleMap = { psx: 'PlayStation', gb: 'Game Boy', gbc: 'Game Boy Color', nes: 'NES', snes: 'SNES', megadrive: 'Mega Drive', n64: 'Nintendo 64', psp: 'PSP', sega32x: 'Sega 32X', mastersystem: 'Master System', gamegear: 'Game Gear', segacd: 'Sega CD', pcengine: 'PC Engine', saturn: 'Sega Saturn' };
 const titleOf = (c) => folder(c.xml).split('/').at(-2) || c.zip.replace(/\.zip$/i, '') || 'Catalog';
-const id = (c) => JSON.stringify([c.url, c.xml, c.zip]);
-const findSaved = (c) => saved.find(s => id(s) === id(c));
+const id = (c) => JSON.stringify([c.url, c.xml, c.zip, ...(c.localFile ? [c.localFile.size, c.localFile.lastModified] : [])]);
+const findSaved = (c) => c.localFile ? undefined : saved.find(s => id(s) === id(c));
 function count(n) { return n + ' ' + t(n % 100 >= 11 && n % 100 <= 14 ? 'игр' : n % 10 === 1 ? 'игра' : [2, 3, 4].includes(n % 10) ? 'игры' : 'игр', n === 1 ? 'game' : 'games'); }
 let cur = null, selected = new Set(), shown = [], limit = 45, search = '', genre = '', sort = 'name', onlyNew = false;
 let choices = [], editing = -1, detail;
@@ -587,19 +608,56 @@ function home() {
     fresh();
     cur = null;
     selected.clear();
-    modal.close();
+    cancel();
     app.className = 'container home';
     document.body.classList.remove('inCatalog');
     chrome();
     app.innerHTML = `<section class="hero"><h2>${t('Открыть сборник', 'Open a collection')}</h2>
  <p>${t('Вставьте публичную ссылку на Яндекс Диск, Internet Archive или ZIP', 'Paste a public Yandex Disk, Internet Archive or ZIP link')}</p>
  <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка', 'Public link')}">${btn('paste', 'clipboard', t('Вставить', 'Paste'))}</label>
- <button class="primary">${t('Открыть', 'Open')} ${icon('arrow-right')}</button></form></section>
+ <button class="primary">${t('Открыть', 'Open')} ${icon('arrow-right')}</button></form>
+ <div class="local-zip">
+ <button type="button" class="local-picker" data-a="local-zip" aria-describedby="local-zip-hint">${icon('folder-open')}${t('Открыть ZIP с устройства', 'Open ZIP from device')}</button>
+ <input id="local-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+ <small id="local-zip-hint">${t('Архив не отправляется на сервер', 'The archive stays on your device')}</small>
+ </div></section>
  <div class="section"><h3>${icon('star')} ${t('Мои сборники', 'My collections')}</h3>${saved.length ? btn('watch', 'refresh-cw', t('Проверить все сборники', 'Check all collections')) : ''}</div>
  <div class="saved">${saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes ? `<em>${t('Изменений', 'Changes')}: ${s.changes}</em>` : ''}</span></button>${btn('edit:' + i, 'settings-2', t('Редактировать', 'Edit bookmark'))}</article>`).join('')}</div>
  ${saved.length ? '' : `<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники', 'Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.', 'Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Подойдут открытая папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP. В сборнике нужен gamelist.xml. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если это разрешает хостинг. Если списков несколько, можно выбрать нужный. Закладки хранятся в этом браузере.', 'Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link. The collection needs gamelist.xml. Yandex Disk and direct HTTPS ZIP links are read in parts if the host allows it. Choose a list if there are several. Bookmarks stay in this browser.')}</p></details>`;
     el('#open').onsubmit = e => { e.preventDefault(); openURL(el('#url').value.trim()); };
+    const chooser = el('#local-zip');
+    chooser.onchange = () => {
+        const file = chooser.files?.[0];
+        chooser.value = '';
+        if (file)
+            void openURL('', undefined, file);
+    };
+    const drop = el('.hero');
+    const isFileDrag = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+    drop.ondragover = e => {
+        if (!isFileDrag(e))
+            return;
+        e.preventDefault();
+        if (e.dataTransfer)
+            e.dataTransfer.dropEffect = 'copy';
+        drop.classList.add('file-drag');
+    };
+    drop.ondragleave = e => {
+        if (!(e.relatedTarget instanceof Node) || !drop.contains(e.relatedTarget))
+            drop.classList.remove('file-drag');
+    };
+    drop.ondrop = e => {
+        drop.classList.remove('file-drag');
+        if (!isFileDrag(e))
+            return;
+        e.preventDefault();
+        const files = e.dataTransfer?.files;
+        if (files?.length === 1)
+            void openURL('', undefined, files[0]);
+        else if (files?.length)
+            errorPopup(Error(t('Выберите один ZIP-архив', 'Choose one ZIP archive')));
+    };
     scrollTo(0, 0);
 }
 function popup(title, html, game = false) {
@@ -619,7 +677,7 @@ function busy(msg, files = false) {
     popup(msg, `<div class="progress">${icon('loader-circle')}${files ? `<div class="file-progress"><strong id="file-progress-count" role="status">${t('Ищем файлы и зависимости…', 'Looking up files and dependencies…')}</strong><span id="status"></span><small id="file-progress-size"></small></div>` : `<span id="status">${t('Получаем список файлов…', 'Getting file list…')}</span>`}</div><button data-a="close">${t('Отмена', 'Cancel')}</button>`);
     return task.signal;
 }
-function cancel() { task?.abort(); task = undefined; modal.close(); }
+function cancel() { task?.abort(); task = undefined; choices = []; individualFiles = []; modal.close(); }
 modal.oncancel = cancel;
 let startedOnBackdrop = false;
 function outsideGameDialog(e) {
@@ -637,12 +695,17 @@ modal.addEventListener('click', e => {
         cancel();
 });
 function errorPopup(e) { popup(t('Не удалось выполнить операцию', 'Operation failed'), `<p>${h(errorText(e))}</p><button data-a="close">OK</button>`); }
-async function openURL(url, known) {
-    const sig = busy(t('Открываем сборник', 'Opening collection'));
+async function openURL(url, known, localFile = known?.localFile) {
+    choices = [];
+    const sig = busy(localFile ? t('Читаем ZIP с устройства', 'Reading ZIP from device') : t('Открываем сборник', 'Opening collection'));
     try {
-        if (!/^https:\/\//i.test(url))
+        if (localFile) {
+            if (!/\.zip$/i.test(localFile.name))
+                fail(t('Выберите ZIP-архив', 'Choose a ZIP archive'));
+        }
+        else if (!/^https:\/\//i.test(url))
             fail(t('Вставьте публичную HTTPS-ссылку', 'Paste a public HTTPS link'));
-        const s = new Source(url, sig, known?.zip);
+        const s = new Source(url, sig, known?.zip, localFile);
         if (known)
             await s.loadKnown(known);
         const candidates = known ? [known] : await s.discover();
@@ -762,7 +825,7 @@ function catalog() {
     chrome();
     app.className = 'container catalog';
     document.body.classList.add('inCatalog');
-    const { c, title, games } = cur, book = findSaved(c);
+    const { c, title, games } = cur, book = findSaved(c), local = !!c.localFile;
     const genres = [...new Set(games.flatMap(g => g.genre.split(',').map(v => v.trim()).filter(Boolean)))].sort();
     const news = games.filter(g => g.mark).length, removed = book?.removed || 0;
     if (!news)
@@ -770,8 +833,8 @@ function catalog() {
     if (genre && !genres.includes(genre))
         genre = '';
     app.innerHTML = `<button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники', 'My collections')}</button>
- <div class="heading"><h2>${h(title)}</h2><span>${count(games.length)}</span><small class="provider">${icon('cloud')}${source(c.url)}</small>
- <div class="tools">${btn('refresh', 'refresh-cw', t('Обновить', 'Refresh'))}${btn('save', 'bookmark', book ? t('Редактировать', 'Edit bookmark') : t('Сохранить сборник', 'Save collection'), book ? 'active savedFlag' : '')}</div></div>
+ <div class="heading"><h2>${h(title)}</h2><span>${count(games.length)}</span><small class="provider">${icon(local ? 'folder-open' : 'cloud')}${local ? t('ZIP с устройства', 'Local ZIP') : source(c.url)}</small>
+ <div class="tools">${btn('refresh', 'refresh-cw', t('Обновить', 'Refresh'))}${local ? '' : btn('save', 'bookmark', book ? t('Редактировать', 'Edit bookmark') : t('Сохранить сборник', 'Save collection'), book ? 'active savedFlag' : '')}</div></div>
  ${news || removed ? `<div class="actions">${removed ? `<span>${t('Удалено', 'Removed')}: ${removed}</span>` : ''}<button ${!news ? 'disabled' : ''} data-a="new" class="${onlyNew ? 'active' : ''}">${t('Новые и изменённые', 'New and changed')} · ${news}</button><button data-a="seen">${t('Сбросить отметки', 'Mark seen')}</button></div>` : ''}
  <div class="filters"><label class="input">${icon('search')}<input id="q" type="search" value="${h(search)}" placeholder="${t('Поиск по играм', 'Search games')}"></label>
  <select id="genre" aria-label="${t('Жанр', 'Genre')}"><option value="">${t('Все жанры', 'All genres')}</option>${genres.map(g => `<option ${g === genre ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>
@@ -1505,7 +1568,7 @@ async function plan(cat, games, options, signal) {
         fail(t('Укажи папку каталога muOS', 'Choose a muOS catalogue folder'));
     const muRoot = 'MUOS/info/catalogue/' + catalogue + '/';
     const origins = new Map(), files = new Map(), visiting = new Set();
-    const s = new Source(cat.c.url, signal, cat.c.zip);
+    const s = new Source(cat.c.url, signal, cat.c.zip, cat.c.localFile);
     s.files = cat.s.files;
     s.remote = cat.s.remote;
     async function add(p, dest = p, png) {
@@ -1752,7 +1815,7 @@ async function prepare(asZip) {
             field.reportValidity();
             return;
         }
-        write('muos.catalogue.' + id(cat.c), catalogue);
+        write(cat.c.localFile ? 'muos.catalogue.local' : 'muos.catalogue.' + id(cat.c), catalogue);
     }
     const options = { profile, art: el('#art-source').value, kinds, catalogue };
     const name = cat.title.replace(/[^\p{L}\p{N} _-]/gu, '_') + '.zip';
@@ -1831,9 +1894,13 @@ document.onclick = async (e) => {
         case 'close':
             cancel();
             break;
+        case 'local-zip':
+            el('#local-zip').click();
+            break;
         case 'choose': {
             const k = choices[+arg];
-            openURL(k.url, k);
+            if (k)
+                openURL(k.url, k);
             break;
         }
         case 'saved': {
@@ -1868,7 +1935,7 @@ document.onclick = async (e) => {
             edit(+arg);
             break;
         case 'save':
-            if (c) {
+            if (c && !c.c.localFile) {
                 const old = findSaved(c.c);
                 if (old) {
                     edit(saved.indexOf(old));
