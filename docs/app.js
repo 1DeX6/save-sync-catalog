@@ -33,7 +33,8 @@ const folder = (s) => s.slice(0, s.lastIndexOf('/') + 1);
 const leaf = (s) => s.split('/').pop();
 const enc = (s) => s.split('/').map(encodeURIComponent).join('/');
 const isIA = (url) => /(^|\.)archive\.org$/.test(new URL(url).hostname);
-const source = (url) => isIA(url) ? 'Internet Archive' : t('Яндекс Диск', 'Yandex Disk');
+const isYD = (url) => /^(disk(\.360)?\.yandex\.(ru|com|by|kz|com\.tr)|yadi\.sk)$/.test(new URL(url).hostname);
+const source = (url) => isIA(url) ? 'Internet Archive' : isYD(url) ? t('Яндекс Диск', 'Yandex Disk') : t('Прямая ссылка', 'Direct link');
 const noXml = () => t('Не найден gamelist.xml. Откройте ссылку на папку системы или сборник.', 'No gamelist.xml found. Try the system folder or collection link.');
 let saved = read('saved', []), controller = new AbortController();
 function fresh() { controller.abort(); controller = new AbortController(); return controller.signal; }
@@ -55,6 +56,213 @@ async function textFile(url, signal, max = 64 * 1024 * 1024) {
     return new TextDecoder().decode(buf);
 }
 const api = 'https://cloud-api.yandex.net/v1/disk/public/resources';
+const MiB = 1048576;
+const zipBad = () => fail(t('Повреждённый или неподдерживаемый ZIP', 'Invalid or unsupported ZIP'));
+const zipRange = () => fail(t('Хостинг не разрешает читать ZIP по частям (CORS / HTTP Range).', 'The host does not allow ZIP range requests (CORS / HTTP Range).'));
+const zipSize = () => fail(t('Не удалось определить размер ZIP. Хостинг должен отдавать Content-Length или открывать Content-Range.', 'ZIP size unavailable. The host must provide Content-Length or expose Content-Range.'));
+const dv = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+const u16 = (v, i) => v.getUint16(i, true);
+const u32 = (v, i) => v.getUint32(i, true);
+function u64(v, i) {
+    const n = Number(v.getBigUint64(i, true));
+    if (!Number.isSafeInteger(n))
+        zipBad();
+    return n;
+}
+const zipCrc = Uint32Array.from({ length: 256 }, (_, i) => {
+    for (let b = 0; b < 8; b++)
+        i = (i >>> 1) ^ ((i & 1) ? 0xedb88320 : 0);
+    return i >>> 0;
+});
+function zipMime(name) {
+    const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mov: 'video/quicktime', pdf: 'application/pdf', txt: 'text/plain' };
+    return types[name.split('.').at(-1)?.toLowerCase() || ''] || 'application/octet-stream';
+}
+async function zipFetch(url, signal, options = {}) {
+    try {
+        return await fetch(url, { ...options, signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    }
+    catch (e) {
+        signal.throwIfAborted();
+        return zipRange();
+    }
+}
+function totalOf(response) {
+    const size = Number(response.headers.get('Content-Range')?.match(/^bytes \d+-\d+\/(\d+)$/i)?.[1]);
+    return Number.isSafeInteger(size) && size > 0 ? size : 0;
+}
+async function directSize(url, signal) {
+    try {
+        const head = await zipFetch(url, signal, { method: 'HEAD' });
+        const size = Number(head.headers.get('Content-Length'));
+        if (head.ok && Number.isSafeInteger(size) && size > 0)
+            return size;
+    }
+    catch {
+        signal.throwIfAborted();
+    }
+    const r = await zipFetch(url, signal, { headers: { Range: 'bytes=0-0' } });
+    await r.body?.cancel();
+    if (r.status !== 206)
+        zipRange();
+    return totalOf(r) || zipSize();
+}
+// Read only the ZIP index and requested members; never fall back to a full GET.
+class RemoteZip {
+    constructor(size, endpoint) {
+        this.size = size;
+        this.endpoint = endpoint;
+        this.entries = new Map();
+        this.normalized = new Map();
+    }
+    async span(offset, length, signal) {
+        if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 1 || length > this.size - offset)
+            zipBad();
+        const finish = offset + length - 1;
+        const r = await zipFetch(await this.endpoint(signal), signal, { headers: { Range: 'bytes=' + offset + '-' + finish } });
+        const cr = r.headers.get('Content-Range'), len = r.headers.get('Content-Length');
+        if (r.status !== 206) {
+            await r.body?.cancel();
+            return zipRange();
+        }
+        if (!r.body || (cr !== null && cr !== `bytes ${offset}-${finish}/${this.size}`) || (len !== null && Number(len) !== length)) {
+            await r.body?.cancel();
+            return zipBad();
+        }
+        let count = 0;
+        return r.body.pipeThrough(new TransformStream({
+            transform(chunk, ctl) { signal.throwIfAborted(); count += chunk.byteLength; if (count > length)
+                zipBad(); ctl.enqueue(chunk); },
+            flush() { if (count !== length)
+                zipBad(); }
+        }));
+    }
+    async bytes(start, length, signal) {
+        return new Uint8Array(await new Response(await this.span(start, length, signal)).arrayBuffer());
+    }
+    async index(signal) {
+        if (this.size < 22)
+            zipBad();
+        // Common ZIPs have no lengthy comment. Probe a small tail before requesting the full EOCD window.
+        let length = Math.min(this.size, 4096), start = this.size - length, tail = dv(await this.bytes(start, length, signal));
+        const endRecord = (v) => {
+            for (let p = v.byteLength - 22; p >= 0; p--)
+                if (u32(v, p) === 0x06054b50 && p + 22 + u16(v, p + 20) === v.byteLength)
+                    return p;
+            return -1;
+        };
+        let end = endRecord(tail);
+        if (end < 0 && length < this.size) {
+            length = Math.min(this.size, 65557);
+            start = this.size - length;
+            tail = dv(await this.bytes(start, length, signal));
+            end = endRecord(tail);
+        }
+        if (end < 0 || u16(tail, end + 4) || u16(tail, end + 6) || u16(tail, end + 8) !== u16(tail, end + 10))
+            zipBad();
+        let count = u16(tail, end + 10), bytes = u32(tail, end + 12), offset = u32(tail, end + 16), boundary = start + end;
+        if (count === 65535 || bytes === 0xffffffff || offset === 0xffffffff) {
+            const locate = dv(await this.bytes(boundary - 20, 20, signal));
+            if (u32(locate, 0) !== 0x07064b50 || u32(locate, 4) !== 0 || u32(locate, 16) !== 1)
+                zipBad();
+            boundary = u64(locate, 8);
+            const z = dv(await this.bytes(boundary, 56, signal));
+            if (u32(z, 0) !== 0x06064b50 || u64(z, 4) < 44 || u32(z, 16) || u32(z, 20) || u64(z, 24) !== u64(z, 32))
+                zipBad();
+            count = u64(z, 32);
+            bytes = u64(z, 40);
+            offset = u64(z, 48);
+        }
+        if (!count && !bytes)
+            return;
+        if (!count || count > 250000 || bytes > 32 * MiB || bytes < count * 46 || offset > boundary - bytes)
+            zipBad();
+        const cd = offset >= start && offset + bytes <= this.size
+            ? new DataView(tail.buffer, tail.byteOffset + offset - start, bytes)
+            : dv(await this.bytes(offset, bytes, signal));
+        for (let i = 0, pos = 0; i < count; i++) {
+            if (pos + 46 > bytes || u32(cd, pos) !== 0x02014b50)
+                zipBad();
+            const nameBytes = u16(cd, pos + 28), extra = u16(cd, pos + 30), comment = u16(cd, pos + 32), next = pos + 46 + nameBytes + extra + comment;
+            if (next > bytes || u16(cd, pos + 34))
+                zipBad();
+            const flags = u16(cd, pos + 8), method = u16(cd, pos + 10);
+            const rawName = new Uint8Array(cd.buffer, cd.byteOffset + pos + 46, nameBytes);
+            const original = new TextDecoder('utf-8').decode(rawName);
+            const p = original.includes('�') ? '' : path(original);
+            let size = u32(cd, pos + 24), packed = u32(cd, pos + 20), local = u32(cd, pos + 42);
+            if (size === 0xffffffff || packed === 0xffffffff || local === 0xffffffff) {
+                let x = pos + 46 + nameBytes, found = false;
+                const limit = x + extra;
+                while (x + 4 <= limit) {
+                    const key = u16(cd, x), n = u16(cd, x + 2), stop = x + 4 + n;
+                    x += 4;
+                    if (stop > limit)
+                        zipBad();
+                    if (key === 1) {
+                        const large = () => { if (x + 8 > stop)
+                            zipBad(); const val = u64(cd, x); x += 8; return val; };
+                        if (size === 0xffffffff)
+                            size = large();
+                        if (packed === 0xffffffff)
+                            packed = large();
+                        if (local === 0xffffffff)
+                            local = large();
+                        found = true;
+                        break;
+                    }
+                    x = stop;
+                }
+                if (!found)
+                    zipBad();
+            }
+            if (p && !original.endsWith('/')) {
+                if (this.entries.has(p) || local >= offset || packed > offset - local)
+                    zipBad();
+                const member = { name: leaf(p), path: p, type: 'file', size, packed, offset: local, method, flags, crc: u32(cd, pos + 16) };
+                this.entries.set(p, member);
+                const key = norm(p);
+                if (!this.normalized.has(key))
+                    this.normalized.set(key, member);
+            }
+            pos = next;
+        }
+    }
+    lookup(p) { return this.entries.get(p) || this.normalized.get(norm(p)); }
+    async response(p, signal, max = Number.MAX_SAFE_INTEGER) {
+        const item = this.lookup(p);
+        if (!item)
+            throw Error(t('Не найден файл: ', 'Missing file: ') + p);
+        if (item.size > max)
+            fail(t('Слишком большой файл: ', 'File too large: ') + p);
+        if ((item.flags & 1) || !(item.method === 0 || item.method === 8))
+            fail(t('Файл в ZIP зашифрован или сжат неподдерживаемым способом: ', 'Encrypted or unsupported ZIP member: ') + p);
+        const local = dv(await this.bytes(item.offset, 30, signal));
+        if (u32(local, 0) !== 0x04034b50 || u16(local, 8) !== item.method || (u16(local, 6) & 1))
+            zipBad();
+        const start = item.offset + 30 + u16(local, 26) + u16(local, 28);
+        let stream = item.packed ? await this.span(start, item.packed, signal) : new Blob().stream();
+        if (item.method === 8) {
+            const inflate = new DecompressionStream('deflate-raw');
+            stream = stream.pipeThrough({ readable: inflate.readable, writable: inflate.writable });
+        }
+        let length = 0, crc = 0xffffffff;
+        stream = stream.pipeThrough(new TransformStream({
+            transform(chunk, ctl) {
+                signal.throwIfAborted();
+                length += chunk.byteLength;
+                if (length > item.size)
+                    zipBad();
+                for (const b of chunk)
+                    crc = (crc >>> 8) ^ zipCrc[(crc ^ b) & 255];
+                ctl.enqueue(chunk);
+            },
+            flush() { if (length !== item.size || ((crc ^ 0xffffffff) >>> 0) !== item.crc)
+                zipBad(); }
+        }));
+        return new Response(stream, { headers: { 'Content-Length': String(item.size), 'Content-Type': zipMime(item.name) } });
+    }
+}
 class Source {
     constructor(url, signal, zip = '') {
         this.url = url;
@@ -62,6 +270,9 @@ class Source {
         this.zip = zip;
         this.folderItems = new Map();
         this.start = '';
+        this.mediaUrls = new Map();
+        this.mediaCache = new Map();
+        this.mediaBytes = 0;
         this.lists = new Map();
         this.files = new Map();
         this.links = new Map();
@@ -69,6 +280,11 @@ class Source {
         if (u.protocol !== 'https:' || u.username || u.password || u.port)
             fail(t('Нужна публичная HTTPS-ссылка', 'Use a public HTTPS link'));
         this.ia = isIA(url);
+        this.yd = isYD(url);
+        if (!this.ia && !this.yd) {
+            this.key = '';
+            return;
+        }
         const m = this.ia ? u.pathname.match(/^\/(?:details|download)\/([\w.-]+)(?:\/(.*))?$/) : u.pathname.match(/^(\/[di]\/[^/]+)(?:\/(.*))?$/);
         if (!m || !(this.ia ? /^(www\.)?archive\.org$/ : /^(disk(\.360)?\.yandex\.(ru|com|by|kz|com\.tr)|yadi\.sk)$/).test(u.hostname))
             throw Error(t('Поддерживаются ссылки Яндекс Диска и Internet Archive', 'Use a Yandex Disk or Internet Archive link'));
@@ -132,9 +348,87 @@ class Source {
                     this.files.set(f.name, { name: leaf(f.name), type: 'file', size: Number(f.size), path: f.name, md5: f.md5 });
         }
     }
+    async mountZip(file) {
+        if (this.remote)
+            return;
+        const u = new URL(this.url);
+        let endpoint, size;
+        if (this.yd) {
+            const q = new URLSearchParams({ public_key: this.key });
+            if (this.start)
+                q.set('path', '/' + this.start);
+            const item = file || await this.json(api + '?' + q);
+            if (item.type !== 'file' || !/\.zip$/i.test(item.name))
+                fail(t('Укажите публичную ссылку на один ZIP-файл', 'Use a public link to one ZIP file'));
+            size = Number(item.size);
+            let link, pending;
+            endpoint = async (signal) => {
+                if (link && link.expires > Date.now())
+                    return link.url;
+                if (!pending)
+                    pending = (async () => {
+                        const obj = await (await request(api + '/download?' + q, signal)).json();
+                        const dl = new URL(obj.href);
+                        if (dl.protocol !== 'https:' || dl.username || dl.password)
+                            fail(t('Нет ссылки на ZIP', 'ZIP download link unavailable'));
+                        link = { url: dl.href, expires: Date.now() + 240000 };
+                        return dl.href;
+                    })().finally(() => { pending = undefined; });
+                return pending;
+            };
+            this.zip = item.name;
+        }
+        else {
+            size = await directSize(this.url, this.signal);
+            endpoint = async () => this.url;
+            this.zip = leaf(u.pathname) || 'ZIP';
+            try {
+                this.zip = decodeURIComponent(this.zip);
+            }
+            catch { }
+        }
+        if (!Number.isSafeInteger(size) || size <= 0)
+            zipSize();
+        const zip = new RemoteZip(size, endpoint);
+        await zip.index(this.signal);
+        this.remote = zip;
+        this.files = zip.entries;
+    }
+    async loadKnown(c) {
+        if (this.ia)
+            await this.archive();
+        else if (c.remoteZip || !this.yd)
+            await this.mountZip();
+    }
+    async read(p, signal = this.signal, max = 64 * MiB) {
+        if (!this.remote)
+            return textFile(await this.link(p), signal, max);
+        return (await this.remote.response(p, signal, max)).text();
+    }
+    async retrieve(p, signal, max = Number.MAX_SAFE_INTEGER) {
+        return this.remote ? this.remote.response(p, signal, max) : request(await this.link(p), signal);
+    }
     async discover() {
         const result = [];
-        const record = (p) => result.push({ url: this.url, xml: p, zip: this.zip });
+        const record = (p) => result.push({ url: this.url, xml: p, zip: this.zip, ...(this.remote ? { remoteZip: true } : {}) });
+        if (!this.ia) {
+            if (!this.yd)
+                await this.mountZip();
+            else {
+                const initial = await this.list(this.start);
+                const file = initial.find(f => f.type === 'file' && f.path === this.start && /\.zip$/i.test(f.name));
+                if (file)
+                    await this.mountZip(file);
+            }
+            if (this.remote) {
+                for (const p of this.files.keys())
+                    if (norm(leaf(p)) === 'gamelist.xml')
+                        record(p);
+                if (!result.length)
+                    fail(noXml());
+                return result;
+            }
+        }
         if (this.ia) {
             await this.archive();
             const all = [...this.files.keys()].filter(p => !this.start || p === this.start || p.startsWith(this.start + '/') || this.start.startsWith(p + '/'));
@@ -181,6 +475,33 @@ class Source {
     async link(p) {
         if (!path(p))
             fail(t('Недопустимый путь', 'Invalid path'));
+        if (this.remote) {
+            const old = this.mediaUrls.get(p);
+            if (old)
+                return old;
+            const signal = this.signal;
+            const get = (async () => {
+                const r = await this.remote.response(p, signal, 32 * MiB), blob = await r.blob();
+                signal.throwIfAborted();
+                const url = URL.createObjectURL(blob);
+                const clear = () => { URL.revokeObjectURL(url); signal.removeEventListener('abort', clear); };
+                signal.addEventListener('abort', clear, { once: true });
+                this.mediaCache.set(p, { url, size: blob.size });
+                this.mediaBytes += blob.size;
+                while (this.mediaBytes > 64 * MiB || this.mediaCache.size > 100) {
+                    const key = this.mediaCache.keys().next().value;
+                    const entry = this.mediaCache.get(key);
+                    this.mediaCache.delete(key);
+                    this.mediaUrls.delete(key);
+                    this.mediaBytes -= entry.size;
+                    // Existing image decoders can finish; free bytes once the current frame has loaded.
+                    setTimeout(() => URL.revokeObjectURL(entry.url), 5000);
+                }
+                return url;
+            })().catch(e => { this.mediaUrls.delete(p); throw e; });
+            this.mediaUrls.set(p, get);
+            return get;
+        }
         if (this.ia)
             return this.archiveBase() + (this.zip ? enc(this.zip) + '/' : '') + enc(p);
         const old = this.links.get(p);
@@ -193,6 +514,8 @@ class Source {
         return String(obj.href);
     }
     async lookup(p) {
+        if (this.remote)
+            return this.remote.lookup(p);
         if (this.ia)
             return this.files.get(p) || [...this.files.values()].find(i => norm(i.path) === norm(p));
         const files = await this.list(folder(p));
@@ -269,13 +592,13 @@ function home() {
     document.body.classList.remove('inCatalog');
     chrome();
     app.innerHTML = `<section class="hero"><h2>${t('Открыть сборник', 'Open a collection')}</h2>
- <p>${t('Вставьте публичную ссылку на Яндекс Диск или Internet Archive', 'Paste a public link from Yandex Disk or Internet Archive')}</p>
+ <p>${t('Вставьте публичную ссылку на Яндекс Диск, Internet Archive или ZIP', 'Paste a public Yandex Disk, Internet Archive or ZIP link')}</p>
  <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка', 'Public link')}">${btn('paste', 'clipboard', t('Вставить', 'Paste'))}</label>
  <button class="primary">${t('Открыть', 'Open')} ${icon('arrow-right')}</button></form></section>
  <div class="section"><h3>${icon('star')} ${t('Мои сборники', 'My collections')}</h3>${saved.length ? btn('watch', 'refresh-cw', t('Проверить все сборники', 'Check all collections')) : ''}</div>
  <div class="saved">${saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes ? `<em>${t('Изменений', 'Changes')}: ${s.changes}</em>` : ''}</span></button>${btn('edit:' + i, 'settings-2', t('Редактировать', 'Edit bookmark'))}</article>`).join('')}</div>
  ${saved.length ? '' : `<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники', 'Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.', 'Open a link and use the bookmark in the catalog.')}</p></div></div>`}
- <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Яндекс Диск — открытая папка с gamelist.xml и играми. Internet Archive — страница сборника с XML в папке или внутри ZIP. Для нескольких систем появится выбор. Закладки хранятся в этом браузере.', 'Yandex Disk — a public folder with gamelist.xml and games. Internet Archive — an item with XML in a folder or ZIP. Choose a system if several are available. Bookmarks stay in this browser.')}</p></details>`;
+ <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Подойдут открытая папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP. В сборнике нужен gamelist.xml. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если это разрешает хостинг. Если списков несколько, можно выбрать нужный. Закладки хранятся в этом браузере.', 'Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link. The collection needs gamelist.xml. Yandex Disk and direct HTTPS ZIP links are read in parts if the host allows it. Choose a list if there are several. Bookmarks stay in this browser.')}</p></details>`;
     el('#open').onsubmit = e => { e.preventDefault(); openURL(el('#url').value.trim()); };
     scrollTo(0, 0);
 }
@@ -320,8 +643,8 @@ async function openURL(url, known) {
         if (!/^https:\/\//i.test(url))
             fail(t('Вставьте публичную HTTPS-ссылку', 'Paste a public HTTPS link'));
         const s = new Source(url, sig, known?.zip);
-        if (known && s.ia)
-            await s.archive();
+        if (known)
+            await s.loadKnown(known);
         const candidates = known ? [known] : await s.discover();
         sig.throwIfAborted();
         if (candidates.length > 1) {
@@ -370,9 +693,9 @@ function snapshot(s, games, ack = false) {
     write('saved', saved);
 }
 async function scan(s, c) {
-    const raw = await textFile(await s.link(c.xml), s.signal);
+    const raw = await s.read(c.xml);
     const data = parse(raw), base = folder(c.xml);
-    if (s.ia) {
+    if (s.ia || s.remote) {
         const paths = new Map([...s.files.values()].map(item => [norm(item.path), item]));
         data.games = data.games.filter(g => {
             const item = s.files.get(base + g.path) || paths.get(norm(base + g.path));
@@ -418,8 +741,7 @@ async function watch() {
         el('#status').textContent = c.title;
         try {
             const s = new Source(c.url, sig, c.zip);
-            if (s.ia)
-                await s.archive();
+            await s.loadKnown(c);
             const data = await scan(s, c);
             sig.throwIfAborted();
             snapshot(c, data.games);
@@ -577,7 +899,7 @@ function more() {
         const img = row.querySelector('img');
         if (img)
             observer.observe(img);
-        if (cur && !cur.s.ia && g.size === undefined)
+        if (cur && !cur.s.ia && !cur.s.remote && g.size === undefined)
             sizeObserver.observe(row.querySelector('[data-rom]'));
         frag.append(row);
     }
@@ -669,11 +991,12 @@ function label(k) {
     const dict = { image: 'Изображение', boxart: 'Обложка', screenshot: 'Скриншот', video: 'Видео', manual: 'Руководство', marquee: 'Баннер', fanart: 'Фон', thumbnail: 'Миниатюра', cartridge: 'Картридж', boxback: 'Оборот', titleshot: 'Заставка', map: 'Карта', wheel: 'Логотип', mix: 'Коллаж', bezel: 'Рамка', magazine: 'Журнал' };
     return ru ? dict[k] || k : k[0].toUpperCase() + k.slice(1);
 }
-async function readManualFile(url, filename, signal) {
+async function readManualFile(cat, p, signal) {
+    const filename = p;
     const pdf = /[.]pdf$/i.test(filename), max = 128 * 1024 * 1024;
     if (!pdf && !/[.]txt$/i.test(filename))
         fail(t('Поддерживаются руководства PDF и TXT', 'Manuals must be PDF or TXT'));
-    const res = await request(url, signal);
+    const res = await cat.s.retrieve(cat.base + p, signal, max);
     if (Number(res.headers.get('content-length')) > max) {
         await res.body?.cancel();
         fail(t('Руководство превышает 128 МиБ', 'Manual exceeds 128 MiB'));
@@ -745,9 +1068,7 @@ async function loadManual(panel, p, action) {
     status.textContent = t('Загрузка руководства…', 'Loading manual…');
     try {
         if (!manualUrl) {
-            const url = await cat.s.link(cat.base + p);
-            signal.throwIfAborted();
-            const blob = await readManualFile(url, p, signal);
+            const blob = await readManualFile(cat, p, signal);
             signal.throwIfAborted();
             manualUrl = URL.createObjectURL(blob);
         }
@@ -787,6 +1108,8 @@ async function preview(k, restoreFocus = false) {
     const token = ++previewToken, alive = () => token === previewToken && host.isConnected;
     host.innerHTML = icon('loader-circle');
     try {
+        if (cat.s.remote && k === 'magazine' && !/\.(pdf|txt)$/i.test(p))
+            fail(t('Неподдерживаемый формат журнала', 'Unsupported magazine format'));
         const url = await cat.s.link(cat.base + p);
         if (!alive())
             return;
@@ -1184,6 +1507,7 @@ async function plan(cat, games, options, signal) {
     const origins = new Map(), files = new Map(), visiting = new Set();
     const s = new Source(cat.c.url, signal, cat.c.zip);
     s.files = cat.s.files;
+    s.remote = cat.s.remote;
     async function add(p, dest = p, png) {
         signal.throwIfAborted();
         if (!path(p) || !path(dest) || visiting.has(p) || visiting.size > 32 || norm(p) === 'gamelist.xml' || norm(dest) === outputName)
@@ -1200,9 +1524,9 @@ async function plan(cat, games, options, signal) {
         const info = await s.lookup(cat.base + p);
         if (!info || info.type !== 'file')
             throw Error(t('Не найден файл: ', 'Missing file: ') + p);
-        const url = await s.link(info.path);
+        const url = s.remote ? '' : await s.link(info.path);
         if (/\.(m3u|gdi|ccd|cue)$/i.test(p)) {
-            const content = await textFile(url, signal, 1024 * 1024);
+            const content = s.remote ? await s.read(info.path, signal, MiB) : await textFile(url, signal, MiB);
             for (const name of refs(content, p)) {
                 const rel = path(name);
                 if (!rel)
@@ -1216,7 +1540,7 @@ async function plan(cat, games, options, signal) {
             }
         }
         visiting.delete(p);
-        files.set(dest, { name: dest, size: info.size || 0, url, png, renamed: miyoo && dest !== p });
+        files.set(dest, { name: dest, size: info.size || 0, url, png, open: s.remote ? (signal, max) => s.retrieve(info.path, signal, max) : undefined, renamed: miyoo && dest !== p });
     }
     for (const [index, game] of games.entries()) {
         const stem = fileStem(game.path), relative = folder(game.path);
@@ -1280,8 +1604,8 @@ function setZipProgress(current, total, name, bytes) {
 async function exportBlob(file, signal) {
     if (file.text !== undefined)
         return new Blob([file.text], { type: 'text/plain;charset=utf-8' });
-    const res = await request(file.url, signal);
     const max = (file.png ? 32 : 128) * 1048576;
+    const res = await (file.open ? file.open(signal, max) : request(file.url, signal));
     if (!res.body || /text\/html/i.test(res.headers.get('content-type') || ''))
         fail(t('Не удалось получить файл: ', 'Could not read file: ') + file.name);
     if (Number(res.headers.get('content-length')) > max || file.size > max) {
@@ -1355,7 +1679,7 @@ async function pack(files, xml, outputName, name, signal, writer) {
             await flush;
             continue;
         }
-        const res = await request(file.url, signal);
+        const res = await (file.open ? file.open(signal, max) : request(file.url, signal));
         if (!res.body || /text\/html/i.test(res.headers.get('content-type') || ''))
             throw Error(file.name);
         const rd = res.body.getReader(), entry = new fflate.ZipPassThrough(file.name);
@@ -1395,12 +1719,20 @@ async function saveExportFile(index, button) {
         return;
     button.disabled = true;
     try {
-        const blob = await exportBlob(file, signal);
-        signal.throwIfAborted();
-        saveBlob(blob, leaf(file.name));
+        if (file.open && !file.png && file.size > 128 * MiB && typeof window.showSaveFilePicker === 'function') {
+            const handle = await window.showSaveFilePicker({ suggestedName: leaf(file.name) });
+            const response = await file.open(signal);
+            const writer = await handle.createWritable();
+            await response.body.pipeTo(writer, { signal });
+        }
+        else {
+            const blob = await exportBlob(file, signal);
+            signal.throwIfAborted();
+            saveBlob(blob, leaf(file.name));
+        }
     }
     catch (e) {
-        if (!signal.aborted)
+        if (!signal.aborted && e.name !== 'AbortError')
             say(errorText(e));
     }
     finally {
@@ -1442,7 +1774,7 @@ async function prepare(asZip) {
             xmlOut = xml;
             xmlOutName = outputName;
             individualFiles = files;
-            popup(t('Сохранить файлы', 'Save files'), (outputName ? `<button data-a="xml">${icon('download')}${h(outputName)}</button>` : '') + files.map((f, i) => f.renamed || f.png || f.text !== undefined ?
+            popup(t('Сохранить файлы', 'Save files'), (outputName ? `<button data-a="xml">${icon('download')}${h(outputName)}</button>` : '') + files.map((f, i) => f.open || f.renamed || f.png || f.text !== undefined ?
                 `<button type="button" class="file" data-a="export-file:${i}">${icon('download')}${h(f.name)}</button>` :
                 `<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''));
         }
