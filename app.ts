@@ -732,7 +732,7 @@ function showGame(g:Game,openManual=false){
   <div class="manual-row"><strong id="manual-title">${manualIcon}${t('Руководство к игре','Game manual')}<small>${manual.slice(-3).toUpperCase()}</small></strong>
   <div class="manual-actions"><button type="button" aria-label="${t('Открыть руководство','Open manual')}">${icon('external-link')}${t('Открыть','Open')}</button><button type="button" aria-label="${t('Скачать руководство','Download manual')}">${icon('download')}${t('Скачать','Download')}</button></div></div>
   <div class="manual-status" role="status"></div></section>`:''}
- ${meta.length?`<dl class="game-meta">${meta.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>`:''}<p class="desc">${h(get('desc'))}</p><small>${h(g.path)}</small></div></div>
+ ${meta.length?`<dl class="game-meta">${meta.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>`:''}<p class="desc">${h(get('desc'))}</p><small><strong>${/\.m3u$/i.test(g.path)?t('Плейлист дисков','Disc playlist'):t('Файл игры','Game file')}:</strong> ${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path)?t('Снять выбор','Deselect'):t('Выбрать','Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать','Download')}</button></div>`,true)
  if(tags.length&&!['video','magazine'].includes(tags[0]))preview(tags[0])
  if(manual){
