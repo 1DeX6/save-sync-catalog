@@ -237,6 +237,12 @@ const THEME_ICON_MOON = "<svg width=\"1em\" height=\"1em\" aria-hidden=\"true\" 
 function chrome(animateSun = false) {
     root.lang = ru ? 'ru' : 'en';
     root.dataset.theme = dark ? 'dark' : 'light';
+    const homeLink = el('#home-link');
+    homeLink.setAttribute('aria-label', t('Save Sync: главная страница', 'Save Sync: home page'));
+    if (cur)
+        homeLink.removeAttribute('aria-current');
+    else
+        homeLink.setAttribute('aria-current', 'page');
     el('#subtitle').textContent = t('Каталог игр', 'Game catalog');
     document.title = 'Save Sync · ' + el('#subtitle').textContent;
     el('#options').innerHTML = `<button data-a="lang">${icon('globe')}${t('RU', 'EN')}</button>`;
@@ -1451,10 +1457,6 @@ async function prepare(asZip) {
         }
     }
 }
-el('h1').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    el('h1').click();
-} };
 document.onchange = e => {
     const input = e.target;
     if (input.dataset.index) {
@@ -1509,6 +1511,19 @@ document.onclick = async (e) => {
         }
         case 'watch':
             watch();
+            break;
+        case 'home':
+            if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+                break;
+            e.preventDefault();
+            if (cur && history.state?.catalog)
+                history.back();
+            else if (cur) {
+                cancel();
+                home();
+            }
+            else
+                scrollTo(0, 0);
             break;
         case 'back':
             history.back();
