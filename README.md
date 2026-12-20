@@ -1,10 +1,22 @@
-# Save Sync Catalog
+<a name="top"></a>
+<p align="center"><img src="./catalog-logo.png" width="416" height="300" alt="Save Sync Catalog logo"></p>
+<h1 align="center">Save Sync Catalog</h1>
+<p align="center">Browse &amp; Download Retro Game Collections</p>
 
 <p align="center">
-  <img src="./logo.png" width="416" height="300" alt="Save Sync Catalog">
+  <img src="https://img.shields.io/badge/sources-Yandex%20Disk%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive">
+  <img src="https://img.shields.io/badge/ZIP-Online%20%7C%20Local-orange?style=flat-square" alt="ZIP: online and local">
 </p>
 
-**RU** · [English ↓](#english) · [Скриншоты](#скриншоты)
+<p align="center">
+  <a href="https://1dex6.github.io/save-sync-catalog/"><img src="https://img.shields.io/badge/%D0%9E%D1%82%D0%BA%D1%80%D1%8B%D1%82%D1%8C-Save%20Sync%20Catalog-8957E5?style=for-the-badge" alt="Открыть Save Sync Catalog"></a>
+</p>
+
+<p align="center"><strong>RU</strong> · <a href="#english">English ↓</a></p>
+
+<p align="center">
+  <a href="#скриншоты">Скриншоты</a> · <a href="#поддерживаемые-системы">Поддерживаемые системы</a> · <a href="#как-пользоваться">Как пользоваться</a> · <a href="#как-подготовить-gamelistxml">Как подготовить gamelist.xml</a>
+</p>
 
 ## Русский
 
