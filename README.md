@@ -8,20 +8,20 @@
 
 Save Sync Catalog открывает сборники ретроигр по публичным ссылкам Яндекс Диска и Internet Archive, по прямым HTTPS-ссылкам на ZIP или из ZIP-файла на устройстве. Можно посмотреть обложки, описания и руководства, выбрать нужные игры и скачать их вместе с медиа.
 
-Выберите профиль своей прошивки, и каталог подготовит архив: добавит нужный игровой список или разложит файлы по папкам, которые читает система. Если у игры несколько дисков, каталог проверит и включит связанные файлы.
+Выберите прошивку в поле **«Система для скачивания»**, и каталог подготовит архив: добавит нужный игровой список или разложит файлы по папкам, которые читает система. Если у игры несколько дисков, каталог проверит и включит связанные файлы.
 
-### Поддерживаемые профили
+### Поддерживаемые системы
 
-| Профиль | Что будет в архиве |
+| Система для скачивания | Что будет в архиве |
 | --- | --- |
-| Batocera, KNULLI, RetroBat, RetroPie, ROCKNIX, ArkOS / dArkOS, AmberELEC, EmuELEC | `gamelist.xml` и выбранные медиа в формате профиля. Распакуйте архив в папку нужной консоли. |
+| Batocera, KNULLI, RetroBat, RetroPie, ROCKNIX, ArkOS / dArkOS, AmberELEC, EmuELEC | `gamelist.xml` и выбранные медиа в формате для этой системы. Распакуйте архив в папку нужной консоли. |
 | Recalbox до 10.1 | `gamelist.xml`, основное изображение, миниатюра и видео, если они выбраны. |
 | Recalbox 10.1 | `gamelist.xml` с полями для основного изображения, обложки, логотипа, видео, PDF-руководств, карт и подсказок. |
 | OnionOS | `miyoogamelist.xml`, PNG-обложки в `Imgs/` и PDF-руководства в `Manuals/`. |
 | spruceOS 4.x | `miyoogamelist.xml` и PNG-обложки в `Imgs/`. Раскладка сверена с кодом spruceOS 4.7.0. |
 | NextUI | Игры и PNG-обложки в `.media/`, без XML. Распакуйте в папку консоли с тегом эмулятора, например `Roms/Super Nintendo (SFC)`. |
 | muOS | Игры в `ROMS/`; обложки, скриншоты, описания и TXT-руководства в `MUOS/info/catalogue/`. Выберите папку каталога для своей системы и распакуйте ZIP в корень карты. XML не нужен. |
-| Универсальный | `gamelist.xml` с исходными полями и любые распознанные медиа на выбор. |
+| Без привязки к системе | `gamelist.xml` с исходными полями и любые распознанные медиа на выбор. |
 
 Для OnionOS, spruceOS и Recalbox распакуйте архив в папку нужной консоли, сохранив структуру папок. Если там уже есть игровой список, сделайте его резервную копию перед заменой: новый список содержит только выбранные игры.
 
@@ -29,7 +29,7 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 1. Вставьте публичную ссылку на сборник. Если в нём несколько игровых систем, выберите нужную.
 2. Откройте карточку игры для описания и медиа. Изображения можно развернуть и листать свайпом или стрелками. Значок книги ведёт к руководству: PDF и TXT можно открыть или скачать отдельно.
-3. Отметьте нужные игры, нажмите **Скачать**, выберите профиль и типы медиа. Можно скачать **ZIP** со всей структурой или выбрать **По файлам** и разложить их по указанным папкам. Формат самих ROM не меняется.
+3. Отметьте нужные игры, нажмите **Скачать**, укажите систему в поле **«Система для скачивания»** и отметьте нужные типы медиа. Можно скачать **ZIP** со всей структурой или выбрать **По файлам** и разложить их по указанным папкам. Формат самих ROM не меняется.
 4. Сохраните сборник в **Мои сборники**, чтобы возвращаться к нему. При открытии сохранённого сборника или ручном обновлении каталог сравнивает записи списка и показывает, что добавилось, изменилось или исчезло. Если содержимое ROM поменялось, а запись в списке осталась прежней, каталог этого не увидит. Закладки и настройки хранятся в текущем браузере.
 
 ### Если что-то не получается
@@ -52,20 +52,20 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 Save Sync Catalog opens retro game collections from public Yandex Disk and Internet Archive links, from direct HTTPS links to ZIP files, or from a ZIP file on your device. Browse artwork, game descriptions, and manuals, then choose the games you want and download them with their media.
 
-Select your firmware profile and the catalog will build an archive with the game list or folder layout your system expects. For multi-disc games, it checks and includes the referenced files.
+Choose your firmware under **Download for** and the catalog will build an archive with the game list or folder layout your system expects. For multi-disc games, it checks and includes the referenced files.
 
-### Supported profiles
+### Supported systems
 
-| Profile | What's in the archive |
+| Download for | What's in the archive |
 | --- | --- |
-| Batocera, KNULLI, RetroBat, RetroPie, ROCKNIX, ArkOS / dArkOS, AmberELEC, EmuELEC | `gamelist.xml` and selected media in the profile's format. Extract the archive into the ROM folder for the relevant console. |
+| Batocera, KNULLI, RetroBat, RetroPie, ROCKNIX, ArkOS / dArkOS, AmberELEC, EmuELEC | `gamelist.xml` and selected media in the format for that system. Extract the archive into the ROM folder for the relevant console. |
 | Recalbox before 10.1 | `gamelist.xml` with the main image, thumbnail, and video if selected. |
 | Recalbox 10.1 | `gamelist.xml` with fields for the main image, cover, logo, video, PDF manuals, maps, and tips. |
 | OnionOS | `miyoogamelist.xml`, PNG covers in `Imgs/`, and PDF manuals in `Manuals/`. |
 | spruceOS 4.x | `miyoogamelist.xml` and PNG covers in `Imgs/`. The layout was checked against the spruceOS 4.7.0 source. |
 | NextUI | Games and PNG covers in `.media/`, with no XML. Extract into a ROM folder tagged for the emulator, such as `Roms/Super Nintendo (SFC)`. |
 | muOS | Games in `ROMS/`; covers, screenshots, descriptions, and TXT manuals in `MUOS/info/catalogue/`. Choose the catalogue folder for your system and extract the ZIP to the root of the card. No XML is needed. |
-| Universal | `gamelist.xml` with the original fields and any recognized media you select. |
+| No specific system | `gamelist.xml` with the original fields and any recognized media you select. |
 
 For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for the relevant console and keep the folder structure intact. Back up any existing game list before replacing it: the new list only contains the games you selected.
 
@@ -73,7 +73,7 @@ For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for
 
 1. Paste a public collection link. If the collection contains several consoles, choose the one you want.
 2. Open a game to see its description and media. Expand the images and browse them by swiping or using the arrow keys. The book icon opens the manual section, where you can view or download PDF and TXT manuals separately.
-3. Select the games, click **Download**, and choose a profile and media types. Download a **ZIP** to keep the folder structure, or choose **Individual files** and put them in the folders shown. ROMs aren't converted.
+3. Select the games and click **Download**. Choose a system under **Download for**, then select the media types you want. Download a **ZIP** to keep the folder structure, or choose **Individual files** and put them in the folders shown. ROMs aren't converted.
 4. Save the collection under **My collections** to come back to it. When you open a saved collection or refresh it manually, the catalog compares game list entries and shows what was added, changed, or removed. If a ROM file changes but its entry stays the same, the catalog won't detect the change. Bookmarks and settings stay in your current browser.
 
 ### Troubleshooting
