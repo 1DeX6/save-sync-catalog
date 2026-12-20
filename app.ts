@@ -28,7 +28,7 @@ const noXml=()=>t('Не найден gamelist.xml. Откройте ссылку
 type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
 type Item={name:string,path:string,type:string,size?:number,md5?:string}
 type Game={size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
-type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
+type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
 let saved=read<Saved[]>('saved',[]), controller=new AbortController()
 function fresh(){controller.abort();controller=new AbortController();return controller.signal}
 async function request(url:string,signal:AbortSignal){
@@ -389,13 +389,16 @@ function hashText(text:string){
 type Pairs=ReadonlyArray<readonly [string,number]>
 function compareList(book:Saved,prev:Pairs,current:Pairs,mark?:(i:number,state:Game['mark'])=>void){
  const old=new Map(prev),delta:string[]=[]
+ let added=0
  current.forEach(([p,hash],i)=>{
   const state=!old.has(p)?'new':old.get(p)!==hash?'changed':''
+  if(state==='new')added++
   if(state)delta.push(JSON.stringify([p,hash]))
   mark?.(i,state)
   old.delete(p)
  })
  for(const p of old.keys())delta.push(JSON.stringify([p]))
+ book.added=added
  book.removed=old.size
  book.changes=delta.length
  book.revision=delta.length?String(hashText(JSON.stringify(delta.sort()))):''
@@ -715,6 +718,16 @@ function paintBooks(){
  if(list&&!cur)list.innerHTML=tiles()
 }
 const checkedAt=(s:Saved)=>t('Проверено','Checked')+' · '+new Date(s.stamp).toLocaleString(ru?'ru-RU':'en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
+function paintBookmarkCheck(s:Saved){
+ const summary=el('#bookmark-changes')
+ if(!summary||saved[editing]!==s)return
+ el('#last').textContent=checkedAt(s)
+ const removed=s.removed||0
+ summary.hidden=!s.changes
+ summary.textContent=!s.changes?'':s.added===undefined
+  ?t('Изменений: ','Changes: ')+s.changes
+  :t('Новое: ','New: ')+s.added+' · '+t('Изменено: ','Changed: ')+(s.changes-s.added-removed)+' · '+t('Удалено: ','Removed: ')+removed
+}
 const permission=()=> 'Notification' in window&&Notification.permission==='granted'
 let single:AbortController|undefined
 function bookmarkToken(){return Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')}
@@ -727,9 +740,11 @@ function edit(i:number){
  <div id="alerts"><label>${icon('bell')}${t('Уведомления браузера','Browser notifications')}<input type="checkbox" role="switch" id="notify"></label><div id="test-wrap" hidden><button type="button" class="full" id="test-notification">${icon('bell')}${t('Тестовое уведомление','Test notification')}</button></div><small role="status" id="notice"></small></div>
  <small id="last">${checkedAt(s)}</small>
  <button type="button" class="full" id="check-one">${icon('refresh-cw')}${t('Проверить сейчас','Check now')}</button>
+ <small id="bookmark-changes" aria-live="polite" hidden></small>
  <small role="status" id="check-result"></small></div>
  <dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка','Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр','Game list')}</dt><dd>${h(s.xml)}</dd></div></dl>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить','Delete')}</button><button class="primary" data-a="rename">${t('Сохранить','Save')}</button></div>`)
+ paintBookmarkCheck(s)
  const days=el<HTMLSelectElement>('#days'),notify=el<HTMLInputElement>('#notify'),notice=el('#notice')
  days.value=String(s.days||0)
  const toggle=()=>{el('#alerts').hidden=days.value==='0'}
@@ -790,8 +805,8 @@ function edit(i:number){
     data.s.signal=fresh();cur={...data,title:s.title}
     selected=new Set(data.games.filter(g=>selected.has(g.path)).map(g=>g.path));catalog()
    }else paintBooks()
-   el('#last').textContent=checkedAt(s)
-   result.textContent=t('Изменений: ','Changes: ')+s.changes
+   paintBookmarkCheck(s)
+   result.textContent=s.changes?'':t('Изменений нет','No changes')
   }catch(e){result.textContent=job.signal.aborted?'':errorText(e)}
   finally{button.innerHTML=label;if(single===job)single=undefined}
  }
@@ -824,7 +839,7 @@ async function autoCheck(){
     const data=await probe(s,job.signal)
     if(saved.includes(s)&&s.days&&s.stamp===stamp&&!task&&(!cur||id(cur.c)!==id(s))){
      snapshot(s,data.games,false,true);paintBooks()
-     if(el('#last')&&saved[editing]===s)el('#last').textContent=checkedAt(s)
+     paintBookmarkCheck(s)
     }
    }catch{retry.set(id(s),Date.now()+900000)}finally{clearTimeout(timer)}
   }
@@ -836,7 +851,7 @@ function startWatch(){
   const next=read<Saved[]>('saved',[])
   const active=saved[editing]
   saved=next.map(v=>{const old=findSaved(v);return old?Object.assign(old,v):v})
-  if(el('#rename')){editing=saved.indexOf(active);if(editing<0)cancel()}
+  if(el('#rename')){editing=saved.indexOf(active);if(editing<0)cancel();else paintBookmarkCheck(saved[editing])}
   paintBooks()
  })
  const activate=()=>{if(!document.hidden){void autoCheck()}}
@@ -854,8 +869,8 @@ function startWatch(){
   for(const b of msg.books as Saved[]){
    const s=saved.find(v=>v.token===b.token)
    if(s?.days&&b.stamp>s.stamp){
-    Object.assign(s,{stamp:b.stamp,count:b.count,changes:b.changes,removed:b.removed,revision:b.revision})
-    write('saved',saved);paintBooks()
+    Object.assign(s,{stamp:b.stamp,count:b.count,changes:b.changes,added:b.added,removed:b.removed,revision:b.revision})
+    write('saved',saved);paintBooks();paintBookmarkCheck(s)
    }
   }
   if(waitingForWorker){
