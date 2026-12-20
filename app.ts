@@ -141,16 +141,9 @@ class Source {
   return this.folderItems.get(p)||files.find(i=>norm(i.path)===norm(p))
  }
 }
-const media='image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine'.split(' ')
+const media='image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine box logo maps tips'.split(' ')
 const field=(g:Element,tag:string)=>g.querySelector(tag)?.textContent?.trim()||''
-const storedMedia=read<unknown>('downloadMedia',['image'])
-const downloadMedia=new Set(Array.isArray(storedMedia)?media.filter(k=>storedMedia.includes(k)):['image'])
-function rememberMedia(kind:string,checked:boolean){
- if(!media.includes(kind))return
- if(checked)downloadMedia.add(kind);else downloadMedia.delete(kind)
- write('downloadMedia',[...downloadMedia])
-}
-const mediaPath=(g:Element,k:string)=>path(field(g,k))
+const mediaPath=(g:Element,k:string)=>k==='maps'?path(g.querySelector('maps > map')?.getAttribute('path')||field(g,k)):path(field(g,k))
 function parse(raw:string){
  if(/<!DOCTYPE/i.test(raw))fail(t('XML с DTD не поддерживается','DTD is unsupported'))
  const parseXML=(s:string)=>new DOMParser().parseFromString(s,'application/xml')
@@ -164,7 +157,7 @@ function parse(raw:string){
   const p=path(field(node,'path'))
   if(!p||seen.has(p)||hidden.has(p))continue
   seen.add(p)
-  games.push({node,path:p,name:field(node,'name')||leaf(p).replace(/\.[^.]+$/,''),year:field(node,'releasedate').slice(0,4),genre:field(node,'genre'),players:field(node,'players'),cover:['thumbnail','boxart','image','screenshot','mix','titleshot','marquee'].map(k=>mediaPath(node,k)).find(Boolean)||'',mark:''})
+  games.push({node,path:p,name:field(node,'name')||leaf(p).replace(/\.[^.]+$/,''),year:field(node,'releasedate').slice(0,4),genre:field(node,'genre'),players:field(node,'players'),cover:['thumbnail','boxart','box','image','screenshot','mix','titleshot','marquee'].map(k=>mediaPath(node,k)).find(Boolean)||'',mark:''})
  }
  return {xml,games}
 }
@@ -440,7 +433,7 @@ function displayRegion(value:string){
   default:return value.trim()
  }
 }
-const gameMediaKinds=['image','boxart','screenshot','video','manual','marquee','fanart','thumbnail','cartridge','boxback','titleshot','map','wheel','mix','bezel','magazine']
+const gameMediaKinds=['image','boxart','screenshot','video','manual','marquee','fanart','thumbnail','cartridge','boxback','titleshot','map','wheel','mix','bezel','magazine','box','logo','maps']
 function galleryImages(g:Game){
  const seen=new Set<string>()
  return gameMediaKinds.filter(k=>{
@@ -479,6 +472,10 @@ function showGame(g:Game,openManual=false){
  }
 }
 function label(k:string){
+ if(k==='box')return t('Обложка (Recalbox)','Box (Recalbox)')
+ if(k==='logo')return t('Логотип','Logo')
+ if(k==='maps')return t('Карты','Maps')
+ if(k==='tips')return t('Советы','Tips')
  const dict:Record<string,string>={image:'Изображение',boxart:'Обложка',screenshot:'Скриншот',video:'Видео',manual:'Руководство',marquee:'Баннер',fanart:'Фон',thumbnail:'Миниатюра',cartridge:'Картридж',boxback:'Оборот',titleshot:'Заставка',map:'Карта',wheel:'Логотип',mix:'Коллаж',bezel:'Рамка',magazine:'Журнал'}
  return ru?dict[k]||k:k[0].toUpperCase()+k.slice(1)
 }
@@ -615,13 +612,109 @@ function showImageGallery(k:string){
  document.body.append(box);box.showModal();void show()
 }
 let batch:Game[]=[]
+const profiles=['universal','Batocera','KNULLI','RetroBat','RetroPie','legacy','recalbox']
+function profileName(p:string){
+ if(p==='universal')return t('Универсальный','Universal')
+ if(p==='legacy')return t('Recalbox до 10.1','Recalbox before 10.1')
+ return p==='recalbox'?'Recalbox 10.1':p
+}
+const artSources=['image','screenshot','boxart','box','thumbnail','mix','titleshot']
+const standard='image thumbnail marquee wheel boxart boxback cartridge titleshot fanart mix map bezel video manual magazine'.split(' ')
+const targets:Record<string,string[]>={
+ universal:media,legacy:['image','thumbnail','video'],RetroPie:['image','thumbnail','marquee','video'],
+ recalbox:['image','box','logo','video','manual','maps','tips']
+}
+function profileKinds(p:string){return targets[p]||standard}
+function mediaKey(p:string){return p==='universal'?'downloadMedia':'downloadMedia.'+p}
+function preferences(p:string){
+ const saved=read<unknown>(mediaKey(p),['image'])
+ return new Set(Array.isArray(saved)?profileKinds(p).filter(k=>saved.includes(k)):['image'])
+}
+type ExportOptions={profile:string,art:string,kinds:string[]}
+type Assets=Map<string,string[]>
+function assetsFor(g:Game){
+ const assets:Assets=new Map()
+ for(const child of g.node.children){
+  if(child.tagName==='maps'&&child.childElementCount){
+   const paths=[...child.children].filter(m=>m.tagName==='map').map(m=>path(m.getAttribute('path')||'')).filter(Boolean)
+   if(paths.length)assets.set('maps',paths)
+   continue
+  }
+  if(!media.includes(child.tagName)||child.childElementCount)continue
+  const p=path(child.textContent||'')
+  if(!p)continue
+  const values=assets.get(child.tagName)||[]
+  if(!values.includes(p))values.push(p)
+  assets.set(child.tagName,values)
+ }
+ return assets
+}
+// Source priorities apply per game. An explicit art choice falls back to the original image.
+function resolveMedia(assets:Assets,profile:string,art:string,key:string):string[]{
+ if(profile==='universal')return assets.get(key)||[]
+ const aliases:Record<string,string[]>={
+  image:[art,'image','screenshot','mix','boxart','box','thumbnail','titleshot'],
+  box:['box','boxart','thumbnail'],boxart:['boxart'],thumbnail:['thumbnail','box'],
+  logo:['logo','marquee','wheel'],marquee:['marquee','logo','wheel'],
+  maps:['maps','map'],map:['map','maps']
+ }
+ if(profile==='legacy'||profile==='RetroPie')aliases.thumbnail=['thumbnail','boxart','box']
+ for(const source of aliases[key]||[key]){
+  const values=assets.get(source)
+  if(!values)continue
+  if(profile==='recalbox'&&key==='manual'&&!/\.pdf$/i.test(values[0]))continue
+  return key==='maps'?values:[values[0]]
+ }
+ return []
+}
+function profileLabel(p:string,k:string){
+ if(k==='box'&&p==='recalbox')return t('Обложка','Box art')
+ if(k==='marquee'&&p==='RetroPie')return label('logo')
+ return label(k)
+}
 function download(games:Game[]){
  batch=games
- const kinds=media.filter(k=>games.some(g=>mediaPath(g.node,k)))
- popup(t('Скачать','Download')+' · '+count(games.length),`<b>${t('Включить в сборник','Include in collection')}</b><p>${t('Игры, связанные диски и gamelist.xml','Games, linked discs and gamelist.xml')}</p>
- <div class="checks">${kinds.map(k=>`<label><input type="checkbox" name="media" value="${k}" ${downloadMedia.has(k)?'checked':''}>${label(k)}</label>`).join('')}</div>
+ const saved=read<string>('profile','universal')
+ const initial=profiles.includes(saved)?saved:'universal'
+ const sources=games.map(assetsFor)
+ const option=(value:string,name:string)=>`<option value="${value}">${h(name)}</option>`
+ popup(t('Скачать','Download')+' · '+count(games.length),`<div class="export-fields">
+ <label>${t('Профиль системы','System profile')}<select id="target-os">${profiles.map(p=>option(p,profileName(p))).join('')}</select></label>
+ <label hidden>${t('Основное изображение','Main image')}<select id="art-source"></select></label></div>
+ <b>${t('Включить в сборник','Include in collection')}</b><p>${t('Игры, связанные диски и gamelist.xml','Games, linked discs and gamelist.xml')}</p>
+ <div class="checks" id="export-media"></div>
  <div class="actions"><button data-a="files">${t('По файлам','Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP','Download ZIP')}</button></div>
  <p class="hint">${t('Для больших игр используйте «По файлам». Сохраняйте пути из списка.','For large games choose individual files. Preserve the paths shown.')}</p>`)
+ const target=el<HTMLSelectElement>('#target-os'),art=el<HTMLSelectElement>('#art-source'),checks=el('#export-media')
+ target.value=initial
+ const available=artSources.filter(k=>sources.some(s=>s.has(k)))
+ art.innerHTML=option('auto',t('Автоматически','Automatic'))+available.map(k=>option(k,label(k))).join('')
+ function renderOptions(){
+  const p=target.value,selected=preferences(p)
+  const preferred=read<string>('art.'+p,'auto')
+  art.value=available.includes(preferred)?preferred:'auto'
+  art.parentElement!.hidden=p==='universal'||available.length<2
+  const keys=profileKinds(p).filter(k=>sources.some(s=>resolveMedia(s,p,art.value,k).length))
+  const paired=keys.includes('wheel')&&keys.includes('marquee')&&sources.every(s=>
+   resolveMedia(s,p,art.value,'wheel')[0]===resolveMedia(s,p,art.value,'marquee')[0])
+  const group=(k:string)=>paired&&k==='marquee'?['marquee','wheel']:[k]
+  checks.innerHTML=keys.filter(k=>!paired||k!=='wheel').map(k=>`<label><input type="checkbox" name="media" value="${group(k).join(' ')}" ${group(k).some(tag=>selected.has(tag))?'checked':''}>${h(group(k).length>1?t('Логотип и баннер','Logo and marquee'):profileLabel(p,k))}</label>`).join('')
+ }
+ target.onchange=()=>{write('profile',target.value);renderOptions()}
+ art.onchange=()=>{
+  write('art.'+target.value,art.value)
+  const image=checks.querySelector<HTMLInputElement>('input[value="image"]')
+  if(image&&!image.checked)image.click()
+ }
+ checks.onchange=e=>{
+  const input=e.target as HTMLInputElement
+  const selected=preferences(target.value)
+  for(const tag of input.value.split(' ')){
+   if(input.checked)selected.add(tag);else selected.delete(tag)
+  }
+  write(mediaKey(target.value),[...selected])
+ }
+ renderOptions()
 }
 function refs(text:string,p:string){
  const ext=norm(p.split('.').pop()!),lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#'))
@@ -635,31 +728,68 @@ function refs(text:string,p:string){
  const n=Number(lines.shift());if(!n||lines.length!==n)bad()
  return lines.map((x,i)=>{const m=x.match(/^(\d+)\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))\s+\d+$/);return m&&Number(m[1])===i+1?m[2]||m[3]:bad()})
 }
-function makeXML(cat:Catalog,games:Game[],kinds:string[]){
- const doc=document.implementation.createDocument('','gameList')
- for(const g of games){
-  const node=doc.importNode(g.node,true)
-  for(const child of [...node.children]){
-   const k=child.tagName
-   if(k==='path')child.textContent='./'+g.path
-   else if(media.includes(k)){
-    if(!kinds.includes(k)||!mediaPath(g.node,k))child.remove()
-    else child.textContent='./'+mediaPath(g.node,k)
-   }
+const commonFields='name sortname desc rating releasedate developer publisher genre players'.split(' ')
+const extendedFields='family genres arcadesystemname crc32 md5 lang region kidgame'.split(' ')
+function exportGame(doc:XMLDocument,g:Game,options:ExportOptions,index:number){
+ const {profile,art,kinds}=options,assets=assetsFor(g)
+ const node=doc.importNode(g.node,true),paths=new Map<string,string>()
+ const universal=profile==='universal'
+ const extended=profileKinds(profile)===standard
+ for(const child of [...node.children]){
+  const k=child.tagName
+  if(k==='path'||media.includes(k)){child.remove();continue}
+  if(universal)continue
+  if(!commonFields.includes(k)&&!(extended&&extendedFields.includes(k))&&!(k==='kidgame'&&profile==='RetroPie')){
+   child.remove();continue
   }
-  doc.documentElement.append(node)
+  if(k==='players'&&profile==='RetroPie'){
+   const range=child.textContent?.trim().match(/^(?:\d+\s*[-–]\s*)?(\d+)$/)
+   if(range)child.textContent=range[1];else child.remove()
+  }
  }
- return new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc))
+ const rom=doc.createElement('path')
+ rom.textContent='./'+g.path
+ node.prepend(rom)
+ for(const key of kinds){
+  const files=resolveMedia(assets,profile,art,key)
+  if(key==='maps'&&files.length){
+   const maps=doc.createElement('maps')
+   const original=[...g.node.querySelectorAll('maps > map')]
+   const relocate=profile==='recalbox'&&files.some(f=>folder(f)!==folder(files[0]))
+   files.forEach((file,i)=>{
+    const dest=relocate?'media/maps/ssc-'+index+'-'+i+'-'+leaf(file):file
+    const map=doc.createElement('map')
+    const title=original.find(m=>path(m.getAttribute('path')||'')===file)?.getAttribute('title')||leaf(file).replace(/\.[^.]+$/,'')
+    map.setAttribute('title',title.replaceAll('|',' '))
+    map.setAttribute('path','./'+dest)
+    maps.append(map);paths.set(dest,file)
+   })
+   node.append(maps)
+   continue
+  }
+  for(const file of files){
+   const tag=doc.createElement(key)
+   tag.textContent='./'+file
+   node.append(tag);paths.set(file,file)
+  }
+ }
+ doc.documentElement.append(node)
+ return paths
 }
 type Planned={name:string,size:number,url:string}
-async function plan(cat:Catalog,games:Game[],kinds:string[],signal:AbortSignal){
- const files=new Map<string,Planned>(),visiting=new Set<string>()
+async function plan(cat:Catalog,games:Game[],options:ExportOptions,signal:AbortSignal){
+ const doc=document.implementation.createDocument('','gameList')
+ const origins=new Map<string,string>(),files=new Map<string,Planned>(),visiting=new Set<string>()
  const s=new Source(cat.c.url,signal,cat.c.zip)
  s.files=cat.s.files
- async function add(p:string){
+ async function add(p:string,dest=p){
   signal.throwIfAborted()
   if(!path(p)||visiting.has(p)||visiting.size>32||norm(p)==='gamelist.xml')fail(t('Некорректная ссылка: ','Invalid reference: ')+p)
-  if(files.has(p))return
+  if(files.has(dest)){
+   if(origins.get(dest)!==p)fail(t('Совпадают имена файлов: ','File name collision: ')+dest)
+   return
+  }
+  origins.set(dest,p)
   visiting.add(p)
   el('#status').textContent=p
   const info=await s.lookup(cat.base+p)
@@ -673,14 +803,14 @@ async function plan(cat:Catalog,games:Game[],kinds:string[],signal:AbortSignal){
    }
    if(/\.ccd$/i.test(p)){const sub=p.slice(0,-4)+'.sub';if(await s.lookup(cat.base+sub))await add(sub)}
   }
-  visiting.delete(p);files.set(p,{name:p,size:info.size||0,url})
+  visiting.delete(p);files.set(dest,{name:dest,size:info.size||0,url})
  }
- for(const game of games){
+ for(const [index,game] of games.entries()){
   await add(game.path)
-  for(const k of kinds){const p=mediaPath(game.node,k);if(p)await add(p)}
+  for(const [dest,p] of exportGame(doc,game,options,index))await add(p,dest)
  }
  signal.throwIfAborted()
- return {files:[...files.values()],xml:makeXML(cat,games,kinds)}
+ return {files:[...files.values()],xml:new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc))}
 }
 declare const fflate:{Zip:new(cb:(err:Error|null,chunk:Uint8Array,last:boolean)=>void)=>{add:(entry:ZipEntry)=>void,end:()=>void},ZipPassThrough:new(n:string)=>ZipEntry}
 type ZipEntry={push:(data:Uint8Array,final?:boolean)=>void}
@@ -729,7 +859,8 @@ async function pack(files:Planned[],xml:Uint8Array,name:string,signal:AbortSigna
 }
 let xmlOut=new Uint8Array() as Uint8Array
 async function prepare(asZip:boolean){
- const cat=cur!,kinds=[...modal.querySelectorAll<HTMLInputElement>('input:checked')].map(e=>e.value)
+ const cat=cur!,kinds=[...modal.querySelectorAll<HTMLInputElement>('input[name=media]:checked')].flatMap(e=>e.value.split(' '))
+ const options={profile:el<HTMLSelectElement>('#target-os').value,art:el<HTMLSelectElement>('#art-source').value,kinds}
  const name=cat.title.replace(/[^\p{L}\p{N} _-]/gu,'_')+'.zip'
  const sig=busy(t('Проверка файлов','Checking files'),true)
  let writer:Output|undefined
@@ -738,7 +869,7 @@ async function prepare(asZip:boolean){
    const handle=await (window as any).showSaveFilePicker({suggestedName:name})
    writer=await handle.createWritable()
   }
-  const {files,xml}=await plan(cat,batch,kinds,sig)
+  const {files,xml}=await plan(cat,batch,options,sig)
   if(asZip){
    el('#modal-title').textContent=t('Создание ZIP','Creating ZIP')
    await pack(files,xml,name,sig,writer);cancel();say(t('ZIP сформирован','ZIP prepared'))
@@ -750,9 +881,6 @@ async function prepare(asZip:boolean){
 }
 el('h1').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('h1').click()}}
 document.onchange=e=>{const input=e.target as HTMLInputElement
- if(input instanceof HTMLInputElement&&input.type==='checkbox'&&input.name==='media'&&modal.contains(input)){
-  rememberMedia(input.value,input.checked);return
- }
  if(input.dataset.index){const p=shown[+input.dataset.index].path;input.checked?selected.add(p):selected.delete(p);bar()}}
 document.onclick=async e=>{
  const target=(e.target as Element).closest<HTMLElement>('[data-a]');if(!target)return
