@@ -1,5 +1,5 @@
 <a name="top"></a>
-<p align="center"><img src="./catalog-logo.png" width="416" height="300" alt="Save Sync Catalog logo"></p>
+<p align="center"><img src="screenshots/catalog-logo.png" width="416" height="300" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
 <p align="center">Browse &amp; Download Retro Game Collections</p>
 
