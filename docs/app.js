@@ -982,7 +982,7 @@ function startCatalog() {
         document.querySelectorAll('[data-index]').forEach(x => x.checked = selected.has(shown[Number(x.dataset.index)].path));
     }
     function tiles() {
-        return saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span class="book-info"><b>${h(s.title)}${s.changes ? `<span class="bell" aria-label="${t('Изменений', 'Changes')}: ${s.changes}">${icon('bell')}${s.changes}</span>` : ''}</b><small>${source(s.url)} · ${count(s.count)}</small></span></button>${btn('edit:' + i, 'settings-2', t('Редактировать', 'Edit bookmark'))}</article>`).join('');
+        return saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span class="book-info"><b><span class="book-title">${h(s.title)}</span>${s.changes ? `<span class="bell" aria-label="${t('Изменений', 'Changes')}: ${s.changes}">${icon('bell')}${s.changes}</span>` : ''}</b><small>${source(s.url)} · ${count(s.count)}</small></span></button>${btn('edit:' + i, 'settings-2', t('Редактировать', 'Edit bookmark'))}</article>`).join('');
     }
     function paintBooks() {
         const list = el('.saved');
@@ -992,6 +992,7 @@ function startCatalog() {
     const checkedAt = (s) => t('Проверено', 'Checked') + ' · ' + new Date(s.stamp).toLocaleString(ru ? 'ru-RU' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const permission = () => 'Notification' in window && Notification.permission === 'granted';
     let single;
+    function bookmarkToken() { return Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'); }
     function edit(i) {
         editing = i;
         const s = saved[i];
@@ -999,7 +1000,7 @@ function startCatalog() {
  <div class="watch-panel">
  <label>${t('Автоматическая проверка', 'Automatic checks')}<select id="days" class="full">
  ${[t('Отключено', 'Off'), t('Раз в сутки', 'Daily'), t('Раз в 7 дней', 'Every 7 days'), t('Раз в 30 дней', 'Every 30 days')].map((title, i) => `<option value="${[0, 1, 7, 30][i]}">${title}</option>`).join('')}</select></label>
- <div id="alerts"><label>${icon('bell')}${t('Уведомления браузера', 'Browser notifications')}<input type="checkbox" role="switch" id="notify"></label><small id="notice"></small></div>
+ <div id="alerts"><label>${icon('bell')}${t('Уведомления браузера', 'Browser notifications')}<input type="checkbox" role="switch" id="notify"></label><div id="test-wrap" hidden><button type="button" class="full" id="test-notification">${icon('bell')}${t('Тестовое уведомление', 'Test notification')}</button></div><small role="status" id="notice"></small></div>
  <small id="last">${checkedAt(s)}</small>
  <button type="button" class="full" id="check-one">${icon('refresh-cw')}${t('Проверить сейчас', 'Check now')}</button>
  <small role="status" id="check-result"></small></div>
@@ -1011,7 +1012,9 @@ function startCatalog() {
         days.onchange = toggle;
         toggle();
         notify.checked = !!s.notify && permission();
-        const denied = () => { notify.checked = false; notice.textContent = t('Разрешите уведомления в настройках сайта.', 'Allow notifications in site settings.'); };
+        const test = el('#test-notification'), wrap = el('#test-wrap');
+        wrap.hidden = !notify.checked;
+        const denied = () => { notify.checked = false; wrap.hidden = true; notice.textContent = t('Разрешите уведомления в настройках сайта.', 'Allow notifications in site settings.'); };
         if (!('Notification' in window) || !('serviceWorker' in navigator)) {
             notify.disabled = true;
             notice.textContent = t('Браузер не поддерживает уведомления.', 'Browser notifications unavailable.');
@@ -1019,18 +1022,60 @@ function startCatalog() {
         else if (Notification.permission === 'denied')
             denied();
         notify.onchange = async () => {
+            wrap.hidden = true;
+            notice.textContent = '';
             if (!notify.checked)
                 return;
             try {
-                if (!permission() && await Notification.requestPermission() !== 'granted')
+                if (!permission())
+                    await Notification.requestPermission();
+                if (!permission())
                     return denied();
                 if (!await registration)
                     throw Error();
-                notice.textContent = '';
+                wrap.hidden = !notify.checked;
             }
             catch {
                 notify.checked = false;
                 notice.textContent = t('Уведомления недоступны', 'Notifications unavailable');
+            }
+        };
+        test.onclick = async () => {
+            if (!permission())
+                return denied();
+            if (test.disabled || !notify.checked || !Number(days.value))
+                return;
+            test.disabled = true;
+            notice.textContent = '';
+            try {
+                const reg = await registration;
+                if (!reg?.active)
+                    throw Error();
+                if (!test.isConnected || !modal.open || !saved.includes(s))
+                    return;
+                // Only the bookmark identifier is needed for notification clicks, even before Save.
+                if (!s.token) {
+                    const books = read('saved', []), book = books.find(b => id(b) === id(s));
+                    if (!book)
+                        throw Error();
+                    book.token ??= bookmarkToken();
+                    localStorage.setItem('ssc.saved', JSON.stringify(books));
+                    s.token = book.token;
+                }
+                await reg.showNotification('Save Sync Catalog', {
+                    body: t('Тестовое уведомление · ', 'Test notification · ') + s.title,
+                    tag: 'ssc-test-' + s.token, icon: './icon-192.png', data: { key: s.token }
+                });
+                notice.textContent = t('Проверьте шторку уведомлений и значок приложения.', 'Check your notifications and the app icon.');
+            }
+            catch {
+                if (!permission())
+                    denied();
+                else
+                    notice.textContent = t('Не удалось отправить уведомление. Проверьте разрешения приложения.', 'Could not send the notification. Check app permissions.');
+            }
+            finally {
+                test.disabled = false;
             }
         };
         const button = el('#check-one'), result = el('#check-result');
@@ -2164,7 +2209,7 @@ function startCatalog() {
                     s.days = Number(el('#days').value);
                     s.notify = !!s.days && el('#notify').checked && permission();
                     if (s.days && !s.token)
-                        s.token = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+                        s.token = bookmarkToken();
                     s.title = el('#rename').value.trim() || s.title;
                     if (c)
                         c.title = s.title;
@@ -2172,7 +2217,20 @@ function startCatalog() {
                 }
                 write('saved', saved);
                 cancel();
-                c ? catalog() : home();
+                if (action === 'delete') {
+                    if (c)
+                        catalog();
+                    else if (saved.length)
+                        paintBooks();
+                    else
+                        home();
+                }
+                else {
+                    // Keep the current view, scroll position and any pending input intact.
+                    const title = el(c ? '.heading h2' : `[data-a="saved:${editing}"] .book-title`);
+                    if (title && title.textContent !== s.title)
+                        title.textContent = s.title;
+                }
                 break;
             }
             case 'seen':
