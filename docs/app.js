@@ -984,8 +984,7 @@ function download(games) {
  <label hidden>${t('Основное изображение', 'Main image')}<select id="art-source"></select></label></div>
  <b>${t('Включить в сборник', 'Include in collection')}</b><p>${t('Игры, связанные диски и gamelist.xml', 'Games, linked discs and gamelist.xml')}</p>
  <div class="checks" id="export-media"></div>
- <div class="actions"><button data-a="files">${t('По файлам', 'Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP', 'Download ZIP')}</button></div>
- <p class="hint">${t('Для больших игр используйте «По файлам». Сохраняйте пути из списка.', 'For large games choose individual files. Preserve the paths shown.')}</p>`);
+ <div class="actions"><button data-a="files">${t('По файлам', 'Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP', 'Download ZIP')}</button></div>`);
     const target = el('#target-os'), art = el('#art-source'), checks = el('#export-media');
     target.value = initial;
     const available = artSources.filter(k => sources.some(s => s.has(k)));
