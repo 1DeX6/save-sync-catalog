@@ -32,6 +32,25 @@ Save Sync Catalog открывает сборники ретроигр по пу
 3. Отметьте нужные игры, нажмите **Скачать**, укажите систему в поле **«Система для скачивания»** и отметьте нужные типы медиа. Можно скачать **ZIP** со всей структурой или выбрать **По файлам** и разложить их по указанным папкам. Формат самих ROM не меняется.
 4. Сохраните сборник в **Мои сборники**, чтобы возвращаться к нему. При открытии сохранённого сборника или ручном обновлении каталог сравнивает записи списка и показывает, что добавилось, изменилось или исчезло. Если содержимое ROM поменялось, а запись в списке осталась прежней, каталог этого не увидит. Закладки и настройки хранятся в текущем браузере.
 
+### Как подготовить gamelist.xml
+
+Для открытия сборника нужен файл `gamelist.xml` в формате EmulationStation. Сохраните его в UTF-8 в папке системы, в том числе внутри ZIP. Для каждой игры добавьте запись `<game>` внутри `<gameList>`. Обязателен путь к игре (`<path>`); название (`<name>`), обложка (`<image>`) и описание (`<desc>`) необязательны.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<gameList>
+  <game>
+    <path>./Example.nes</path>
+    <name>Example Game</name>
+    <image>./media/Example.png</image>
+  </game>
+</gameList>
+```
+
+В этом примере `Example.nes` лежит рядом с `gamelist.xml`, а `Example.png` — в подпапке `media`. Указывайте пути относительно папки, где лежит XML: без внешних ссылок, абсолютных путей и переходов через `../`. Для игры с несколькими дисками укажите в `<path>` её плейлист (например, `./Example.m3u`) и положите в сборник все файлы, на которые он ссылается.
+
+Без `gamelist.xml` каталог не составит список игр сам. `miyoogamelist.xml` и раскладка без XML для NextUI или muOS — форматы скачивания, а не открытия сборника.
+
 ### Если что-то не получается
 
 - Каталог читает сборники с `gamelist.xml`. Если в большой папке нужный список не нашёлся, откройте ссылку прямо на папку консоли или на отдельный архив.
@@ -75,6 +94,25 @@ For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for
 2. Open a game to see its description and media. Expand the images and browse them by swiping or using the arrow keys. The book icon opens the manual section, where you can view or download PDF and TXT manuals separately.
 3. Select the games and click **Download**. Choose a system under **Download for**, then select the media types you want. Download a **ZIP** to keep the folder structure, or choose **Individual files** and put them in the folders shown. ROMs aren't converted.
 4. Save the collection under **My collections** to come back to it. When you open a saved collection or refresh it manually, the catalog compares game list entries and shows what was added, changed, or removed. If a ROM file changes but its entry stays the same, the catalog won't detect the change. Bookmarks and settings stay in your current browser.
+
+### Preparing gamelist.xml
+
+To open a collection, it needs a `gamelist.xml` file in EmulationStation format. Save it as UTF-8 in the system folder, including when that folder is inside a ZIP. Add one `<game>` entry per game inside `<gameList>`. The game path (`<path>`) is required; the name (`<name>`), artwork (`<image>`), and description (`<desc>`) are optional.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<gameList>
+  <game>
+    <path>./Example.nes</path>
+    <name>Example Game</name>
+    <image>./media/Example.png</image>
+  </game>
+</gameList>
+```
+
+In this example, `Example.nes` sits next to `gamelist.xml`, and `Example.png` is in the `media` subfolder. Use paths relative to the XML file’s folder. Do not use external URLs, absolute paths, or `../` segments. For a multi-disc game, point `<path>` to its playlist (for example, `./Example.m3u`) and include every file it references.
+
+The catalog does not build a game list from a folder without `gamelist.xml`. `miyoogamelist.xml` and the XML-free layouts for NextUI and muOS are download formats, not collection input formats.
 
 ### Troubleshooting
 
