@@ -1,6 +1,6 @@
 # Save Sync Catalog
 
-**RU** · [English ↓](#english) · [Скриншоты](#screenshots)
+**RU** · [English ↓](#english) · [Скриншоты](#скриншоты)
 
 ## Русский
 
@@ -10,24 +10,24 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 Выберите прошивку в поле **«Система для скачивания»**, и каталог подготовит архив: добавит нужный игровой список или разложит файлы по папкам, которые читает система. Если у игры несколько дисков, каталог проверит и включит связанные файлы.
 
-### Screenshots
+### Скриншоты
 
-![Каталог NES с панелью выбранных игр в тёмной теме / NES catalog with the game selection bar in dark mode](screenshots/catalog.jpg)
+![Каталог NES с панелью выбранных игр в тёмной теме](screenshots/catalog.jpg)
 
 <details>
-<summary>Главная, карточка игры и окно скачивания / Home, game details, and download options</summary>
+<summary>Главная, карточка игры и окно скачивания</summary>
 
-**Открытие сборника по ссылке или из ZIP / Open a collection from a link or a ZIP file**
+**Открытие сборника по ссылке или из ZIP**
 
-![Главная страница в светлой теме с полем ссылки и кнопкой открытия ZIP / Light-mode home page with a link field and the local ZIP button](screenshots/web.jpg)
+![Главная страница в светлой теме с полем ссылки и кнопкой открытия ZIP](screenshots/web.jpg)
 
-**Карточка игры и руководство / Game details and manual**
+**Карточка игры и руководство**
 
-![Карточка Blackthorne с изображением, описанием и кнопками открытия и скачивания руководства / Blackthorne details with artwork, a description, and manual controls](screenshots/rom.jpg)
+![Карточка Blackthorne с изображением, описанием и кнопками открытия и скачивания руководства](screenshots/rom.jpg)
 
-**Выбор системы и медиа для скачивания / Choose a system and media to download**
+**Выбор системы и медиа для скачивания**
 
-![Окно скачивания в тёмной теме с выбором Batocera и типов медиа / Dark-mode download dialog with Batocera and media options](screenshots/download.jpg)
+![Окно скачивания в тёмной теме с выбором Batocera и типов медиа](screenshots/download.jpg)
 
 </details>
 
@@ -86,13 +86,34 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 ## English
 
-[Русский ↑](#русский) · **EN** · [Screenshots ↑](#screenshots)
+[Русский ↑](#русский) · **EN** · [Screenshots](#screenshots)
 
 [Open the web catalog](https://1dex6.github.io/save-sync-catalog/) · [Main Save Sync project](https://github.com/1DeX6/save-sync)
 
 Save Sync Catalog opens retro game collections from public Yandex Disk and Internet Archive links, from direct HTTPS links to ZIP files, or from a ZIP file on your device. Browse artwork, game descriptions, and manuals, then choose the games you want and download them with their media.
 
 Choose your firmware under **Download for** and the catalog will build an archive with the game list or folder layout your system expects. For multi-disc games, it checks and includes the referenced files.
+
+### Screenshots
+
+![NES catalog with the game selection bar in dark mode](screenshots/catalog.jpg)
+
+<details>
+<summary>Home, game details, and download options</summary>
+
+**Open a collection from a link or a ZIP file**
+
+![Light-mode home page with a link field and the local ZIP button](screenshots/web.jpg)
+
+**Game details and manual**
+
+![Blackthorne details with artwork, a description, and manual controls](screenshots/rom.jpg)
+
+**Choose a system and media to download**
+
+![Dark-mode download dialog with Batocera and media options](screenshots/download.jpg)
+
+</details>
 
 ### Supported systems
 
