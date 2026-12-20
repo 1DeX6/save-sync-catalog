@@ -12,22 +12,22 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 ### Screenshots
 
-![Каталог NES с панелью выбранных игр в тёмной теме / NES catalog with the game selection bar in dark mode](screenshots/catalog-grid.jpg)
+![Каталог NES с панелью выбранных игр в тёмной теме / NES catalog with the game selection bar in dark mode](screenshots/catalog.jpg)
 
 <details>
 <summary>Главная, карточка игры и окно скачивания / Home, game details, and download options</summary>
 
 **Открытие сборника по ссылке или из ZIP / Open a collection from a link or a ZIP file**
 
-![Главная страница в светлой теме с полем ссылки и кнопкой открытия ZIP / Light-mode home page with a link field and the local ZIP button](screenshots/home.jpg)
+![Главная страница в светлой теме с полем ссылки и кнопкой открытия ZIP / Light-mode home page with a link field and the local ZIP button](screenshots/web.jpg)
 
 **Карточка игры и руководство / Game details and manual**
 
-![Карточка Blackthorne с изображением, описанием и кнопками открытия и скачивания руководства / Blackthorne details with artwork, a description, and manual controls](screenshots/game-details.jpg)
+![Карточка Blackthorne с изображением, описанием и кнопками открытия и скачивания руководства / Blackthorne details with artwork, a description, and manual controls](screenshots/rom.jpg)
 
 **Выбор системы и медиа для скачивания / Choose a system and media to download**
 
-![Окно скачивания в тёмной теме с выбором Batocera и типов медиа / Dark-mode download dialog with Batocera and media options](screenshots/download-options.jpg)
+![Окно скачивания в тёмной теме с выбором Batocera и типов медиа / Dark-mode download dialog with Batocera and media options](screenshots/download.jpg)
 
 </details>
 
