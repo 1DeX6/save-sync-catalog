@@ -903,19 +903,37 @@ function showImageGallery(k) {
     void show();
 }
 let batch = [];
-const profiles = ['universal', 'Batocera', 'KNULLI', 'RetroBat', 'RetroPie', 'legacy', 'recalbox'];
+const profiles = ['universal', 'Batocera', 'KNULLI', 'RetroBat', 'RetroPie', 'legacy', 'recalbox', 'ROCKNIX', 'ArkOS', 'OnionOS', 'NextUI', 'muOS', 'AmberELEC', 'EmuELEC', 'spruceOS'];
+const usesLayout = (profile) => profile === 'NextUI' || profile === 'muOS';
+const usesMiyooList = (profile) => profile === 'OnionOS' || profile === 'spruceOS';
+const listName = (profile) => usesLayout(profile) ? '' : usesMiyooList(profile) ? 'miyoogamelist.xml' : 'gamelist.xml';
+const muosCatalogues = ['Nintendo NES - Famicom', 'Nintendo SNES - SFC', 'Nintendo Game Boy', 'Nintendo Game Boy Color',
+    'Nintendo Game Boy Advance', 'Nintendo N64', 'Nintendo DS', 'Nintendo Famicom Disk System',
+    'Sega Mega Drive - Genesis', 'Sega Saturn', 'Sega SG-1000', 'Sony PlayStation', 'SNK Neo Geo'];
+const fileStem = (p) => leaf(p).replace(/\.[^.]+$/, '');
+const gameDescription = (g) => g.node.querySelector('desc')?.textContent?.trim() || '';
+function safeCatalogue(s) {
+    return Boolean(s && s.length <= 100 && !/[<>:"/\\|?*\x00-\x1f]/.test(s) && !/[. ]$/.test(s) &&
+        !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(s));
+}
 function profileName(p) {
     if (p === 'universal')
         return t('Универсальный', 'Universal');
     if (p === 'legacy')
         return t('Recalbox до 10.1', 'Recalbox before 10.1');
+    if (p === 'ArkOS')
+        return 'ArkOS / dArkOS';
+    if (p === 'spruceOS')
+        return 'spruceOS 4.x';
     return p === 'recalbox' ? 'Recalbox 10.1' : p;
 }
 const artSources = ['image', 'screenshot', 'boxart', 'box', 'thumbnail', 'mix', 'titleshot'];
 const standard = 'image thumbnail marquee wheel boxart boxback cartridge titleshot fanart mix map bezel video manual magazine'.split(' ');
 const targets = {
     universal: media, legacy: ['image', 'thumbnail', 'video'], RetroPie: ['image', 'thumbnail', 'marquee', 'video'],
-    recalbox: ['image', 'box', 'logo', 'video', 'manual', 'maps', 'tips']
+    recalbox: ['image', 'box', 'logo', 'video', 'manual', 'maps', 'tips'],
+    ROCKNIX: standard.filter(k => k !== 'bezel'), ArkOS: ['image', 'thumbnail', 'marquee', 'video'],
+    OnionOS: ['image', 'manual'], NextUI: ['image'], muOS: ['image', 'screenshot', 'description', 'manual'], spruceOS: ['image']
 };
 function profileKinds(p) { return targets[p] || standard; }
 function mediaKey(p) { return p === 'universal' ? 'downloadMedia' : 'downloadMedia.' + p; }
@@ -954,14 +972,22 @@ function resolveMedia(assets, profile, art, key) {
         logo: ['logo', 'marquee', 'wheel'], marquee: ['marquee', 'logo', 'wheel'],
         maps: ['maps', 'map'], map: ['map', 'maps']
     };
-    if (profile === 'legacy' || profile === 'RetroPie')
+    if (['legacy', 'RetroPie', 'ArkOS', 'ROCKNIX', 'AmberELEC', 'EmuELEC'].includes(profile))
         aliases.thumbnail = ['thumbnail', 'boxart', 'box'];
+    if (usesMiyooList(profile) || usesLayout(profile))
+        aliases.image = [art, 'boxart', 'box', 'thumbnail', 'image', 'screenshot', 'mix', 'titleshot'];
     for (const source of aliases[key] || [key]) {
         const values = assets.get(source);
         if (!values)
             continue;
         if (profile === 'recalbox' && key === 'manual' && !/\.pdf$/i.test(values[0]))
             continue;
+        if (usesMiyooList(profile) || usesLayout(profile)) {
+            const supported = values.find(p => key === 'manual' ? (profile === 'muOS' ? /\.txt$/i : /\.pdf$/i).test(p) : /\.(png|jpe?g|jfif|webp|gif|bmp|avif)$/i.test(p));
+            if (supported)
+                return [supported];
+            continue;
+        }
         return key === 'maps' ? values : [values[0]];
     }
     return [];
@@ -969,8 +995,14 @@ function resolveMedia(assets, profile, art, key) {
 function profileLabel(p, k) {
     if (k === 'box' && p === 'recalbox')
         return t('Обложка', 'Box art');
-    if (k === 'marquee' && p === 'RetroPie')
+    if (k === 'marquee' && ['RetroPie', 'ArkOS', 'ROCKNIX', 'AmberELEC', 'EmuELEC'].includes(p))
         return label('logo');
+    if ((k === 'image' && (usesMiyooList(p) || usesLayout(p))) || (k === 'thumbnail' && ['ROCKNIX', 'AmberELEC', 'EmuELEC'].includes(p)))
+        return t('Обложка', 'Cover art');
+    if (k === 'description')
+        return t('Описание', 'Description');
+    if (k === 'manual' && p === 'muOS')
+        return t('Руководство (TXT)', 'Manual (TXT)');
     return label(k);
 }
 function download(games) {
@@ -981,20 +1013,37 @@ function download(games) {
     const option = (value, name) => `<option value="${value}">${h(name)}</option>`;
     popup(t('Скачать', 'Download') + ' · ' + count(games.length), `<div class="export-fields">
  <label>${t('Профиль системы', 'System profile')}<select id="target-os">${profiles.map(p => option(p, profileName(p))).join('')}</select></label>
- <label hidden>${t('Основное изображение', 'Main image')}<select id="art-source"></select></label></div>
- <b>${t('Включить в сборник', 'Include in collection')}</b><p>${t('Игры, связанные диски и gamelist.xml', 'Games, linked discs and gamelist.xml')}</p>
+ <label hidden>${t('Основное изображение', 'Main image')}<select id="art-source"></select></label>
+ <label hidden>${t('Каталог системы в muOS', 'muOS system catalogue')}<select id="muos-catalogue">
+ ${option('', t('Выберите систему', 'Choose a system'))}${muosCatalogues.map(c => option(c, c)).join('')}${option('custom', t('Другая папка…', 'Other folder…'))}</select></label>
+ <label hidden>${t('Точное имя папки в MUOS/info/catalogue', 'Exact folder name under MUOS/info/catalogue')}<input id="muos-custom" type="text" maxlength="100" autocomplete="off"></label></div>
+ <b>${t('Включить в сборник', 'Include in collection')}</b><p id="export-summary"></p>
  <div class="checks" id="export-media"></div>
  <div class="actions"><button data-a="files">${t('По файлам', 'Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP', 'Download ZIP')}</button></div>`);
     const target = el('#target-os'), art = el('#art-source'), checks = el('#export-media');
+    const catalogue = el('#muos-catalogue'), custom = el('#muos-custom');
+    const savedCatalogue = cur ? read('muos.catalogue.' + id(cur.c), '') : '';
+    catalogue.value = !savedCatalogue || muosCatalogues.includes(savedCatalogue) ? savedCatalogue : 'custom';
+    if (catalogue.value === 'custom')
+        custom.value = savedCatalogue;
+    const showCatalogue = () => {
+        catalogue.parentElement.hidden = target.value !== 'muOS';
+        custom.parentElement.hidden = target.value !== 'muOS' || catalogue.value !== 'custom';
+    };
+    catalogue.onchange = () => { catalogue.setCustomValidity(''); showCatalogue(); };
+    custom.oninput = () => custom.setCustomValidity('');
     target.value = initial;
     const available = artSources.filter(k => sources.some(s => s.has(k)));
     art.innerHTML = option('auto', t('Автоматически', 'Automatic')) + available.map(k => option(k, label(k))).join('');
     function renderOptions() {
         const p = target.value, selected = preferences(p);
+        const xmlName = listName(p);
+        el('#export-summary').textContent = xmlName ? t('Игры, связанные диски и ', 'Games, linked discs and ') + xmlName : t('Игры и связанные диски', 'Games and linked discs');
+        showCatalogue();
         const preferred = read('art.' + p, 'auto');
         art.value = available.includes(preferred) ? preferred : 'auto';
         art.parentElement.hidden = p === 'universal' || available.length < 2;
-        const keys = profileKinds(p).filter(k => sources.some(s => resolveMedia(s, p, art.value, k).length));
+        const keys = profileKinds(p).filter(k => (k === 'description' ? games.some(g => gameDescription(g)) : sources.some(s => resolveMedia(s, p, art.value, k).length)));
         const paired = keys.includes('wheel') && keys.includes('marquee') && sources.every(s => resolveMedia(s, p, art.value, 'wheel')[0] === resolveMedia(s, p, art.value, 'marquee')[0]);
         const group = (k) => paired && k === 'marquee' ? ['marquee', 'wheel'] : [k];
         checks.innerHTML = keys.filter(k => !paired || k !== 'wheel').map(k => `<label><input type="checkbox" name="media" value="${group(k).join(' ')}" ${group(k).some(tag => selected.has(tag)) ? 'checked' : ''}>${h(group(k).length > 1 ? t('Логотип и баннер', 'Logo and marquee') : profileLabel(p, k))}</label>`).join('');
@@ -1041,7 +1090,33 @@ function exportGame(doc, g, options, index) {
     const { profile, art, kinds } = options, assets = assetsFor(g);
     const node = doc.importNode(g.node, true), paths = new Map();
     const universal = profile === 'universal';
-    const extended = profileKinds(profile) === standard;
+    const extended = profileKinds(profile) === standard || profile === 'ROCKNIX';
+    if (usesMiyooList(profile)) {
+        const item = doc.createElement('game');
+        const field = (tag, value) => {
+            const el = doc.createElement(tag);
+            el.textContent = value;
+            item.append(el);
+        };
+        field('path', './' + g.path);
+        field('name', g.name);
+        const stem = g.path.replace(/\.[^/.]+$/, '');
+        if (kinds.includes('image')) {
+            const [file] = resolveMedia(assets, profile, art, 'image');
+            if (file) {
+                const dest = 'Imgs/' + stem + '.png';
+                field('image', './' + dest);
+                paths.set(dest, file);
+            }
+        }
+        if (profile === 'OnionOS' && kinds.includes('manual')) {
+            const [file] = resolveMedia(assets, profile, art, 'manual');
+            if (file)
+                paths.set('Manuals/' + stem + '.pdf', file);
+        }
+        doc.documentElement.append(item);
+        return paths;
+    }
     for (const child of [...node.children]) {
         const k = child.tagName;
         if (k === 'path' || media.includes(k)) {
@@ -1050,11 +1125,11 @@ function exportGame(doc, g, options, index) {
         }
         if (universal)
             continue;
-        if (!commonFields.includes(k) && !(extended && extendedFields.includes(k)) && !(k === 'kidgame' && profile === 'RetroPie')) {
+        if (!commonFields.includes(k) && !(extended && extendedFields.includes(k)) && !(k === 'kidgame' && ['RetroPie', 'ArkOS'].includes(profile))) {
             child.remove();
             continue;
         }
-        if (k === 'players' && profile === 'RetroPie') {
+        if (k === 'players' && ['RetroPie', 'ArkOS'].includes(profile)) {
             const range = child.textContent?.trim().match(/^(?:\d+\s*[-–]\s*)?(\d+)$/);
             if (range)
                 child.textContent = range[1];
@@ -1095,19 +1170,25 @@ function exportGame(doc, g, options, index) {
 }
 async function plan(cat, games, options, signal) {
     const doc = document.implementation.createDocument('', 'gameList');
+    const { profile, art, kinds } = options, outputName = listName(profile), miyoo = usesMiyooList(profile);
+    const next = profile === 'NextUI', muos = profile === 'muOS', catalogue = options.catalogue || '';
+    if (muos && !safeCatalogue(catalogue))
+        fail(t('Укажи папку каталога muOS', 'Choose a muOS catalogue folder'));
+    const muRoot = 'MUOS/info/catalogue/' + catalogue + '/';
     const origins = new Map(), files = new Map(), visiting = new Set();
     const s = new Source(cat.c.url, signal, cat.c.zip);
     s.files = cat.s.files;
-    async function add(p, dest = p) {
+    async function add(p, dest = p, png) {
         signal.throwIfAborted();
-        if (!path(p) || visiting.has(p) || visiting.size > 32 || norm(p) === 'gamelist.xml')
+        if (!path(p) || !path(dest) || visiting.has(p) || visiting.size > 32 || norm(p) === 'gamelist.xml' || norm(dest) === outputName)
             fail(t('Некорректная ссылка: ', 'Invalid reference: ') + p);
-        if (files.has(dest)) {
-            if (origins.get(dest) !== p)
-                fail(t('Совпадают имена файлов: ', 'File name collision: ') + dest);
+        const key = miyoo || usesLayout(profile) ? norm(dest) : dest;
+        const prior = origins.get(key);
+        if (prior && (prior !== p || !files.has(dest)))
+            fail(t('Совпадают имена файлов: ', 'File name collision: ') + dest);
+        if (files.has(dest))
             return;
-        }
-        origins.set(dest, p);
+        origins.set(key, p);
         visiting.add(p);
         el('#status').textContent = p;
         const info = await s.lookup(cat.base + p);
@@ -1120,24 +1201,56 @@ async function plan(cat, games, options, signal) {
                 const rel = path(name);
                 if (!rel)
                     fail(t('Недоступный путь: ', 'Invalid path: ') + name);
-                await add(folder(p) + rel);
+                await add(folder(p) + rel, folder(dest) + rel);
             }
             if (/\.ccd$/i.test(p)) {
                 const sub = p.slice(0, -4) + '.sub';
                 if (await s.lookup(cat.base + sub))
-                    await add(sub);
+                    await add(sub, folder(dest) + leaf(sub));
             }
         }
         visiting.delete(p);
-        files.set(dest, { name: dest, size: info.size || 0, url });
+        files.set(dest, { name: dest, size: info.size || 0, url, png, renamed: miyoo && dest !== p });
     }
     for (const [index, game] of games.entries()) {
-        await add(game.path);
-        for (const [dest, p] of exportGame(doc, game, options, index))
-            await add(p, dest);
+        const stem = fileStem(game.path), relative = folder(game.path);
+        const multi = next && /\.m3u$/i.test(game.path);
+        // NextUI auto-launches a playlist when its stem matches the containing folder.
+        const inside = multi && leaf(relative.slice(0, -1)) === stem;
+        const destination = muos ? 'ROMS/' + catalogue + '/' + game.path :
+            multi && !inside ? relative + stem + '/' + leaf(game.path) : game.path;
+        await add(game.path, destination);
+        if (next || muos) {
+            const assets = assetsFor(game);
+            for (const kind of kinds) {
+                if (muos && kind === 'description') {
+                    const description = gameDescription(game);
+                    if (!description)
+                        continue;
+                    const dest = muRoot + 'text/' + stem + '.txt', key = norm(dest);
+                    if (origins.has(key))
+                        fail(t('Совпадают имена файлов: ', 'File name collision: ') + dest);
+                    origins.set(key, game.path);
+                    files.set(dest, { name: dest, size: new TextEncoder().encode(description).byteLength, url: '', text: description });
+                    continue;
+                }
+                const [file] = resolveMedia(assets, profile, art, kind);
+                if (!file)
+                    continue;
+                const dest = next ? (inside ? folder(relative.slice(0, -1)) : relative) + '.media/' + stem + '.png' :
+                    kind === 'manual' ? muRoot + 'manual/' + stem + '.txt' : muRoot + (kind === 'image' ? 'box/' : 'preview/') + stem + '.png';
+                await add(file, dest, kind === 'manual' ? undefined : 'layout');
+                if (kind === 'manual')
+                    files.get(dest).renamed = true;
+            }
+        }
+        else {
+            for (const [dest, p] of exportGame(doc, game, options, index))
+                await add(p, dest, miyoo && dest.startsWith('Imgs/') ? (profile === 'OnionOS' ? 'onion' : 'layout') : undefined);
+        }
     }
     signal.throwIfAborted();
-    return { files: [...files.values()], xml: new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc)) };
+    return { files: [...files.values()], outputName, xml: outputName ? new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc)) : new Uint8Array() };
 }
 const makeBlob = (chunks, type) => new Blob(chunks, { type });
 function saveBlob(blob, name) {
@@ -1158,10 +1271,53 @@ function setZipProgress(current, total, name, bytes) {
     if (size.textContent !== value)
         size.textContent = value;
 }
-async function pack(files, xml, name, signal, writer) {
+async function exportBlob(file, signal) {
+    if (file.text !== undefined)
+        return new Blob([file.text], { type: 'text/plain;charset=utf-8' });
+    const res = await request(file.url, signal);
+    const max = (file.png ? 32 : 128) * 1048576;
+    if (!res.body || /text\/html/i.test(res.headers.get('content-type') || ''))
+        fail(t('Не удалось получить файл: ', 'Could not read file: ') + file.name);
+    if (Number(res.headers.get('content-length')) > max || file.size > max) {
+        await res.body.cancel();
+        fail(t('Слишком большой файл: ', 'File too large: ') + file.name);
+    }
+    const rd = res.body.getReader(), chunks = [];
+    let size = 0;
+    for (;;) {
+        const { value, done } = await rd.read();
+        if (done)
+            break;
+        size += value.length;
+        if (size > max) {
+            await rd.cancel();
+            fail(t('Слишком большой файл: ', 'File too large: ') + file.name);
+        }
+        chunks.push(value);
+    }
+    if (!size || (file.size && size !== file.size))
+        fail(t('Неполный файл: ', 'Incomplete file: ') + file.name);
+    if (!file.png)
+        return makeBlob(chunks, /\.txt$/i.test(file.name) ? 'text/plain' : 'application/pdf');
+    const bitmap = await createImageBitmap(makeBlob(chunks, res.headers.get('content-type') || 'application/octet-stream')).catch(() => fail(t('Не удалось преобразовать обложку в PNG: ', 'Could not convert cover to PNG: ') + file.name));
+    try {
+        signal.throwIfAborted();
+        const canvas = document.createElement('canvas'), scale = Math.min(1, (file.png === 'onion' ? 250 : 1024) / bitmap.width, (file.png === 'onion' ? 360 : 1024) / bitmap.height);
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        signal.throwIfAborted();
+        return png || fail(t('Не удалось сохранить обложку: ', 'Could not save cover: ') + file.name);
+    }
+    finally {
+        bitmap.close();
+    }
+}
+async function pack(files, xml, outputName, name, signal, writer) {
     const chunks = [], max = writer ? 3900 * 1048576 : 180 * 1048576;
     const tooBig = () => fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».', 'Collection too large for this browser. Choose individual files.'));
-    if (files.length > 60000 || files.reduce((sum, f) => sum + f.size, 0) + xml.length > max)
+    if (files.length > 60000 || files.reduce((sum, f) => sum + (f.png ? 0 : f.size), 0) + xml.length > max)
         tooBig();
     let size = 0, flush = Promise.resolve();
     const zip = new fflate.Zip((err, chunk) => {
@@ -1175,13 +1331,24 @@ async function pack(files, xml, name, signal, writer) {
         else
             chunks.push(chunk);
     });
-    const list = new fflate.ZipPassThrough('gamelist.xml');
-    zip.add(list);
-    list.push(xml, true);
-    await flush;
+    if (outputName) {
+        const list = new fflate.ZipPassThrough(outputName);
+        zip.add(list);
+        list.push(xml, true);
+        await flush;
+    }
     for (const [i, file] of files.entries()) {
         signal.throwIfAborted();
         setZipProgress(i + 1, files.length, file.name, 0);
+        if (file.png || file.text !== undefined) {
+            const data = new Uint8Array(await (await exportBlob(file, signal)).arrayBuffer());
+            signal.throwIfAborted();
+            const entry = new fflate.ZipPassThrough(file.name);
+            zip.add(entry);
+            entry.push(data, true);
+            await flush;
+            continue;
+        }
         const res = await request(file.url, signal);
         if (!res.body || /text\/html/i.test(res.headers.get('content-type') || ''))
             throw Error(file.name);
@@ -1215,10 +1382,41 @@ async function pack(files, xml, name, signal, writer) {
     else
         saveBlob(makeBlob(chunks, 'application/zip'), name);
 }
-let xmlOut = new Uint8Array();
+let xmlOut = new Uint8Array(), xmlOutName = 'gamelist.xml', individualFiles = [];
+async function saveExportFile(index, button) {
+    const file = individualFiles[index], signal = task?.signal;
+    if (!file || !signal || button.disabled)
+        return;
+    button.disabled = true;
+    try {
+        const blob = await exportBlob(file, signal);
+        signal.throwIfAborted();
+        saveBlob(blob, leaf(file.name));
+    }
+    catch (e) {
+        if (!signal.aborted)
+            say(errorText(e));
+    }
+    finally {
+        button.disabled = false;
+    }
+}
 async function prepare(asZip) {
     const cat = cur, kinds = [...modal.querySelectorAll('input[name=media]:checked')].flatMap(e => e.value.split(' '));
-    const options = { profile: el('#target-os').value, art: el('#art-source').value, kinds };
+    const profile = el('#target-os').value;
+    let catalogue = '';
+    if (profile === 'muOS') {
+        const select = el('#muos-catalogue'), custom = el('#muos-custom'), isCustom = select.value === 'custom';
+        catalogue = isCustom ? custom.value.trim() : select.value;
+        if (!safeCatalogue(catalogue)) {
+            const field = isCustom ? custom : select;
+            field.setCustomValidity(t('Укажите точное имя папки каталога muOS', 'Enter the exact muOS catalogue folder name'));
+            field.reportValidity();
+            return;
+        }
+        write('muos.catalogue.' + id(cat.c), catalogue);
+    }
+    const options = { profile, art: el('#art-source').value, kinds, catalogue };
     const name = cat.title.replace(/[^\p{L}\p{N} _-]/gu, '_') + '.zip';
     const sig = busy(t('Проверка файлов', 'Checking files'), true);
     let writer;
@@ -1227,16 +1425,20 @@ async function prepare(asZip) {
             const handle = await window.showSaveFilePicker({ suggestedName: name });
             writer = await handle.createWritable();
         }
-        const { files, xml } = await plan(cat, batch, options, sig);
+        const { files, xml, outputName } = await plan(cat, batch, options, sig);
         if (asZip) {
             el('#modal-title').textContent = t('Создание ZIP', 'Creating ZIP');
-            await pack(files, xml, name, sig, writer);
+            await pack(files, xml, outputName, name, sig, writer);
             cancel();
             say(t('ZIP сформирован', 'ZIP prepared'));
         }
         else {
             xmlOut = xml;
-            popup(t('Сохранить файлы', 'Save files'), `<button data-a="xml">${icon('download')}gamelist.xml</button>` + files.map(f => `<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''));
+            xmlOutName = outputName;
+            individualFiles = files;
+            popup(t('Сохранить файлы', 'Save files'), (outputName ? `<button data-a="xml">${icon('download')}${h(outputName)}</button>` : '') + files.map((f, i) => f.renamed || f.png || f.text !== undefined ?
+                `<button type="button" class="file" data-a="export-file:${i}">${icon('download')}${h(f.name)}</button>` :
+                `<a class="file" target="_blank" rel="noopener noreferrer" href="${h(f.url)}">${icon('download')}${h(f.name)}</a>`).join(''));
         }
     }
     catch (e) {
@@ -1409,7 +1611,10 @@ document.onclick = async (e) => {
             prepare(action === 'zip');
             break;
         case 'xml':
-            saveBlob(makeBlob([xmlOut], 'application/xml'), 'gamelist.xml');
+            saveBlob(makeBlob([xmlOut], 'application/xml'), xmlOutName);
+            break;
+        case 'export-file':
+            await saveExportFile(+arg, target);
             break;
     }
 };

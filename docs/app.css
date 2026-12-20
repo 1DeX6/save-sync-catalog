@@ -277,6 +277,7 @@ dialog.image-gallery[open]{margin:0;width:100vw;max-width:none;height:100dvh;max
 .export-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:0 0 20px}
 .export-fields label:not([hidden]){display:grid;gap:7px;min-width:0;font-size:14px;font-weight:650}
 .export-fields select{width:100%;font-size:15px;font-weight:500;min-height:44px;background:var(--chip);text-overflow:ellipsis}
+.export-fields input[type=text]{width:100%;font-size:15px;font-weight:500;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--chip)}
 #export-media label{min-height:32px;overflow-wrap:anywhere}
 #export-media input{flex-shrink:0}
 
