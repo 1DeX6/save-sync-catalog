@@ -1,11 +1,14 @@
 <a name="top"></a>
-<p align="center"><img src="screenshots/catalog-logo.png" width="416" height="300" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Browse &amp; Download Retro Game Collections</p>
+
+## Русский
+
+<p align="center"><img src="screenshots/catalog-logo.png" width="416" height="300" alt="Логотип Save Sync Catalog"></p>
+<p align="center">Сборники ретроигр: просмотр и скачивание</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sources-Yandex%20Disk%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive">
-  <img src="https://img.shields.io/badge/ZIP-Online%20%7C%20Local-orange?style=flat-square" alt="ZIP: online and local">
+  <img src="https://img.shields.io/badge/%D0%98%D1%81%D1%82%D0%BE%D1%87%D0%BD%D0%B8%D0%BA%D0%B8-%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81%20%D0%94%D0%B8%D1%81%D0%BA%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Источники: Яндекс Диск и Internet Archive">
+  <img src="https://img.shields.io/badge/ZIP-%D0%9E%D0%BD%D0%BB%D0%B0%D0%B9%D0%BD%20%7C%20%D0%A1%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%B0-orange?style=flat-square" alt="ZIP: по ссылке или с устройства">
 </p>
 
 <p align="center">
@@ -18,9 +21,7 @@
   <a href="#скриншоты">Скриншоты</a> · <a href="#поддерживаемые-системы">Поддерживаемые системы</a> · <a href="#как-пользоваться">Как пользоваться</a> · <a href="#как-подготовить-gamelistxml">Как подготовить gamelist.xml</a>
 </p>
 
-## Русский
-
-[Открыть веб-каталог](https://1dex6.github.io/save-sync-catalog/) · [Основной проект Save Sync](https://github.com/1DeX6/save-sync)
+[Основной проект Save Sync](https://github.com/1DeX6/save-sync)
 
 Save Sync Catalog открывает сборники ретроигр по публичным ссылкам Яндекс Диска и Internet Archive, по прямым HTTPS-ссылкам на ZIP или из ZIP-файла на устройстве. Можно посмотреть обложки, описания и руководства, выбрать нужные игры и скачать их вместе с медиа.
 
@@ -103,10 +104,24 @@ Save Sync Catalog открывает сборники ретроигр по пу
 ## English
 
 <p align="center"><img src="screenshots/catalog-logo.png" width="416" height="300" alt="Save Sync Catalog logo"></p>
+<p align="center">Browse and download retro game collections</p>
 
-[Русский ↑](#русский) · **EN** · [Screenshots](#screenshots)
+<p align="center">
+  <img src="https://img.shields.io/badge/Sources-Yandex%20Disk%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive">
+  <img src="https://img.shields.io/badge/ZIP-Online%20%7C%20On%20device-orange?style=flat-square" alt="ZIP: from a link or your device">
+</p>
 
-[Open the web catalog](https://1dex6.github.io/save-sync-catalog/) · [Main Save Sync project](https://github.com/1DeX6/save-sync)
+<p align="center">
+  <a href="https://1dex6.github.io/save-sync-catalog/"><img src="https://img.shields.io/badge/Open-Save%20Sync%20Catalog-8957E5?style=for-the-badge" alt="Open Save Sync Catalog"></a>
+</p>
+
+<p align="center"><a href="#русский">Русский ↑</a> · <strong>EN</strong></p>
+
+<p align="center">
+  <a href="#screenshots">Screenshots</a> · <a href="#supported-systems">Supported systems</a> · <a href="#how-to-use-it">How to use it</a> · <a href="#preparing-gamelistxml">Preparing gamelist.xml</a>
+</p>
+
+[Main Save Sync project](https://github.com/1DeX6/save-sync)
 
 Save Sync Catalog opens retro game collections from public Yandex Disk and Internet Archive links, from direct HTTPS links to ZIP files, or from a ZIP file on your device. Browse artwork, game descriptions, and manuals, then choose the games you want and download them with their media.
 
