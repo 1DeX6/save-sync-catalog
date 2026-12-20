@@ -136,6 +136,11 @@ em{background:var(--strong);color:var(--btn);font-size:12px;font-style:normal}
 input[type=checkbox]{accent-color:var(--strong);width:20px;height:20px;flex:none}
 .game input{position:absolute;top:10px;left:10px;margin:0;width:20px;height:20px;filter:drop-shadow(0 1px 2px #0005)}
 .game em{position:absolute;right:6px;top:6px;pointer-events:none}
+.game .game-mark{border:0;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:650;line-height:1.35;white-space:nowrap;box-shadow:0 1px 4px #0003}
+.game .mark-new{background:#193b2b;color:#b1edc3}
+.game .mark-updated{background:#4b3316;color:#ffdd91}
+[data-theme=light] .game .mark-new{background:#e5f6e8;color:#176237}
+[data-theme=light] .game .mark-updated{background:#fff1cf;color:#815200}
 .rows .game{margin-bottom:8px}
 .rows .card{display:flex;align-items:center;justify-content:flex-start;padding:8px 12px 8px 44px;gap:8px}
 .rows .art{width:clamp(60px,10vw,90px);flex:none}
