@@ -1,6 +1,6 @@
 # Save Sync Catalog
 
-**RU** · [English ↓](#english)
+**RU** · [English ↓](#english) · [Скриншоты](#screenshots)
 
 ## Русский
 
@@ -9,6 +9,27 @@
 Save Sync Catalog открывает сборники ретроигр по публичным ссылкам Яндекс Диска и Internet Archive, по прямым HTTPS-ссылкам на ZIP или из ZIP-файла на устройстве. Можно посмотреть обложки, описания и руководства, выбрать нужные игры и скачать их вместе с медиа.
 
 Выберите прошивку в поле **«Система для скачивания»**, и каталог подготовит архив: добавит нужный игровой список или разложит файлы по папкам, которые читает система. Если у игры несколько дисков, каталог проверит и включит связанные файлы.
+
+### Screenshots
+
+![Каталог NES с панелью выбранных игр в тёмной теме / NES catalog with the game selection bar in dark mode](screenshots/catalog-grid.jpg)
+
+<details>
+<summary>Главная, карточка игры и окно скачивания / Home, game details, and download options</summary>
+
+**Открытие сборника по ссылке или из ZIP / Open a collection from a link or a ZIP file**
+
+![Главная страница в светлой теме с полем ссылки и кнопкой открытия ZIP / Light-mode home page with a link field and the local ZIP button](screenshots/home.jpg)
+
+**Карточка игры и руководство / Game details and manual**
+
+![Карточка Blackthorne с изображением, описанием и кнопками открытия и скачивания руководства / Blackthorne details with artwork, a description, and manual controls](screenshots/game-details.jpg)
+
+**Выбор системы и медиа для скачивания / Choose a system and media to download**
+
+![Окно скачивания в тёмной теме с выбором Batocera и типов медиа / Dark-mode download dialog with Batocera and media options](screenshots/download-options.jpg)
+
+</details>
 
 ### Поддерживаемые системы
 
@@ -65,7 +86,7 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 ## English
 
-[Русский ↑](#русский) · **EN**
+[Русский ↑](#русский) · **EN** · [Screenshots ↑](#screenshots)
 
 [Open the web catalog](https://1dex6.github.io/save-sync-catalog/) · [Main Save Sync project](https://github.com/1DeX6/save-sync)
 
