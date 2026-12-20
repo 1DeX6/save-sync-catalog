@@ -1,7 +1,7 @@
 <a name="top"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Browse Retro Game Collections &amp; Download Selected Games</p>
+<p align="center">Просматривайте сборники ретроигр, отслеживайте обновления и скачивайте выбранные игры</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/%D0%98%D1%81%D1%82%D0%BE%D1%87%D0%BD%D0%B8%D0%BA%D0%B8-%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81%20%D0%94%D0%B8%D1%81%D0%BA%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Источники: Яндекс Диск и Internet Archive">
@@ -15,7 +15,7 @@
 <p align="center"><strong>RU</strong> · <a href="#english">English ↓</a></p>
 
 <p align="center">
-  <a href="#ru-features">Возможности</a> · <a href="#ru-screenshots">Скриншоты</a> · <a href="#ru-systems">Поддерживаемые системы</a> · <a href="#ru-usage">Как пользоваться</a> · <a href="#ru-gamelist">gamelist.xml</a> · <a href="#ru-faq">FAQ</a>
+  <a href="#ru-features">Возможности</a> · <a href="#ru-screenshots">Скриншоты</a> · <a href="#ru-systems">Поддерживаемые системы</a> · <a href="#ru-usage">Как пользоваться</a> · <a href="#ru-watch">Проверки и уведомления</a> · <a href="#ru-app">Установка приложения</a> · <a href="#ru-gamelist">gamelist.xml</a> · <a href="#ru-faq">FAQ</a>
 </p>
 
 <a name="ru-features"></a>
@@ -29,7 +29,7 @@
 - Ищите игры по названию, выбирайте жанр и переключайтесь между списком и плитками.
 - Просматривайте обложки, скриншоты и видео. Руководства можно открыть или скачать отдельно.
 - Выберите систему и медиафайлы. Каталог подготовит игровой список или структуру папок для вашего устройства. Для многодисковых игр он проверит и добавит связанные файлы.
-- Сохраняйте сборники в закладках и проверяйте, какие записи добавились, изменились или исчезли.
+- Сохраняйте ссылки в закладках, настраивайте автоматические проверки и получайте уведомления об изменениях.
 
 <a name="ru-screenshots"></a>
 
@@ -78,7 +78,33 @@
 1. Вставьте ссылку на сборник или откройте ZIP-архив с устройства. Если в нём несколько игровых систем, выберите нужную.
 2. Откройте карточку игры для описания и медиа. Изображения можно развернуть и листать свайпом или стрелками. Значок книги ведёт к руководству. PDF и TXT можно открыть или скачать отдельно.
 3. Отметьте нужные игры, нажмите **Скачать**, укажите систему в поле **«Система для скачивания»** и отметьте нужные типы медиа. Можно скачать **ZIP** со всей структурой или выбрать **По файлам** и разложить их по указанным папкам. Формат самих ROM не меняется.
-4. Сохраните сборник в **Мои сборники**, чтобы возвращаться к нему. При открытии сохранённого сборника или ручном обновлении каталог сравнивает записи списка и показывает, что добавилось, изменилось или исчезло. Если содержимое ROM поменялось, а запись в списке осталась прежней, каталог этого не увидит. Закладки и настройки хранятся в текущем браузере.
+4. Чтобы следить за обновлениями сборника по ссылке, нажмите **«Сохранить сборник»**. Он появится на главной странице в разделе **«Мои сборники»**.
+
+<a name="ru-watch"></a>
+
+## Проверки и уведомления
+
+При открытии сохранённого сборника каталог сравнивает записи в `gamelist.xml` с последним подтверждённым списком. **Колокольчик рядом с названием** показывает общее количество добавленных, изменённых и удалённых записей.
+
+1. В разделе **«Мои сборники»** нажмите значок настроек справа от названия сборника.
+2. В поле **«Автоматическая проверка»** выберите интервал — раз в сутки, раз в 7 или 30 дней. По умолчанию автопроверка отключена для каждой закладки.
+3. Если хотите получать системные уведомления, включите **«Уведомления браузера»** и разрешите их показ. Нажмите **«Сохранить»**.
+
+В окне закладки видна дата последней успешной проверки. Кнопка **«Проверить сейчас»** работает и при отключённой автопроверке. Чтобы проверить все закладки, нажмите значок обновления рядом с заголовком **«Мои сборники»**.
+
+Откройте сборник и нажмите **«Новые и изменённые»**, чтобы отфильтровать игры. Количество удалённых записей указано отдельно. Кнопка **«Сбросить отметки»** убирает колокольчик и сохраняет текущий список для следующих сравнений. Колокольчик работает и без разрешения на уведомления.
+
+Проверка отслеживает изменения игрового списка. Если заменить ROM, оставив запись в `gamelist.xml` прежней, каталог этого не обнаружит. ZIP с устройства нужно каждый раз выбирать вручную.
+
+<a name="ru-app"></a>
+
+## Установка приложения
+
+Save Sync Catalog работает в браузере без регистрации. Чтобы запускать каталог в отдельном окне с рабочего стола или главного экрана, откройте меню браузера и выберите **«Установить приложение»**. На телефоне этот пункт может находиться в меню **«Добавить на главный экран»**. Название и доступность команды зависят от браузера.
+
+Если выбранный интервал уже прошёл, каталог проверит закладки при запуске, возвращении на вкладку или во время работы. После установки веб-приложения (PWA) некоторые браузеры позволяют проверять сборники и при закрытом каталоге. **Время фоновой проверки определяет браузер**, поэтому уведомление может прийти позже выбранного срока.
+
+Закладки и настройки хранятся в текущем браузере. При очистке данных сайта они удаляются.
 
 <a name="ru-gamelist"></a>
 
@@ -115,12 +141,10 @@
 
 ---
 
----
-
 <a name="english"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Browse Retro Game Collections &amp; Download Selected Games</p>
+<p align="center">Browse retro game collections, track updates and download selected games</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Sources-Yandex%20Disk%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive">
@@ -134,7 +158,7 @@
 <p align="center"><a href="#top">Русский ↑</a> · <strong>EN</strong></p>
 
 <p align="center">
-  <a href="#en-features">Features</a> · <a href="#en-screenshots">Screenshots</a> · <a href="#en-systems">Supported systems</a> · <a href="#en-usage">How to use it</a> · <a href="#en-gamelist">gamelist.xml</a> · <a href="#en-faq">FAQ</a>
+  <a href="#en-features">Features</a> · <a href="#en-screenshots">Screenshots</a> · <a href="#en-systems">Supported systems</a> · <a href="#en-usage">How to use it</a> · <a href="#en-watch">Checks and notifications</a> · <a href="#en-app">Install the app</a> · <a href="#en-gamelist">gamelist.xml</a> · <a href="#en-faq">FAQ</a>
 </p>
 
 <a name="en-features"></a>
@@ -148,7 +172,7 @@
 - Search by title, filter by genre, and switch between list and grid views.
 - Browse artwork, screenshots, and videos. Open or download game manuals separately.
 - Select your target system and media. The catalog prepares the game list or folder layout your device expects and includes linked files for multi-disc games.
-- Bookmark collections and check which entries have been added, changed, or removed.
+- Bookmark collection links, schedule automatic checks and get notified when the game list changes.
 
 <a name="en-screenshots"></a>
 
@@ -197,7 +221,33 @@ For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for
 1. Paste a collection link or open a ZIP from your device. If the collection contains several consoles, choose the one you want.
 2. Open a game to see its description and media. Expand the images and browse them by swiping or using the arrow keys. The book icon opens the manual section, where you can view or download PDF and TXT manuals separately.
 3. Select the games and click **Download**. Choose a system under **Download for**, then select the media types you want. Download a **ZIP** to keep the folder structure, or choose **Individual files** and put them in the folders shown. ROMs aren't converted.
-4. Save the collection under **My collections** to come back to it. When you open a saved collection or refresh it manually, the catalog compares game list entries and shows what was added, changed, or removed. If a ROM file changes but its entry stays the same, the catalog won't detect the change. Bookmarks and settings stay in your current browser.
+4. To track a collection opened from a link, click **Save collection**. It will appear under **My collections** on the home page.
+
+<a name="en-watch"></a>
+
+## Checks and notifications
+
+When you open a saved collection, the catalog compares its `gamelist.xml` entries with the last list you marked as seen. **The bell next to the collection name** shows the total number of added, changed and removed entries.
+
+1. Under **My collections**, click the settings icon to the right of a collection.
+2. Under **Automatic checks**, choose **Daily**, **Every 7 days** or **Every 30 days**. Automatic checks are off by default for each bookmark.
+3. To receive system notifications, turn on **Browser notifications** and grant permission when prompted. Click **Save**.
+
+The bookmark dialog shows the last successful check. **Check now** works even when automatic checks are off. To check all bookmarks, click the refresh icon next to **My collections**.
+
+Open the collection and select **New and changed** to filter the games. The number of removed entries appears separately. **Mark seen** clears the bell and saves the current list for future comparisons. The bell works even if you decline browser notifications.
+
+Checks track game list entries. Replacing a ROM without changing its `gamelist.xml` entry will go undetected. You need to select local ZIP files manually each time.
+
+<a name="en-app"></a>
+
+## Install the app
+
+Save Sync Catalog runs in your browser without an account. To launch it in a separate window from your desktop or home screen, choose **Install app** in your browser menu. On mobile, look under **Add to Home screen**. The wording and availability of these options depend on your browser.
+
+The catalog checks bookmarks when the selected interval has elapsed, including when you launch the catalog, return to its tab or keep it open. After you install the progressive web app (PWA), some browsers also allow checks while the catalog is closed. **The browser decides when background checks run**, so notifications may arrive later than the selected interval.
+
+Bookmarks and settings stay in your current browser. Clearing site data removes them.
 
 <a name="en-gamelist"></a>
 
