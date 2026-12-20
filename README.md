@@ -1,12 +1,16 @@
 # Save Sync Catalog
 
+**RU** · [English ↓](#english)
+
+## Русский
+
 [Открыть веб-каталог](https://1dex6.github.io/save-sync-catalog/) · [Основной проект Save Sync](https://github.com/1DeX6/save-sync)
 
-Save Sync Catalog открывает сборники ретроигр по публичным ссылкам Яндекс Диска и Internet Archive. Можно посмотреть обложки, описания и руководства, выбрать нужные игры и скачать их вместе с медиа. Для этого достаточно браузера, ничего устанавливать не нужно.
+Save Sync Catalog открывает сборники ретроигр по публичным ссылкам Яндекс Диска и Internet Archive. Можно посмотреть обложки, описания и руководства, выбрать нужные игры и скачать их вместе с медиа.
 
 Выберите профиль своей прошивки, и каталог подготовит архив: добавит нужный игровой список или разложит файлы по папкам, которые читает система. Если у игры несколько дисков, каталог проверит и включит связанные файлы.
 
-## Поддерживаемые профили
+### Поддерживаемые профили
 
 | Профиль | Что будет в архиве |
 | --- | --- |
@@ -21,17 +25,59 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 Для OnionOS, spruceOS и Recalbox распакуйте архив в папку нужной консоли, сохранив структуру папок. Если там уже есть игровой список, сделайте его резервную копию перед заменой: новый список содержит только выбранные игры.
 
-## Как пользоваться
+### Как пользоваться
 
 1. Вставьте публичную ссылку на сборник. Если в нём несколько игровых систем, выберите нужную.
 2. Откройте карточку игры для описания и медиа. Изображения можно развернуть и листать свайпом или стрелками. Значок книги ведёт к руководству: PDF и TXT можно открыть или скачать отдельно.
 3. Отметьте нужные игры, нажмите **Скачать**, выберите профиль и типы медиа. Можно скачать **ZIP** со всей структурой или выбрать **По файлам** и разложить их по указанным папкам. Формат самих ROM не меняется.
 4. Сохраните сборник в **Мои сборники**, чтобы возвращаться к нему. При открытии сохранённого сборника или ручном обновлении каталог сравнивает записи списка и показывает, что добавилось, изменилось или исчезло. Если содержимое ROM поменялось, а запись в списке осталась прежней, каталог этого не увидит. Закладки и настройки хранятся в текущем браузере.
 
-## Если что-то не получается
+### Если что-то не получается
 
 - Каталог читает сборники с `gamelist.xml`. Если в большой папке нужный список не нашёлся, откройте ссылку прямо на папку консоли или на отдельный архив.
 - Если в источнике нет обязательного файла, например одного из дисков, или отмеченного медиа, каталог сообщит об этом вместо выдачи неполного ZIP. Снимите отметку с проблемной игры или медиа и повторите.
 - Если браузер не может собрать большой архив, выберите **По файлам**. Если ссылка Яндекс Диска успела истечь, откройте окно скачивания заново.
 
 Каталог не отправляет игры на консоль и не синхронизирует сохранения. Для синхронизации сохранений есть отдельный [проект Save Sync](https://github.com/1DeX6/save-sync).
+
+---
+
+## English
+
+[Русский ↑](#русский) · **EN**
+
+[Open the web catalog](https://1dex6.github.io/save-sync-catalog/) · [Main Save Sync project](https://github.com/1DeX6/save-sync)
+
+Save Sync Catalog opens retro game collections from public Yandex Disk and Internet Archive links. Browse artwork, game descriptions, and manuals, then choose the games you want and download them with their media.
+
+Select your firmware profile and the catalog will build an archive with the game list or folder layout your system expects. For multi-disc games, it checks and includes the referenced files.
+
+### Supported profiles
+
+| Profile | What's in the archive |
+| --- | --- |
+| Batocera, KNULLI, RetroBat, RetroPie, ROCKNIX, ArkOS / dArkOS, AmberELEC, EmuELEC | `gamelist.xml` and selected media in the profile's format. Extract the archive into the ROM folder for the relevant console. |
+| Recalbox before 10.1 | `gamelist.xml` with the main image, thumbnail, and video if selected. |
+| Recalbox 10.1 | `gamelist.xml` with fields for the main image, cover, logo, video, PDF manuals, maps, and tips. |
+| OnionOS | `miyoogamelist.xml`, PNG covers in `Imgs/`, and PDF manuals in `Manuals/`. |
+| spruceOS 4.x | `miyoogamelist.xml` and PNG covers in `Imgs/`. The layout was checked against the spruceOS 4.7.0 source. |
+| NextUI | Games and PNG covers in `.media/`, with no XML. Extract into a ROM folder tagged for the emulator, such as `Roms/Super Nintendo (SFC)`. |
+| muOS | Games in `ROMS/`; covers, screenshots, descriptions, and TXT manuals in `MUOS/info/catalogue/`. Choose the catalogue folder for your system and extract the ZIP to the root of the card. No XML is needed. |
+| Universal | `gamelist.xml` with the original fields and any recognized media you select. |
+
+For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for the relevant console and keep the folder structure intact. Back up any existing game list before replacing it: the new list only contains the games you selected.
+
+### How to use it
+
+1. Paste a public collection link. If the collection contains several consoles, choose the one you want.
+2. Open a game to see its description and media. Expand the images and browse them by swiping or using the arrow keys. The book icon opens the manual section, where you can view or download PDF and TXT manuals separately.
+3. Select the games, click **Download**, and choose a profile and media types. Download a **ZIP** to keep the folder structure, or choose **Individual files** and put them in the folders shown. ROMs aren't converted.
+4. Save the collection under **My collections** to come back to it. When you open a saved collection or refresh it manually, the catalog compares game list entries and shows what was added, changed, or removed. If a ROM file changes but its entry stays the same, the catalog won't detect the change. Bookmarks and settings stay in your current browser.
+
+### Troubleshooting
+
+- The catalog reads collections with a `gamelist.xml` file. If it can't find the right list in a large folder, open a direct link to the console's folder or to an individual archive.
+- If a required file, such as a disc or selected media, is missing from the source, the catalog reports the problem instead of creating an incomplete ZIP. Deselect the affected game or media and try again.
+- If the browser can't build a large archive, choose **Individual files**. If a Yandex Disk download link expires, reopen the download dialog for a fresh link.
+
+The catalog doesn't send games to your console or sync your saves. For save syncing, use the separate [Save Sync project](https://github.com/1DeX6/save-sync).
