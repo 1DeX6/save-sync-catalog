@@ -600,13 +600,15 @@ function catalog(){
  chrome();app.className='container catalog';document.body.classList.add('inCatalog')
  const {c,title,games}=cur,book=findSaved(c),local=!!c.localFile
  const genres=[...new Set(games.flatMap(g=>g.genre.split(',').map(v=>v.trim()).filter(Boolean)))].sort()
- const news=games.filter(g=>g.mark).length,removed=book?.removed||0
+ const added=games.filter(g=>g.mark==='new').length,changed=games.filter(g=>g.mark==='changed').length
+ const news=added+changed,removed=book?.removed||0
+ const changeLabel=added&&changed?t('Изменения','Changes'):added?t('Новое','New'):t('Изменено','Changed')
  if(!news)onlyNew=false
  if(genre&&!genres.includes(genre))genre=''
  app.innerHTML=`<button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>
  <div class="heading"><h2>${h(title)}</h2><span>${count(games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
- ${news||removed?`<div class="actions">${removed?`<span>${t('Удалено','Removed')}: ${removed}</span>`:''}<button ${!news?'disabled':''} data-a="new" class="${onlyNew?'active':''}">${t('Новые и изменённые','New and changed')} · ${news}</button><button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
+ ${news||removed?`<div class="actions">${removed?`<span>${t('Удалено','Removed')}: ${removed}</span>`:''}${news?`<button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button>`:''}<button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
  <div class="filters"><label class="input">${icon('search')}<input id="q" type="search" value="${h(search)}" placeholder="${t('Поиск по играм','Search games')}"></label>
  <select id="genre" aria-label="${t('Жанр','Genre')}"><option value="">${t('Все жанры','All genres')}</option>${genres.map(g=>`<option ${g===genre?'selected':''}>${h(g)}</option>`).join('')}</select>
  <select id="sort" aria-label="${t('Сортировка','Sort')}"><option value="name">${t('По названию','Name')}</option><option value="year">${t('По году','Year')}</option><option value="orig">${t('Как в сборнике','Original order')}</option></select>
