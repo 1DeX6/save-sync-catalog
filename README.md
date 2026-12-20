@@ -6,7 +6,7 @@
 
 [Открыть веб-каталог](https://1dex6.github.io/save-sync-catalog/) · [Основной проект Save Sync](https://github.com/1DeX6/save-sync)
 
-Save Sync Catalog открывает сборники ретроигр по публичным ссылкам Яндекс Диска и Internet Archive. Можно посмотреть обложки, описания и руководства, выбрать нужные игры и скачать их вместе с медиа.
+Save Sync Catalog открывает сборники ретроигр по публичным ссылкам Яндекс Диска и Internet Archive, а также по прямым HTTPS-ссылкам на ZIP. Можно посмотреть обложки, описания и руководства, выбрать нужные игры и скачать их вместе с медиа.
 
 Выберите профиль своей прошивки, и каталог подготовит архив: добавит нужный игровой список или разложит файлы по папкам, которые читает система. Если у игры несколько дисков, каталог проверит и включит связанные файлы.
 
@@ -35,6 +35,7 @@ Save Sync Catalog открывает сборники ретроигр по пу
 ### Если что-то не получается
 
 - Каталог читает сборники с `gamelist.xml`. Если в большой папке нужный список не нашёлся, откройте ссылку прямо на папку консоли или на отдельный архив.
+- Для ZIP на Яндекс Диске укажите публичную ссылку на сам архив. Для прямой ссылки хостинг должен разрешать браузеру читать архив по частям. Каталог не скачивает весь ZIP ради просмотра.
 - Если в источнике нет обязательного файла, например одного из дисков, или отмеченного медиа, каталог сообщит об этом вместо выдачи неполного ZIP. Снимите отметку с проблемной игры или медиа и повторите.
 - Если браузер не может собрать большой архив, выберите **По файлам**. Если ссылка Яндекс Диска успела истечь, откройте окно скачивания заново.
 
@@ -48,7 +49,7 @@ Save Sync Catalog открывает сборники ретроигр по пу
 
 [Open the web catalog](https://1dex6.github.io/save-sync-catalog/) · [Main Save Sync project](https://github.com/1DeX6/save-sync)
 
-Save Sync Catalog opens retro game collections from public Yandex Disk and Internet Archive links. Browse artwork, game descriptions, and manuals, then choose the games you want and download them with their media.
+Save Sync Catalog opens retro game collections from public Yandex Disk and Internet Archive links, as well as direct HTTPS links to ZIP files. Browse artwork, game descriptions, and manuals, then choose the games you want and download them with their media.
 
 Select your firmware profile and the catalog will build an archive with the game list or folder layout your system expects. For multi-disc games, it checks and includes the referenced files.
 
@@ -77,6 +78,7 @@ For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for
 ### Troubleshooting
 
 - The catalog reads collections with a `gamelist.xml` file. If it can't find the right list in a large folder, open a direct link to the console's folder or to an individual archive.
+- For a Yandex Disk ZIP, use the public link to the archive itself. For direct links, the host must let the browser read the archive in parts. The catalog does not download the entire ZIP just to browse it.
 - If a required file, such as a disc or selected media, is missing from the source, the catalog reports the problem instead of creating an incomplete ZIP. Deselect the affected game or media and try again.
 - If the browser can't build a large archive, choose **Individual files**. If a Yandex Disk download link expires, reopen the download dialog for a fresh link.
 
