@@ -155,7 +155,7 @@
         const cy=-b*.25+offsets[(i+51)%64]*Math.max(1,topBand-b*.10);
         if(themeClear(cx,cy,a,b))slots.push({x:cx,y:cy,a,b,v,index:i,edge:true});
         else if(themeClear(x,4,a,b))slots.push({x,y:4,a,b,v,index:i,edge:true});
-        const ra=Math.min(w<=600?66:94,(r.top-9)*120/82),rb=ra*82/120;
+        const ra=Math.min(w<=600?48:68,(r.top-9)*120/82),rb=ra*82/120;
         if(ra>=15&&safe(x,4,ra,rb))candidates.push({x,y:4,a:ra,b:rb});
       }
     }
