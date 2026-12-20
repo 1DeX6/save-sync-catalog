@@ -448,7 +448,7 @@ function catalog() {
  <div class="filters"><label class="input">${icon('search')}<input id="q" type="search" value="${h(search)}" placeholder="${t('Поиск по играм', 'Search games')}"></label>
  <select id="genre" aria-label="${t('Жанр', 'Genre')}"><option value="">${t('Все жанры', 'All genres')}</option>${genres.map(g => `<option ${g === genre ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>
  <select id="sort" aria-label="${t('Сортировка', 'Sort')}"><option value="name">${t('По названию', 'Name')}</option><option value="year">${t('По году', 'Year')}</option><option value="orig">${t('Как в сборнике', 'Original order')}</option></select>
- <div class="views">${btn('grid', 'layout-grid', t('Плитка', 'Grid'), grid ? 'active' : '')}${btn('list', 'list', t('Список', 'List'), !grid ? 'active' : '')}</div></div>
+ <div class="views">${btn('list', 'list', t('Список', 'List'), !grid ? 'active' : '')}${btn('grid', 'layout-grid', t('Плитка', 'Grid'), grid ? 'active' : '')}</div></div>
  <div id="games"></div><div id="bar"></div>`;
     el('#q').oninput = e => { search = e.target.value; render(); };
     el('#genre').onchange = e => { genre = e.target.value; render(); };
