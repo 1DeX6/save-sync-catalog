@@ -106,6 +106,19 @@ Save Sync Catalog работает в браузере без регистрац
 
 Закладки и настройки хранятся в текущем браузере. При очистке данных сайта они удаляются.
 
+<details>
+<summary><strong>Android · Как убрать полосу внизу установленного приложения?</strong></summary>
+
+Если в обычной вкладке Chrome фон доходит до края экрана, а в установленном каталоге снизу остаётся полоса, попробуйте включить Edge-to-Edge. Этот режим позволяет отображать фон под системной панелью навигации.
+
+1. Вставьте `chrome://flags/#web-app-short-edges-cutout-mode` в адресную строку Chrome на Android и откройте страницу.
+2. В разделе **Web App Short Edges Cutout Mode** выберите **Enabled (Standalone also enabled)**. Обычного **Enabled** для каталога недостаточно.
+3. **Дважды перезапустите Chrome**, затем откройте Save Sync Catalog с главного экрана и проверьте обе темы.
+
+Настройка экспериментальная и может повлиять на другие веб-приложения. Если нужного варианта нет, пропустите этот шаг. Чтобы отменить изменение, выберите **Default** и снова дважды перезапустите Chrome.
+
+</details>
+
 <a name="ru-gamelist"></a>
 
 ## Как подготовить gamelist.xml
@@ -248,6 +261,19 @@ Save Sync Catalog runs in your browser without an account. To launch it in a sep
 The catalog checks bookmarks when the selected interval has elapsed, including when you launch the catalog, return to its tab or keep it open. After you install the progressive web app (PWA), some browsers also allow checks while the catalog is closed. **The browser decides when background checks run**, so notifications may arrive later than the selected interval.
 
 Bookmarks and settings stay in your current browser. Clearing site data removes them.
+
+<details>
+<summary><strong>Android · How do I remove the strip at the bottom of the installed app?</strong></summary>
+
+If the background reaches the bottom of the screen in a Chrome tab but a strip remains in the installed catalog, try enabling edge-to-edge display. This lets the background extend behind the system navigation bar.
+
+1. Paste `chrome://flags/#web-app-short-edges-cutout-mode` into the Chrome address bar on Android and open the page.
+2. Under **Web App Short Edges Cutout Mode**, select **Enabled (Standalone also enabled)**. The plain **Enabled** option is insufficient for the catalog.
+3. **Restart Chrome twice**, then open Save Sync Catalog from your home screen and check both themes.
+
+This experimental setting may affect other web apps. If the option is missing, skip this workaround. To undo the change, select **Default** and restart Chrome twice again.
+
+</details>
 
 <a name="en-gamelist"></a>
 
