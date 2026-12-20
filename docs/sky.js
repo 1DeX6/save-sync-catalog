@@ -95,11 +95,11 @@
   function closePreview(){if(!previewShade)return;previewShade.remove();previewShade=null;refreshPreview=null;document.removeEventListener('keydown',previewKey,true);}
   if(logo){let taps=0,last=0;logo.addEventListener('click',()=>{const now=performance.now();taps=now-last>1200?1:taps+1;last=now;if(taps===5){taps=0;openPreview();}});}
   new MutationObserver(()=>{applyAllPreview();if(refreshPreview)refreshPreview();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-  const rand=Math.random(), offsets=Array.from({length:64},()=>Math.random());
-  const styles=Array.from({length:128},()=>{const r=Math.random(), fill=r<.35?Math.random()*.19:r<.78?.2+Math.random()*.44:.65+Math.random()*.35;return{fill,flip:Math.random()<.5,near:Math.random()<.3};}), riderFlip=Math.random()<.5;
+  const offsets=Array.from({length:64},()=>Math.random());
+  const styles=Array.from({length:128},()=>{const r=Math.random(), fill=r<.35?Math.random()*.19:r<.78?.2+Math.random()*.44:.65+Math.random()*.35;return{fill,flip:Math.random()<.5,near:Math.random()<.3};});
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
-  let generation=0, activeTao=Math.random()<.2, activeRight=Math.random()<.5;
-  let flightTimer=null, flying=false, launchFlight=null;
+  let activeTao=Math.random()<.2, activeRight=Math.random()<.5;
+  let flightTimer=null, flying=false;
   function queueFlight(){
     const seconds=flightPause();
     armFlight(seconds);
@@ -109,42 +109,34 @@
     flightTimer=setTimeout(()=>{
       flightTimer=null;
       if(document.hidden||reduced.matches){armFlight(5);return;}
-      draw(false);
-      if(!launchFlight||!launchFlight())armFlight(5);
+      if(!launchFlight())armFlight(5);
     },seconds*1000);
   }
   function rescheduleFlight(){if(!flying)queueFlight();}
-  function draw(clouds=true){
-    if(!clouds&&flying)return;
-    const token=clouds?generation:++generation;
+  function draw(){
     const w=sky.clientWidth,h=sky.clientHeight,r=panel.getBoundingClientRect(), t=toggle?toggle.getBoundingClientRect():null;
     const slots=[];
-    function safe(x,y,a,b){return x>=4&&y>=4&&x+a<=w-4&&y+b<=h-4&&!(x<r.right+4&&x+a>r.left-4&&y<r.bottom+4&&y+b>r.top-4)&&(!t||!(x<t.right+8&&x+a>t.left-8&&y<t.bottom+8&&y+b>t.top-8));}
-    function add(x,y,a,b,kind,opacity,index,edge=false){if(edge&&!kind){if(y+b<=0||y>=h||x+a<=0||x>=w||(t&&x<t.right+8&&x+a>t.left-8&&y<t.bottom+8&&y+b>t.top-8))return;}else if(!safe(x,y,a,b))return; const el=document.createElementNS(ns,'svg');el.setAttribute('viewBox',kind?'0 0 120 82':'0 0 108 54');el.setAttribute('aria-hidden','true');el.innerHTML=kind?rider:cloud;Object.assign(el.style,{left:x+'px',top:y+'px',width:a+'px',height:b+'px',opacity:String(opacity)});const style=styles[index%styles.length];el.style.transform=(kind?riderFlip:style.flip)?'scaleX(-1)':'none';
-      if(!kind){const outer=el.firstElementChild, curls=el.lastElementChild; curls.style.strokeOpacity='.60';if(style.fill>=.2){outer.style.fill='currentColor';outer.style.fillOpacity=style.fill<.65?'.48':'.84';outer.style.strokeOpacity='.56';if(style.fill>=.65){outer.style.stroke='none';curls.style.stroke='var(--ss-sky-cutout)';curls.style.strokeOpacity='.56';}}}
-      el.dataset.rider=kind?'1':'0';sky.appendChild(el);
-      if(!kind){
-        const near=style.near;
-        el.classList.add(near?'ss-cloud-near':'ss-cloud-far');
-        const d=10+offsets[(index+11)%64]*23;
-        let from=-d,to=d;
-        if(t&&y<t.bottom+8&&y+b>t.top-8){if(x+a<=t.left-8)to=Math.min(to,t.left-8-x-a);else if(x>=t.right+8)from=Math.max(from,t.right+8-x);}
-        el.style.setProperty('--ss-from',from+'px');el.style.setProperty('--ss-to',to+'px');
-        el.style.setProperty('--ss-flip',style.flip?'-1':'1');
-        el.style.setProperty('--ss-duration',((60+offsets[(index+19)%64]*120)*(near?.85:1.15))+'s');
-        el.style.setProperty('--ss-delay',(-offsets[(index+27)%64]*100)+'s');
-        el.classList.add('ss-drift');
-      }
-      return el;}
-    if(clouds)sky.querySelectorAll('svg[data-rider="0"]').forEach(el=>el.remove());
+    function addCloud(x,y,a,b,opacity,index){if(y+b<=0||y>=h||x+a<=0||x>=w||(t&&x<t.right+8&&x+a>t.left-8&&y<t.bottom+8&&y+b>t.top-8))return; const el=document.createElementNS(ns,'svg');el.setAttribute('viewBox','0 0 108 54');el.setAttribute('aria-hidden','true');el.innerHTML=cloud;Object.assign(el.style,{left:x+'px',top:y+'px',width:a+'px',height:b+'px',opacity:String(opacity)});const style=styles[index%styles.length];el.style.transform=style.flip?'scaleX(-1)':'none';
+      const outer=el.firstElementChild, curls=el.lastElementChild; curls.style.strokeOpacity='.60';if(style.fill>=.2){outer.style.fill='currentColor';outer.style.fillOpacity=style.fill<.65?'.48':'.84';outer.style.strokeOpacity='.56';if(style.fill>=.65){outer.style.stroke='none';curls.style.stroke='var(--ss-sky-cutout)';curls.style.strokeOpacity='.56';}}
+      el.dataset.rider='0';sky.appendChild(el);
+      const near=style.near;
+      el.classList.add(near?'ss-cloud-near':'ss-cloud-far');
+      const d=10+offsets[(index+11)%64]*23;
+      let from=-d,to=d;
+      if(t&&y<t.bottom+8&&y+b>t.top-8){if(x+a<=t.left-8)to=Math.min(to,t.left-8-x-a);else if(x>=t.right+8)from=Math.max(from,t.right+8-x);}
+      el.style.setProperty('--ss-from',from+'px');el.style.setProperty('--ss-to',to+'px');
+      el.style.setProperty('--ss-flip',style.flip?'-1':'1');
+      el.style.setProperty('--ss-duration',((60+offsets[(index+19)%64]*120)*(near?.85:1.15))+'s');
+      el.style.setProperty('--ss-delay',(-offsets[(index+27)%64]*100)+'s');
+      el.classList.add('ss-drift');
+    }
+    sky.querySelectorAll('svg[data-rider="0"]').forEach(el=>el.remove());
     // Shared desktop/mobile sky. Upper sky is denser; the horizon fades out.
-    const candidates=[];
     const cloudDensity=w<=600?1.45:3.1;
     const horizon=y=>Math.max(0,Math.min(1,y/Math.max(1,h)));
     const themeClear=(x,y,a,b)=>!t||!(x<t.right+8&&x+a>t.left-8&&y<t.bottom+8&&y+b>t.top-8);
-    const overlap=(s,c)=>s.x<c.x+c.a+4&&s.x+s.a>c.x-4&&s.y<c.y+c.b+4&&s.y+s.b>c.y-4;
     // Top slots are available on all widths, not only on phones.
-    const stableTop=clouds?r.top+window.scrollY:r.top;
+    const stableTop=r.top+window.scrollY;
     const top=Math.min(stableTop-5,52);
     if(top>=19){
       const maxB=Math.min(22,top-5);
@@ -153,10 +145,8 @@
         const step=Math.max(56,w/6)/cloudDensity, topBand=Math.min(Math.max(top,stableTop-5),120);
         const cx=Math.max(-a*.35,Math.min(w-a*.35,x+(offsets[(i+4)%64]-.5)*step*.78));
         const cy=-b*.25+offsets[(i+51)%64]*Math.max(1,topBand-b*.10);
-        if(themeClear(cx,cy,a,b))slots.push({x:cx,y:cy,a,b,v,index:i,edge:true});
-        else if(themeClear(x,4,a,b))slots.push({x,y:4,a,b,v,index:i,edge:true});
-        const ra=Math.min(w<=600?48:68,(r.top-9)*120/82),rb=ra*82/120;
-        if(ra>=15&&safe(x,4,ra,rb))candidates.push({x,y:4,a:ra,b:rb});
+        if(themeClear(cx,cy,a,b))slots.push({x:cx,y:cy,a,b,v,index:i});
+        else if(themeClear(x,4,a,b))slots.push({x,y:4,a,b,v,index:i});
       }
     }
     // Reuse side-cloud slots across the transparent catalog background.
@@ -179,74 +169,43 @@
         // On narrow gutters let the visible slice range across the cloud body.
         if(a>gap)left=Math.min(gap-a*.12,Math.max(-a*.88,left));
         const x=inside?(w-a)*(.15+.70*q):(side===0?left:w-left-a);
-        if(y>=0&&y+b<=h&&x+a>0&&x<w&&themeClear(x,y,a,b))slots.push({x,y,a,b,v,index:16+side*30+i,edge:true,inside});
-      }
-      // Rider can use any genuinely open side zone, independent of cloud density.
-      const l=side===0?4:r.right+5,u=side===0?r.left-5:w-4;
-      const ra=Math.min(w<=600?66:94,u-l),rb=ra*82/120;
-      if(ra>=30){
-        for(let i=0;i<Math.min(12,Math.ceil(h*.76/85));i++){
-          const v=offsets[(i+side*20+3)%64],x=l+(u-l-ra)*v,y=8+i*85+v*25;
-          if(safe(x,y,ra,rb))candidates.push({x,y,a:ra,b:rb});
-        }
+        if(y>=0&&y+b<=h&&x+a>0&&x<w&&themeClear(x,y,a,b))slots.push({x,y,a,b,v,index:16+side*30+i,inside});
       }
     }
-    // A narrow mobile gutter may have no fully enclosed slot. Use the
-    // exposed edge, clipped by the panel, as a fallback.
-    if(!candidates.length){
-      for(const side of [0,1]){
-        const gap=side===0?r.left:w-r.right;
-        if(gap<8)continue;
-        const a=Math.min(66,Math.max(30,gap)),b=a*82/120;
-        for(let y=55;y+b<h-4;y+=85){
-          const x=side===0?gap-a:w-gap;
-          if(themeClear(x,y,a,b))candidates.push({x,y,a,b,edge:true,side});
-        }
-      }
-    }
-    const chosen=candidates.length?candidates[Math.floor(rand*candidates.length)]:null;
-    if(clouds)slots.forEach(s=>{add(s.x,s.y,s.a,s.b,false,(s.inside?.72:1)*Math.max(.10,(.132+s.v*.176)*(1-.55*Math.pow(horizon(s.y),1.35))),s.index,!!s.edge);});
-    function flight(c,delay,isTao=false){
-      if(!c||token!==generation)return;
-      
-      const originalCandidate=c;
-      if(isTao){const a=c.b*240/295;c={...c,x:c.x+(c.a-a)/2,a};}
-      if(reduced.matches)return;
-      // Clip each flight to an open horizontal strip, including the screen edges.
-      // The rider disappears at the container/strip boundary, never above controls.
-      let l=0,u=w;
-      if(c.y<r.bottom+4&&c.y+c.b>r.top-4){if(c.x+c.a<=r.left-4)u=r.left-4;else l=r.right+4;}
-      if(c.edge){l=c.side===0?0:Math.max(0,r.right);u=c.side===0?Math.min(w,r.left):w;}
-      if(u-l<(c.edge?8:c.a))return false;
-      const zone=document.createElement('div');zone.className='ss-flight-zone';
-      Object.assign(zone.style,{left:l+'px',top:c.y+'px',width:(u-l)+'px',height:c.b+'px'});
-      const el=c.edge?document.createElementNS(ns,'svg'):add(c.x,c.y,c.a,c.b,true,'var(--ss-rider-opacity)',127);
-      if(c.edge){el.setAttribute('viewBox','0 0 120 82');el.setAttribute('aria-hidden','true');el.innerHTML=rider;el.dataset.rider='1';el.style.width=c.a+'px';el.style.height=c.b+'px';}
-      if(!el)return;
-      el.setAttribute('data-character',isTao?'tao':'goku');
-       if(isTao){el.setAttribute('viewBox','0 0 240 295');el.innerHTML=tao;}
-      sky.appendChild(zone);zone.appendChild(el);el.style.left='0px';el.style.top='0px';el.style.opacity='';
-      const right=activeRight, distance=u-l+c.a;
-      const speedFactor=(isTao?1.3:1.1)+Math.random()*.4;
-      const duration=Math.max(20,Math.min(120,distance/5))/speedFactor;
-      el.style.setProperty('--ss-from',(right?-c.a:u-l)+'px');
-      el.style.setProperty('--ss-to',(right?u-l:-c.a)+'px');
-      el.style.setProperty('--ss-flip',right?'-1':'1');
-      el.style.setProperty('--ss-duration',duration+'s');
-      // All flights enter from the edge after a positive delay.
-      el.style.setProperty('--ss-delay',delay+'s');
-      el.classList.add('ss-flight');flying=true;
-      applyPreview(el);
-      el.addEventListener('animationstart',()=>applyPreview(el),{once:true});
-      el.addEventListener('animationend',()=>{
-        zone.remove();if(token!==generation)return;
-        const others=candidates.filter(v=>v!==originalCandidate),pool=others.length?others:candidates;
-        activeTao=!isTao&&Math.random()<.2;activeRight=Math.random()<.5;
-        flying=false;queueFlight();
-      },{once:true});
-      return true;
-    }
-    if(!clouds)launchFlight=()=>flight(chosen,0,activeTao);
+    slots.forEach(s=>addCloud(s.x,s.y,s.a,s.b,(s.inside?.72:1)*Math.max(.10,(.132+s.v*.176)*(1-.55*Math.pow(horizon(s.y),1.35))),s.index));
+  }
+  function launchFlight(){
+    if(flying||reduced.matches)return false;
+    const w=sky.clientWidth,h=sky.clientHeight,isTao=activeTao,right=activeRight;
+    const b=(w<=600?48:68)*82/120,a=b*(isTao?240/295:120/82);
+    if(w<a||h<b+8)return false;
+    const y=Math.random()<.30?4:Math.round(4+Math.random()*(h-b-8)*.82);
+    // The full-width strip stays behind the UI: opaque controls mask the rider naturally.
+    const zone=document.createElement('div');zone.className='ss-flight-zone';
+    Object.assign(zone.style,{left:'0px',top:y+'px',width:'100%',height:b+'px'});
+    const el=document.createElementNS(ns,'svg');
+    el.setAttribute('viewBox',isTao?'0 0 240 295':'0 0 120 82');el.setAttribute('aria-hidden','true');
+    el.dataset.rider='1';el.dataset.character=isTao?'tao':'goku';el.innerHTML=isTao?tao:rider;
+    Object.assign(el.style,{left:'0px',top:'0px',width:a+'px',height:b+'px'});
+    const speedFactor=(isTao?1.3:1.1)+Math.random()*.4;
+    const duration=Math.max(20,Math.min(120,(w+a)/5))/speedFactor;
+    el.style.setProperty('--ss-from',(right?-a:w)+'px');
+    el.style.setProperty('--ss-to',(right?w:-a)+'px');
+    el.style.setProperty('--ss-flip',right?'-1':'1');
+    el.style.setProperty('--ss-duration',duration+'s');
+    el.style.setProperty('--ss-delay','0s');
+    const finish=()=>{
+      if(!zone.isConnected)return;
+      zone.remove();
+      activeTao=!isTao&&Math.random()<.2;activeRight=Math.random()<.5;
+      flying=false;queueFlight();
+    };
+    el.addEventListener('animationstart',()=>applyPreview(el),{once:true});
+    el.addEventListener('animationend',finish,{once:true});
+    el.addEventListener('animationcancel',finish,{once:true});
+    el.classList.add('ss-flight');zone.appendChild(el);sky.appendChild(zone);flying=true;
+    applyPreview(el);
+    return true;
   }
   let pending=false, cloudWidth=sky.clientWidth, panelWidth=panel.getBoundingClientRect().width;
   function schedule(){if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;const w=sky.clientWidth,pw=panel.getBoundingClientRect().width;if(Math.abs(w-cloudWidth)<2&&Math.abs(pw-panelWidth)<2)return;cloudWidth=w;panelWidth=pw;draw();});}}
