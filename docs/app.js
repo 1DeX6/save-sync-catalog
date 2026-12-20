@@ -544,8 +544,11 @@ function hashText(text) {
 }
 function compareList(book, prev, current, mark) {
     const old = new Map(prev), delta = [];
+    let added = 0;
     current.forEach(([p, hash], i) => {
         const state = !old.has(p) ? 'new' : old.get(p) !== hash ? 'changed' : '';
+        if (state === 'new')
+            added++;
         if (state)
             delta.push(JSON.stringify([p, hash]));
         mark?.(i, state);
@@ -553,6 +556,7 @@ function compareList(book, prev, current, mark) {
     });
     for (const p of old.keys())
         delta.push(JSON.stringify([p]));
+    book.added = added;
     book.removed = old.size;
     book.changes = delta.length;
     book.revision = delta.length ? String(hashText(JSON.stringify(delta.sort()))) : '';
@@ -992,6 +996,17 @@ function startCatalog() {
             list.innerHTML = tiles();
     }
     const checkedAt = (s) => t('Проверено', 'Checked') + ' · ' + new Date(s.stamp).toLocaleString(ru ? 'ru-RU' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    function paintBookmarkCheck(s) {
+        const summary = el('#bookmark-changes');
+        if (!summary || saved[editing] !== s)
+            return;
+        el('#last').textContent = checkedAt(s);
+        const removed = s.removed || 0;
+        summary.hidden = !s.changes;
+        summary.textContent = !s.changes ? '' : s.added === undefined
+            ? t('Изменений: ', 'Changes: ') + s.changes
+            : t('Новое: ', 'New: ') + s.added + ' · ' + t('Изменено: ', 'Changed: ') + (s.changes - s.added - removed) + ' · ' + t('Удалено: ', 'Removed: ') + removed;
+    }
     const permission = () => 'Notification' in window && Notification.permission === 'granted';
     let single;
     function bookmarkToken() { return Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'); }
@@ -1005,9 +1020,11 @@ function startCatalog() {
  <div id="alerts"><label>${icon('bell')}${t('Уведомления браузера', 'Browser notifications')}<input type="checkbox" role="switch" id="notify"></label><div id="test-wrap" hidden><button type="button" class="full" id="test-notification">${icon('bell')}${t('Тестовое уведомление', 'Test notification')}</button></div><small role="status" id="notice"></small></div>
  <small id="last">${checkedAt(s)}</small>
  <button type="button" class="full" id="check-one">${icon('refresh-cw')}${t('Проверить сейчас', 'Check now')}</button>
+ <small id="bookmark-changes" aria-live="polite" hidden></small>
  <small role="status" id="check-result"></small></div>
  <dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка', 'Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр', 'Game list')}</dt><dd>${h(s.xml)}</dd></div></dl>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить', 'Delete')}</button><button class="primary" data-a="rename">${t('Сохранить', 'Save')}</button></div>`);
+        paintBookmarkCheck(s);
         const days = el('#days'), notify = el('#notify'), notice = el('#notice');
         days.value = String(s.days || 0);
         const toggle = () => { el('#alerts').hidden = days.value === '0'; };
@@ -1102,8 +1119,8 @@ function startCatalog() {
                 }
                 else
                     paintBooks();
-                el('#last').textContent = checkedAt(s);
-                result.textContent = t('Изменений: ', 'Changes: ') + s.changes;
+                paintBookmarkCheck(s);
+                result.textContent = s.changes ? '' : t('Изменений нет', 'No changes');
             }
             catch (e) {
                 result.textContent = job.signal.aborted ? '' : errorText(e);
@@ -1148,8 +1165,7 @@ function startCatalog() {
                     if (saved.includes(s) && s.days && s.stamp === stamp && !task && (!cur || id(cur.c) !== id(s))) {
                         snapshot(s, data.games, false, true);
                         paintBooks();
-                        if (el('#last') && saved[editing] === s)
-                            el('#last').textContent = checkedAt(s);
+                        paintBookmarkCheck(s);
                     }
                 }
                 catch {
@@ -1175,6 +1191,8 @@ function startCatalog() {
                 editing = saved.indexOf(active);
                 if (editing < 0)
                     cancel();
+                else
+                    paintBookmarkCheck(saved[editing]);
             }
             paintBooks();
         });
@@ -1199,9 +1217,10 @@ function startCatalog() {
             for (const b of msg.books) {
                 const s = saved.find(v => v.token === b.token);
                 if (s?.days && b.stamp > s.stamp) {
-                    Object.assign(s, { stamp: b.stamp, count: b.count, changes: b.changes, removed: b.removed, revision: b.revision });
+                    Object.assign(s, { stamp: b.stamp, count: b.count, changes: b.changes, added: b.added, removed: b.removed, revision: b.revision });
                     write('saved', saved);
                     paintBooks();
+                    paintBookmarkCheck(s);
                 }
             }
             if (waitingForWorker) {
