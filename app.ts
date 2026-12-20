@@ -1,7 +1,8 @@
+type ZipEntry={push:(data:Uint8Array,final?:boolean)=>void}
+declare const fflate:{Zip:new(cb:(err:Error|null,chunk:Uint8Array,last:boolean)=>void)=>{add:(entry:ZipEntry)=>void,end:()=>void},ZipPassThrough:new(n:string)=>ZipEntry}
 const el=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!
-const app=el('#app'), modal=el<HTMLDialogElement>('dialog'), root=document.documentElement
 function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem('ssc.'+key)??'null')??fallback}catch{return fallback}}
-function write(key:string,value:unknown){try{localStorage.setItem('ssc.'+key,JSON.stringify(value))}catch{say(t('Нет места в браузере для сохранения','Browser storage is full'))}}
+
 let ru=read('ru',!navigator.language.startsWith('en')), dark=read('dark',true), grid=read('grid',true)
 const t=(a:string,b:string)=>ru?a:b
 const h=(s:unknown)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
@@ -27,7 +28,7 @@ const noXml=()=>t('Не найден gamelist.xml. Откройте ссылку
 type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
 type Item={name:string,path:string,type:string,size?:number,md5?:string}
 type Game={size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
-type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,removed?:number}
+type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
 let saved=read<Saved[]>('saved',[]), controller=new AbortController()
 function fresh(){controller.abort();controller=new AbortController();return controller.signal}
 async function request(url:string,signal:AbortSignal){
@@ -379,6 +380,33 @@ class Source {
   return this.folderItems.get(p)||files.find(i=>norm(i.path)===norm(p))
  }
 }
+
+function hashText(text:string){
+ let hash=0
+ for(const c of text)hash=(Math.imul(hash,31)+c.charCodeAt(0))|0
+ return hash
+}
+type Pairs=ReadonlyArray<readonly [string,number]>
+function compareList(book:Saved,prev:Pairs,current:Pairs,mark?:(i:number,state:Game['mark'])=>void){
+ const old=new Map(prev),delta:string[]=[]
+ current.forEach(([p,hash],i)=>{
+  const state=!old.has(p)?'new':old.get(p)!==hash?'changed':''
+  if(state)delta.push(JSON.stringify([p,hash]))
+  mark?.(i,state)
+  old.delete(p)
+ })
+ for(const p of old.keys())delta.push(JSON.stringify([p]))
+ book.removed=old.size
+ book.changes=delta.length
+ book.revision=delta.length?String(hashText(JSON.stringify(delta.sort()))):''
+ book.count=current.length
+ book.stamp=Date.now()
+}
+// watch.js imports the source readers and comparison logic without running the UI.
+if(typeof document!=='undefined')startCatalog()
+function startCatalog(){
+const app=el('#app'), modal=el<HTMLDialogElement>('dialog'), root=document.documentElement
+function write(key:string,value:unknown){try{localStorage.setItem('ssc.'+key,JSON.stringify(value))}catch{say(t('Нет места в браузере для сохранения','Browser storage is full'))}}
 const media='image thumbnail marquee wheel boxart boxback cartridge titleshot screenshot fanart mix map bezel video manual magazine box logo maps tips'.split(' ')
 const field=(g:Element,tag:string)=>g.querySelector(tag)?.textContent?.trim()||''
 const mediaPath=(g:Element,k:string)=>k==='maps'?path(g.querySelector('maps > map')?.getAttribute('path')||field(g,k)):path(field(g,k))
@@ -440,7 +468,7 @@ function home(){
  <input id="local-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
  </div></section>
  <div class="section"><h3>${icon('star')} ${t('Мои сборники','My collections')}</h3>${saved.length?btn('watch','refresh-cw',t('Проверить все сборники','Check all collections')):''}</div>
- <div class="saved">${saved.map((s,i)=>`<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i%4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes?`<em>${t('Изменений','Changes')}: ${s.changes}</em>`:''}</span></button>${btn('edit:'+i,'settings-2',t('Редактировать','Edit bookmark'))}</article>`).join('')}</div>
+ <div class="saved">${tiles()}</div>
  ${saved.length?'':`<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники','Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.','Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <details><summary>${t('Какие ссылки подойдут?','Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP. В сборнике нужен gamelist.xml. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.','Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link. The collection needs gamelist.xml. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`
  el<HTMLFormElement>('#open').onsubmit=e=>{e.preventDefault();openURL(el<HTMLInputElement>('#url').value.trim())}
@@ -484,7 +512,7 @@ function busy(msg:string,files=false){
  popup(msg,`<div class="progress">${icon('loader-circle')}${files?`<div class="file-progress"><strong id="file-progress-count" role="status">${t('Ищем файлы и зависимости…','Looking up files and dependencies…')}</strong><span id="status"></span><small id="file-progress-size"></small></div>`:`<span id="status">${t('Получаем список файлов…','Getting file list…')}</span>`}</div><button data-a="close">${t('Отмена','Cancel')}</button>`)
  return task.signal
 }
-function cancel(){task?.abort();task=undefined;choices=[];individualFiles=[];modal.close()}
+function cancel(){single?.abort();single=undefined;task?.abort();task=undefined;choices=[];individualFiles=[];modal.close()}
 modal.oncancel=cancel
 let startedOnBackdrop=false
 function outsideGameDialog(e:MouseEvent){
@@ -520,29 +548,16 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile){
 }
 // Compare XML records locally without polling or storing URLs issued by providers.
 function signatures(games:Game[]){
- return games.map(g=>{
-  let hash=0
-  for(const c of g.node.textContent||'')hash=(Math.imul(hash,31)+c.charCodeAt(0))|0
-  return [g.path,hash] as const
- })
+ return games.map(g=>[g.path,hashText(g.node.textContent||'')] as const)
 }
-function snapshot(s:Saved,games:Game[],ack=false){
- const key='seen.'+id(s),prev=read<[string,number][]>(key,[])
- const current=signatures(games),old=new Map(prev)
- let changes=0
- if(!ack&&prev.length){
-  current.forEach(([p,hash],i)=>{
-   const state=!old.has(p)?'new':old.get(p)!==hash?'changed':''
-   games[i].mark=state
-   if(state)changes++
-   old.delete(p)
-  })
- }else{
-  write(key,current)
-  for(const g of games)g.mark=''
- }
- s.removed=ack?0:old.size
- s.changes=changes+s.removed;s.count=games.length;s.stamp=Date.now();write('saved',saved)
+function snapshot(s:Saved,games:Game[],ack=false,alert=false){
+ const key='seen.'+id(s),prev=read<Pairs>(key,[]),current=signatures(games)
+ const base=ack||!prev.length?current:prev
+ if(base===current)write(key,current)
+ const before=s.revision
+ compareList(s,base,current,(i,state)=>games[i].mark=state)
+ write('saved',saved)
+ syncWatch(s,alert&&!!s.changes&&before!==s.revision)
 }
 async function scan(s:Source,c:Candidate){
  const raw=await s.read(c.xml)
@@ -575,7 +590,7 @@ async function watch(){
   if(sig.aborted)return
   el('#status').textContent=c.title
   try{const s=new Source(c.url,sig,c.zip);await s.loadKnown(c)
-   const data=await scan(s,c);sig.throwIfAborted();snapshot(c,data.games)
+   const data=await scan(s,c);sig.throwIfAborted();snapshot(c,data.games,false,true)
   }catch{errors.push(c.title)}
  }
  if(!sig.aborted){cancel();home();say(errors.length?t('Не проверены: ','Check failed: ')+errors.join(', '):t('Изменений: ','Changes: ')+saved.reduce((n,s)=>n+s.changes,0))}
@@ -690,11 +705,144 @@ function bar(){
  el('#bar').innerHTML=n?`<b>${t('Выбрано','Selected')}: ${n}</b><button data-a="clear">${t('Снять выбор','Clear')}</button><button class="primary" data-a="download">${icon('download')}${t('Скачать','Download')}</button>`:''
  document.querySelectorAll<HTMLInputElement>('[data-index]').forEach(x=>x.checked=selected.has(shown[Number(x.dataset.index)].path))
 }
+function tiles(){
+ return saved.map((s,i)=>`<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i%4}">${icon('gamepad-2')}</span><span class="book-info"><b>${h(s.title)}${s.changes?`<span class="bell" aria-label="${t('Изменений','Changes')}: ${s.changes}">${icon('bell')}${s.changes}</span>`:''}</b><small>${source(s.url)} · ${count(s.count)}</small></span></button>${btn('edit:'+i,'settings-2',t('Редактировать','Edit bookmark'))}</article>`).join('')
+}
+function paintBooks(){
+ const list=el('.saved')
+ if(list&&!cur)list.innerHTML=tiles()
+}
+const checkedAt=(s:Saved)=>t('Проверено','Checked')+' · '+new Date(s.stamp).toLocaleString(ru?'ru-RU':'en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
+const permission=()=> 'Notification' in window&&Notification.permission==='granted'
+let single:AbortController|undefined
 function edit(i:number){
  editing=i;const s=saved[i]
- popup(t('Закладка','Bookmark'),`<label>${t('Название','Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label><dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка','Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр','Game list')}</dt><dd>${h(s.xml)}</dd></div></dl><small>${t('Проверено','Checked')} · ${new Date(s.stamp).toLocaleString()}</small>
+ popup(t('Закладка','Bookmark'),`<label>${t('Название','Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label>
+ <div class="watch-panel">
+ <label>${t('Автоматическая проверка','Automatic checks')}<select id="days" class="full">
+ ${[t('Отключено','Off'),t('Раз в сутки','Daily'),t('Раз в 7 дней','Every 7 days'),t('Раз в 30 дней','Every 30 days')].map((title,i)=>`<option value="${[0,1,7,30][i]}">${title}</option>`).join('')}</select></label>
+ <div id="alerts"><label>${icon('bell')}${t('Уведомления браузера','Browser notifications')}<input type="checkbox" role="switch" id="notify"></label><small id="notice"></small></div>
+ <small id="last">${checkedAt(s)}</small>
+ <button type="button" class="full" id="check-one">${icon('refresh-cw')}${t('Проверить сейчас','Check now')}</button>
+ <small role="status" id="check-result"></small></div>
+ <dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка','Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр','Game list')}</dt><dd>${h(s.xml)}</dd></div></dl>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить','Delete')}</button><button class="primary" data-a="rename">${t('Сохранить','Save')}</button></div>`)
+ const days=el<HTMLSelectElement>('#days'),notify=el<HTMLInputElement>('#notify'),notice=el('#notice')
+ days.value=String(s.days||0)
+ const toggle=()=>{el('#alerts').hidden=days.value==='0'}
+ days.onchange=toggle;toggle()
+ notify.checked=!!s.notify&&permission()
+ const denied=()=>{notify.checked=false;notice.textContent=t('Разрешите уведомления в настройках сайта.','Allow notifications in site settings.')}
+ if(!('Notification' in window)||!('serviceWorker' in navigator)){
+  notify.disabled=true;notice.textContent=t('Браузер не поддерживает уведомления.','Browser notifications unavailable.')
+ }else if(Notification.permission==='denied')denied()
+ notify.onchange=async()=>{
+  if(!notify.checked)return
+  try{
+   if(!permission()&&await Notification.requestPermission()!=='granted')return denied()
+   if(!await registration)throw Error()
+   notice.textContent=''
+  }catch{notify.checked=false;notice.textContent=t('Уведомления недоступны','Notifications unavailable')}
+ }
+ const button=el<HTMLButtonElement>('#check-one'),result=el('#check-result')
+ button.onclick=async()=>{
+  if(single){single.abort();return}
+  const job=single=new AbortController(),label=button.innerHTML
+  button.textContent=t('Отмена','Cancel');result.textContent=t('Проверяем…','Checking…')
+  try{
+   const data=await probe(s,job.signal)
+   if(job.signal.aborted||!saved.includes(s)||!modal.open)return
+   snapshot(s,data.games,false,true)
+   if(cur&&id(cur.c)===id(s)){
+    data.s.signal=fresh();cur={...data,title:s.title}
+    selected=new Set(data.games.filter(g=>selected.has(g.path)).map(g=>g.path));catalog()
+   }else paintBooks()
+   el('#last').textContent=checkedAt(s)
+   result.textContent=t('Изменений: ','Changes: ')+s.changes
+  }catch(e){result.textContent=job.signal.aborted?'':errorText(e)}
+  finally{button.innerHTML=label;if(single===job)single=undefined}
+ }
 }
+async function probe(c:Saved,signal:AbortSignal){
+ const source=new Source(c.url,signal,c.zip)
+ await source.loadKnown(c)
+ const data=await scan(source,c)
+ signal.throwIfAborted()
+ return data
+}
+let registration:Promise<ServiceWorkerRegistration|undefined>
+function syncWatch(s:Saved,alert=false){
+ if(!s.token||!registration)return
+ const msg={type:'save',book:{...s},ru,alert,base:s.days?read<Pairs>('seen.'+id(s),[]):[]}
+ void registration.then(reg=>reg?.active?.postMessage(msg))
+}
+const retry=new Map<string,number>()
+let checking=false,waitingForWorker=true
+async function autoCheck(){
+ if(waitingForWorker||checking||document.hidden||!navigator.onLine||task)return
+ checking=true
+ try{
+  for(const s of saved){
+   if(task||document.hidden||modal.open)break
+   const age=Date.now()-s.stamp
+   if(!s.days||age<s.days*86400000||Date.now()<(retry.get(id(s))||0)||cur&&id(cur.c)===id(s))continue
+   const job=new AbortController(),timer=setTimeout(()=>job.abort(),90000),stamp=s.stamp
+   try{
+    const data=await probe(s,job.signal)
+    if(saved.includes(s)&&s.days&&s.stamp===stamp&&!task&&(!cur||id(cur.c)!==id(s))){
+     snapshot(s,data.games,false,true);paintBooks()
+     if(el('#last')&&saved[editing]===s)el('#last').textContent=checkedAt(s)
+    }
+   }catch{retry.set(id(s),Date.now()+900000)}finally{clearTimeout(timer)}
+  }
+ }finally{checking=false}
+}
+function startWatch(){
+ window.addEventListener('storage',e=>{
+  if(e.key!=='ssc.saved')return
+  const next=read<Saved[]>('saved',[])
+  const active=saved[editing]
+  saved=next.map(v=>{const old=findSaved(v);return old?Object.assign(old,v):v})
+  if(el('#rename')){editing=saved.indexOf(active);if(editing<0)cancel()}
+  paintBooks()
+ })
+ const activate=()=>{if(!document.hidden){void autoCheck()}}
+ document.addEventListener('visibilitychange',activate)
+ window.addEventListener('online',()=>{retry.clear();activate()})
+ window.addEventListener('pageshow',activate)
+ setInterval(activate,60000)
+ const resume=()=>{waitingForWorker=false;activate()}
+ if(!('serviceWorker' in navigator)){resume();return}
+ const fallback=setTimeout(resume,2500)
+ registration=navigator.serviceWorker.register('./watch.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).catch(()=>undefined)
+ navigator.serviceWorker.addEventListener('message',e=>{
+  const msg=e.data
+  if(msg?.type!=='results')return
+  for(const b of msg.books as Saved[]){
+   const s=saved.find(v=>v.token===b.token)
+   if(s?.days&&b.stamp>s.stamp){
+    Object.assign(s,{stamp:b.stamp,count:b.count,changes:b.changes,removed:b.removed,revision:b.revision})
+    write('saved',saved);paintBooks()
+   }
+  }
+  if(waitingForWorker){
+   clearTimeout(fallback)
+   for(const s of saved)if(s.days&&!msg.books.some((b:Saved)=>b.token===s.token))syncWatch(s)
+   resume()
+  }
+ })
+ void registration.then(reg=>{
+  if(reg?.active)reg.active.postMessage({type:'read'})
+  else{clearTimeout(fallback);resume()}
+ })
+ const token=location.hash.match(/^#bookmark=([0-9-]+)$/)?.[1]
+ if(token){
+  history.replaceState(null,'',location.pathname+location.search)
+  const book=saved.find(s=>s.token===token)
+  if(book)void openURL(book.url,book)
+ }
+}
+
 function displayRegion(value:string){
  switch(value.trim().toLowerCase()){
   case 'us':case 'usa':return t('США','USA')
@@ -1178,8 +1326,6 @@ async function plan(cat:Catalog,games:Game[],options:ExportOptions,signal:AbortS
  signal.throwIfAborted()
  return {files:[...files.values()],outputName,xml:outputName?new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(doc)):new Uint8Array()}
 }
-declare const fflate:{Zip:new(cb:(err:Error|null,chunk:Uint8Array,last:boolean)=>void)=>{add:(entry:ZipEntry)=>void,end:()=>void},ZipPassThrough:new(n:string)=>ZipEntry}
-type ZipEntry={push:(data:Uint8Array,final?:boolean)=>void}
 type Output={write:(chunk:Uint8Array)=>Promise<void>,close:()=>Promise<void>,abort:()=>Promise<void>}
 const makeBlob=(chunks:Uint8Array[],type:string)=>new Blob(chunks as BlobPart[],{type})
 function saveBlob(blob:Blob,name:string){
@@ -1322,7 +1468,7 @@ document.onclick=async e=>{
  const [action,arg]=target.dataset.a!.split(':'),c=cur
  switch(action){
   case 'theme':dark=!dark;write('dark',dark);chrome(true);break
-  case 'lang':ru=!ru;write('ru',ru);if(c)catalog();else{const u=el<HTMLInputElement>('#url').value;home();el<HTMLInputElement>('#url').value=u}break
+  case 'lang':ru=!ru;write('ru',ru);saved.forEach(s=>syncWatch(s));if(c)catalog();else{const u=el<HTMLInputElement>('#url').value;home();el<HTMLInputElement>('#url').value=u}break
   case 'paste':try{el<HTMLInputElement>('#url').value=await navigator.clipboard.readText()}catch{el('#url').focus();say(t('Вставьте ссылку вручную','Paste your link manually'))}break
   case 'close':cancel();break
   case 'local-zip':el<HTMLInputElement>('#local-zip').click();break
@@ -1348,8 +1494,12 @@ document.onclick=async e=>{
    const s=saved[editing]
    if(action==='delete'){
     if(!confirm(t('Удалить закладку?','Delete bookmark?')))break
-    saved.splice(editing,1);write('seen.'+id(s),[])
-   }else{s.title=el<HTMLInputElement>('#rename').value.trim()||s.title;if(c)c.title=s.title}
+    saved.splice(editing,1);write('seen.'+id(s),[]);s.days=0;syncWatch(s)
+   }else{
+    s.days=Number(el<HTMLSelectElement>('#days').value)
+    s.notify=!!s.days&&el<HTMLInputElement>('#notify').checked&&permission()
+    if(s.days&&!s.token)s.token=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+    s.title=el<HTMLInputElement>('#rename').value.trim()||s.title;if(c)c.title=s.title;syncWatch(s)}
    write('saved',saved);cancel();c?catalog():home();break}
   case 'seen':if(c){const s=findSaved(c.c);if(s)snapshot(s,c.games,true);catalog()}break
   case 'new':onlyNew=!onlyNew;catalog();break
@@ -1371,3 +1521,6 @@ document.onclick=async e=>{
 window.onpopstate=()=>{cancel();home()}
 modal.onclose=()=>{if(!modal.open){activeImageGallery?.close();resetMediaPreview();modal.replaceChildren()}}
 home()
+
+startWatch()
+}
