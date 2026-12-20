@@ -1309,7 +1309,7 @@ function safeCatalogue(s) {
 }
 function profileName(p) {
     if (p === 'universal')
-        return t('Универсальный', 'Universal');
+        return t('Без привязки к системе', 'No specific system');
     if (p === 'legacy')
         return t('Recalbox до 10.1', 'Recalbox before 10.1');
     if (p === 'ArkOS')
