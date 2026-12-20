@@ -300,3 +300,23 @@ dialog:has(#export-media){width:min(96vw,660px)}
 }
 .catalog-name{color:var(--muted);font-weight:500;letter-spacing:-.03em}
 @media(max-width:390px){h1{font-size:clamp(17px,calc(10vw - 15px),22px)}}
+
+.book-info{min-width:0;flex:1}
+.book-info b{display:flex;align-items:center;gap:6px;min-width:0}
+.book-info small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bell{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-size:14px;flex:none}
+.bell .icon{width:17px;height:17px}
+.watch-panel{margin-top:12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.watch-panel select,#check-one{background:var(--chip);border-color:transparent}
+.watch-panel small:not(:empty){display:block;font-size:14px;margin:6px 0}
+#alerts label{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:40px;font-size:15px}
+#alerts .icon{color:var(--accent);width:18px}
+#notify{appearance:none;display:flex;align-items:center;width:42px;height:24px;padding:3px;margin:0 0 0 auto;background:var(--muted);border-radius:16px;border:0}
+#notify:before{content:'';background:var(--panel);width:18px;height:18px;border-radius:50%}
+#notify:checked{background:var(--strong);justify-content:flex-end}
+#notify:disabled{opacity:.5}
+@media(max-width:480px){
+ .book-info b{font-size:16px}
+ .book-info .bell{font-size:13px}
+ .watch-panel+dl+.actions button{padding-inline:6px;gap:5px}
+}
