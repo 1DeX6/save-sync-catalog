@@ -617,9 +617,8 @@ function home() {
  <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка', 'Public link')}">${btn('paste', 'clipboard', t('Вставить', 'Paste'))}</label>
  <button class="primary">${t('Открыть', 'Open')} ${icon('arrow-right')}</button></form>
  <div class="local-zip">
- <button type="button" class="local-picker" data-a="local-zip" aria-describedby="local-zip-hint">${icon('folder-open')}${t('Открыть ZIP с устройства', 'Open ZIP from device')}</button>
+ <button type="button" class="local-picker" data-a="local-zip">${icon('folder-open')}${t('Открыть ZIP с устройства', 'Open ZIP from device')}</button>
  <input id="local-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
- <small id="local-zip-hint">${t('Архив не отправляется на сервер', 'The archive stays on your device')}</small>
  </div></section>
  <div class="section"><h3>${icon('star')} ${t('Мои сборники', 'My collections')}</h3>${saved.length ? btn('watch', 'refresh-cw', t('Проверить все сборники', 'Check all collections')) : ''}</div>
  <div class="saved">${saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span><b>${h(s.title)}</b><small>${source(s.url)} · ${count(s.count)}</small>${s.changes ? `<em>${t('Изменений', 'Changes')}: ${s.changes}</em>` : ''}</span></button>${btn('edit:' + i, 'settings-2', t('Редактировать', 'Edit bookmark'))}</article>`).join('')}</div>
@@ -1404,7 +1403,7 @@ function download(games) {
     const sources = games.map(assetsFor);
     const option = (value, name) => `<option value="${value}">${h(name)}</option>`;
     popup(t('Скачать', 'Download') + ' · ' + count(games.length), `<div class="export-fields">
- <label>${t('Профиль системы', 'System profile')}<select id="target-os">${profiles.map(p => option(p, profileName(p))).join('')}</select></label>
+ <label>${t('Система для скачивания', 'Download for')}<select id="target-os">${profiles.map(p => option(p, profileName(p))).join('')}</select></label>
  <label hidden>${t('Основное изображение', 'Main image')}<select id="art-source"></select></label>
  <label hidden>${t('Каталог системы в muOS', 'muOS system catalogue')}<select id="muos-catalogue">
  ${option('', t('Выберите систему', 'Choose a system'))}${muosCatalogues.map(c => option(c, c)).join('')}${option('custom', t('Другая папка…', 'Other folder…'))}</select></label>

@@ -47,13 +47,12 @@ h1 svg{width:52px;height:auto;flex:none;color:#929fef}
 
 /* Collection library */
 .home{width:min(90%,1060px);padding:clamp(30px,6vh,78px) 0 60px}
-.hero{text-align:center;margin:0 auto clamp(30px,5vh,60px);max-width:900px}
+.hero{text-align:center;margin:0 auto clamp(30px,5vh,60px)}
 h2{font-size:clamp(29px,3.8vw,52px);line-height:1.1;letter-spacing:-.045em;overflow-wrap:anywhere}
 p,small,.heading span{color:var(--muted);overflow-wrap:anywhere}
 .hero p{margin:10px auto 19px;font-size:clamp(14px,1.35vw,18px)}
-.local-zip{display:grid;justify-items:center;gap:4px;margin-top:14px}
+.local-zip{display:grid;justify-items:center;margin-top:14px}
 #app .local-picker{display:inline-flex;justify-content:center;min-height:44px;max-width:100%;padding:6px 12px;color:var(--accent);background:var(--chip);border:1px solid var(--line);border-radius:11px}
-.local-zip small{font-size:clamp(12px,1.15vw,14px)}
 .hero.file-drag{outline:2px dashed var(--accent);outline-offset:8px;border-radius:12px}
 @media (hover:hover){#app .local-picker:hover{background:color-mix(in srgb,var(--chip) 82%,var(--accent));border-color:var(--accent)}}
 form{display:flex;gap:14px}
@@ -122,7 +121,7 @@ em{background:var(--strong);color:var(--btn);font-size:12px;font-style:normal}
 .art img{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;opacity:0;transition:opacity .2s}
 .art img.loaded{opacity:1}
 .art:has(img.loaded) .icon{visibility:hidden}
-.game:has(input:checked) .card{background-color:var(--raised)}
+.game:has(input:checked) .card{background-color:var(--panel)}
 .caption{display:block;min-width:0;overflow-wrap:anywhere;line-height:1.25}
 .caption b,.rom-desc,.rows .caption small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .caption b{font-weight:400}
