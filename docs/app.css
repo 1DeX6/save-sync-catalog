@@ -36,7 +36,6 @@ h1{font-size:clamp(22px,2vw,30px);color:#e8edf5;letter-spacing:-.7px;user-select
 h1 svg{width:52px;height:auto;flex:none;color:#929fef}
 [data-theme=light] h1{color:#233044}
 [data-theme=light] h1 svg{color:#2166ad}
-#subtitle{font-size:19px;border-left:1px solid var(--line);padding-left:22px;margin-left:10px}
 #options{gap:4px;margin-inline-end:44px}
 /* Main content sits above the animated sky. */
 .container{position:relative;z-index:1;margin:0 auto;width:min(94%,1660px)}
@@ -164,7 +163,7 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
  .provider{display:none}.heading{gap:10px}.grid{gap:16px 10px}
 }
 @media(max-width:600px){
- header{height:66px}#subtitle{display:none}h1{gap:7px}h1 svg{width:39px}
+ header{height:66px}h1{gap:7px}h1 svg{width:39px}
  #options button{padding:7px;gap:6px}
  #app .square{min-width:40px}
  .game input{width:24px;height:24px}
@@ -299,3 +298,5 @@ dialog:has(#export-media){width:min(96vw,660px)}
  #export-media + .actions{gap:8px}
  #export-media + .actions button{padding-inline:8px;gap:6px;font-size:15px}
 }
+.catalog-name{color:var(--muted);font-weight:500;letter-spacing:-.03em}
+@media(max-width:390px){h1{font-size:clamp(17px,calc(10vw - 15px),22px)}}
