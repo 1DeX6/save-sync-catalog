@@ -192,7 +192,7 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
 .game-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px}
 .game-info,.game-media{min-width:0}
 .game-dialog p{margin:0 0 12px}
-.game-dialog .tags{margin:8px 0 12px;gap:6px}
+.game-dialog .tags{margin:8px 0 12px;gap:6px;justify-content:center}
 .game-dialog .tags button{min-height:36px;font-size:12px;padding:4px 8px;gap:5px}
 .game-dialog #preview :is(img,video){max-height:min(34dvh,370px);object-fit:contain}
 .game-dialog .game-actions{border-top:1px solid var(--line);flex-wrap:nowrap}
