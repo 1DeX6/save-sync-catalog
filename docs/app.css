@@ -10,7 +10,7 @@ button,input,select{font:inherit;color:inherit;min-width:0}
 button,a,summary,select,input[type=checkbox]{cursor:pointer}
 a,button:where(:not(.card)),.input,select,.full{display:inline-flex;align-items:center;gap:10px;border-radius:12px;padding:10px 15px;border:1px solid var(--line);background:var(--panel);text-decoration:none;color:inherit;min-height:44px}
 a,button:where(:not(.card)){border-color:transparent;justify-content:center;font-weight:550;transition:background .16s,border-color .16s}
-.input:focus-within{border-color:var(--accent);background:var(--raised)}
+.input:focus-within{border-color:var(--accent)}
 @media(hover:hover) and (pointer:fine){button:where(:not(.card)):hover,a:hover,select:hover{background:var(--raised)}select:hover{border-color:var(--accent)}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 button.primary,.ss-primary{background:var(--strong);border-color:transparent;color:var(--btn);font-weight:700}
