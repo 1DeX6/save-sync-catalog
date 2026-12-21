@@ -605,6 +605,182 @@ function startCatalog() {
     const id = (c) => JSON.stringify([c.url, c.xml, c.zip, ...(c.localFile ? [c.localFile.size, c.localFile.lastModified] : [])]);
     const findSaved = (c) => c.localFile ? undefined : saved.find(s => id(s) === id(c));
     function count(n) { return n + ' ' + t(n % 100 >= 11 && n % 100 <= 14 ? 'игр' : n % 10 === 1 ? 'игра' : [2, 3, 4].includes(n % 10) ? 'игры' : 'игр', n === 1 ? 'game' : 'games'); }
+    const maxAge = 30 * 86400000;
+    let pictureDB;
+    function openPictures() {
+        return pictureDB ??= new Promise((resolve, reject) => {
+            const req = indexedDB.open('ssc-pictures', 1);
+            req.onupgradeneeded = () => {
+                req.result.createObjectStore('bytes');
+                req.result.createObjectStore('meta').createIndex('used', 'used');
+            };
+            req.onblocked = req.onerror = () => reject();
+            req.onsuccess = () => {
+                const db = req.result;
+                db.onversionchange = () => { db.close(); pictureDB = undefined; };
+                resolve(db);
+            };
+        });
+    }
+    async function pictures(run) {
+        try {
+            const db = await openPictures();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(['meta', 'bytes'], 'readwrite');
+                tx.oncomplete = () => resolve();
+                tx.onabort = () => reject();
+                run(tx.objectStore('meta'), tx.objectStore('bytes'));
+            });
+            return true;
+        }
+        catch {
+            return false;
+        }
+    }
+    function prunePictures(book, versions) {
+        return pictures((meta, bytes) => {
+            const total = meta.get('total');
+            total.onsuccess = () => {
+                let size = total.result || 0;
+                const target = size > 200 * MiB ? 160 * MiB : size;
+                const rows = book ? meta.openCursor(IDBKeyRange.bound([book], [book, []])) : meta.index('used').openCursor();
+                rows.onsuccess = () => {
+                    const row = rows.result;
+                    if (!row || (!book && size <= target && row.value.used > Date.now() - maxAge)) {
+                        if (size !== total.result)
+                            meta.put(size, 'total');
+                        return;
+                    }
+                    if (!book || versions?.get(row.primaryKey[1]) !== row.value.version) {
+                        size -= row.value.size;
+                        bytes.delete(row.primaryKey);
+                        row.delete();
+                    }
+                    row.continue();
+                };
+            };
+        });
+    }
+    void prunePictures();
+    async function readPicture(key, version) {
+        let blob;
+        await pictures((meta, bytes) => {
+            const get = meta.get(key);
+            get.onsuccess = () => {
+                const m = get.result, now = Date.now();
+                if (!m || m.version !== version || now - m.created >= maxAge)
+                    return;
+                const file = bytes.get(key);
+                file.onsuccess = () => { blob = file.result; };
+                meta.put({ ...m, used: now }, key);
+            };
+        });
+        return blob;
+    }
+    async function storePicture(key, version, blob) {
+        let over = false;
+        await pictures((meta, bytes) => {
+            const total = meta.get('total'), old = meta.get(key);
+            old.onsuccess = () => {
+                const now = Date.now(), size = (total.result || 0) - (old.result?.size || 0) + blob.size;
+                bytes.put(blob, key);
+                meta.put({ version, size: blob.size, created: now, used: now }, key);
+                meta.put(size, 'total');
+                over = size > 200 * MiB;
+            };
+        });
+        if (over)
+            void prunePictures();
+    }
+    function pictureVersions(s, c, games) {
+        const versions = new Map();
+        if (c.localFile)
+            return versions;
+        for (const game of games) {
+            const revision = hashText(game.node.textContent || '');
+            for (const node of game.node.children) {
+                if (!media.includes(node.tagName) || ['video', 'manual', 'magazine', 'tips'].includes(node.tagName))
+                    continue;
+                const p = path(node.tagName === 'maps' ? node.querySelector('map')?.getAttribute('path') || '' : node.textContent || '');
+                if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(p))
+                    continue;
+                const full = folder(c.xml) + p, item = s.files.get(full);
+                versions.set(full, [revision, item?.md5, s.remote?.lookup(full)?.crc, item?.size].join('/'));
+            }
+        }
+        void prunePictures(id(c), versions);
+        return versions;
+    }
+    const pendingPictures = new WeakMap();
+    async function picture(cat, p) {
+        const version = cat.versions.get(p), s = cat.s;
+        if (!version)
+            return s.link(p);
+        let pending = pendingPictures.get(s);
+        if (!pending)
+            pendingPictures.set(s, pending = new Map());
+        const existing = pending.get(p);
+        if (existing)
+            return existing;
+        const load = async () => {
+            const key = [id(cat.c), p], cached = await readPicture(key, version);
+            s.signal.throwIfAborted();
+            if (cached)
+                return { blob: cached };
+            const url = await s.link(p);
+            try {
+                const res = await request(url, s.signal);
+                const max = 8 * MiB;
+                if (!res.body || Number(res.headers.get('Content-Length')) > max) {
+                    void res.body?.cancel();
+                    return url;
+                }
+                const reader = res.body.getReader(), chunks = [];
+                let size = 0;
+                try {
+                    for (;;) {
+                        const { value, done } = await reader.read();
+                        if (done)
+                            break;
+                        size += value.length;
+                        if (size > max) {
+                            void reader.cancel();
+                            return url;
+                        }
+                        chunks.push(value);
+                    }
+                }
+                finally {
+                    reader.releaseLock();
+                }
+                if (!size)
+                    return url;
+                const ext = p.split('.').pop().toLowerCase().replace(/^jpg$/, 'jpeg');
+                const blob = makeBlob(chunks, 'image/' + ext);
+                return { blob, save() {
+                        if (!s.signal.aborted && cat.versions.get(p) === version)
+                            void storePicture(key, version, blob);
+                    } };
+            }
+            catch {
+                s.signal.throwIfAborted();
+                return url; // Some hosts allow embedding but block cross-origin reads.
+            }
+        };
+        const job = load().finally(() => pending.delete(p));
+        pending.set(p, job);
+        return job;
+    }
+    function setPicture(img, source) {
+        if (typeof source === 'string') {
+            img.src = source;
+            return;
+        }
+        const url = URL.createObjectURL(source.blob), release = () => URL.revokeObjectURL(url);
+        img.addEventListener('load', () => { release(); source.save?.(); source.save = undefined; }, { once: true });
+        img.addEventListener('error', release, { once: true });
+        img.src = url;
+    }
     let cur = null, selected = new Set(), shown = [], limit = 45, search = '', genre = '', sort = 'name', onlyNew = false;
     let choices = [], editing = -1, detail;
     const THEME_ICON_SUN = "<svg class=\"theme-sun\" width=\"1em\" height=\"1em\" aria-hidden=\"true\" style=\"display:block\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"30.4 24.1 464.0 464.0\" transform=\"rotate(180)\"><g class=\"sun-rays\" stroke=\"#ffb300\" stroke-width=\"16\" stroke-linecap=\"round\"><line pathLength=\"1\" x1=\"262.4\" y1=\"80.1\" x2=\"262.4\" y2=\"34.1\"/><line pathLength=\"1\" x1=\"329.7\" y1=\"93.5\" x2=\"338.9\" y2=\"71.3\"/><line pathLength=\"1\" x1=\"386.8\" y1=\"131.6\" x2=\"419.3\" y2=\"99.1\"/><line pathLength=\"1\" x1=\"425.0\" y1=\"188.7\" x2=\"447.1\" y2=\"179.6\"/><line pathLength=\"1\" x1=\"438.4\" y1=\"256.1\" x2=\"484.4\" y2=\"256.1\"/><line pathLength=\"1\" x1=\"425.0\" y1=\"323.4\" x2=\"447.1\" y2=\"332.6\"/><line pathLength=\"1\" x1=\"386.8\" y1=\"380.5\" x2=\"419.3\" y2=\"413.1\"/><line pathLength=\"1\" x1=\"329.7\" y1=\"418.7\" x2=\"338.9\" y2=\"440.9\"/><line pathLength=\"1\" x1=\"262.4\" y1=\"432.1\" x2=\"262.4\" y2=\"478.1\"/><line pathLength=\"1\" x1=\"195.0\" y1=\"418.7\" x2=\"185.8\" y2=\"440.9\"/><line pathLength=\"1\" x1=\"137.9\" y1=\"380.5\" x2=\"105.4\" y2=\"413.1\"/><line pathLength=\"1\" x1=\"99.7\" y1=\"323.4\" x2=\"77.6\" y2=\"332.6\"/><line pathLength=\"1\" x1=\"86.4\" y1=\"256.1\" x2=\"40.4\" y2=\"256.1\"/><line pathLength=\"1\" x1=\"99.7\" y1=\"188.7\" x2=\"77.6\" y2=\"179.6\"/><line pathLength=\"1\" x1=\"137.9\" y1=\"131.6\" x2=\"105.4\" y2=\"99.1\"/><line pathLength=\"1\" x1=\"195.0\" y1=\"93.5\" x2=\"185.8\" y2=\"71.3\"/></g><g><g><circle style=\"fill:#f7c931;\" cx=\"262.352\" cy=\"256.091\" r=\"148.94\"/></g><g><path style=\"fill:#ffb300;\" d=\"M166.905,256.091c0-73.127,52.701-133.942,122.194-146.544c-8.678-1.574-17.617-2.4-26.748-2.4 c-82.26,0-148.944,66.684-148.944,148.944s66.684,148.944,148.944,148.944c9.131,0,18.071-0.826,26.748-2.4 C219.607,390.033,166.905,329.218,166.905,256.091z\"/><path style=\"fill:#ffb300;\" d=\"M367.456,300.387c-0.807,0-1.629-0.125-2.438-0.39c-4.115-1.345-6.36-5.772-5.016-9.887 c3.58-10.952,5.395-22.398,5.395-34.019c0-4.329,3.51-7.84,7.84-7.84s7.84,3.51,7.84,7.84c0,13.279-2.076,26.364-6.17,38.89 C373.825,298.287,370.755,300.387,367.456,300.387z\"/><path style=\"fill:#ffb300;\" d=\"M281.708,378.606c-3.579,0-6.811-2.467-7.638-6.104c-0.96-4.223,1.686-8.423,5.908-9.381 c24.888-5.654,47.207-20.014,62.847-40.436c2.634-3.437,7.555-4.09,10.991-1.458c3.438,2.633,4.09,7.553,1.458,10.991 c-17.863,23.324-43.369,39.729-71.822,46.193C282.869,378.542,282.284,378.606,281.708,378.606z\"/></g></g></svg>";
@@ -778,7 +954,7 @@ function startCatalog() {
         }
         if (!data.games.length)
             fail(t('Нет видимых игр в gamelist.xml', 'No visible games in gamelist.xml'));
-        return { ...data, base, s, c };
+        return { ...data, base, s, c, versions: pictureVersions(s, c, data.games) };
     }
     async function enter(s, c, sig) {
         el('#status').textContent = t('Читаем gamelist.xml…', 'Reading gamelist.xml…');
@@ -876,7 +1052,7 @@ function startCatalog() {
             active++;
             (async () => {
                 try {
-                    img.src = await cat.s.link(cat.base + img.dataset.path);
+                    setPicture(img, await picture(cat, cat.base + img.dataset.path));
                     await img.decode();
                     img.classList.add('loaded');
                 }
@@ -1185,6 +1361,8 @@ function startCatalog() {
             if (e.key !== 'ssc.saved')
                 return;
             const next = read('saved', []);
+            if (cur && findSaved(cur.c) && !next.some(s => id(s) === id(cur.c)))
+                cur.versions.clear();
             const active = saved[editing];
             saved = next.map(v => { const old = findSaved(v); return old ? Object.assign(old, v) : v; });
             if (el('#rename')) {
@@ -1444,25 +1622,26 @@ function startCatalog() {
         try {
             if (cat.s.remote && k === 'magazine' && !/\.(pdf|txt)$/i.test(p))
                 fail(t('Неподдерживаемый формат журнала', 'Unsupported magazine format'));
-            const url = await cat.s.link(cat.base + p);
+            const url = k === 'video' || k === 'magazine' ? await cat.s.link(cat.base + p) : await picture(cat, cat.base + p);
             if (!alive())
                 return;
             if (k === 'magazine') {
-                host.innerHTML = `<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${h(leaf(p))}</a>`;
+                host.innerHTML = `<a href="${h(String(url))}" target="_blank" rel="noopener noreferrer">${icon('external-link')}${h(leaf(p))}</a>`;
                 return;
             }
             const elem = document.createElement(k === 'video' ? 'video' : 'img');
-            elem.src = url;
             elem.setAttribute('referrerpolicy', 'no-referrer');
             elem.onerror = () => { if (alive())
                 host.textContent = t('Файл недоступен', 'File unavailable'); };
             if (elem instanceof HTMLVideoElement) {
+                elem.src = String(url);
                 elem.controls = true;
                 elem.playsInline = true;
                 elem.preload = 'metadata';
                 host.replaceChildren(elem);
                 return;
             }
+            setPicture(elem, url);
             elem.alt = '';
             if (!/[.](png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(p)) {
                 host.replaceChildren(elem);
@@ -1504,7 +1683,7 @@ function startCatalog() {
             stage.textContent = t('Загрузка изображения…', 'Loading image…');
             const valid = () => box.open && req === serial;
             try {
-                const url = await cat.s.link(cat.base + mediaPath(game.node, kind));
+                const url = await picture(cat, cat.base + mediaPath(game.node, kind));
                 if (!valid())
                     return;
                 const image = document.createElement('img');
@@ -1515,7 +1694,7 @@ function startCatalog() {
                     stage.replaceChildren(image); };
                 image.onerror = () => { if (valid())
                     stage.textContent = t('Не удалось загрузить изображение', 'Image could not be loaded'); };
-                image.src = url;
+                setPicture(image, url);
             }
             catch (e) {
                 if (valid())
@@ -2226,6 +2405,9 @@ function startCatalog() {
                 if (action === 'delete') {
                     if (!confirm(t('Удалить закладку?', 'Delete bookmark?')))
                         break;
+                    if (c && id(c.c) === id(s))
+                        c.versions.clear();
+                    void prunePictures(id(s));
                     saved.splice(editing, 1);
                     write('seen.' + id(s), []);
                     s.days = 0;
