@@ -159,7 +159,6 @@ dialog::backdrop,.ss-dialog-shade{background:var(--shade);backdrop-filter:blur(5
 dialog p{margin:12px 0}.desc{white-space:pre-line}
 dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{display:flex;align-items:center;gap:8px}
 .tags svg{width:16px}
-#preview{text-align:center}#preview img,#preview video{max-width:100%;border-radius:12px}
 .full,.choice,.file{display:flex;width:100%;margin:8px 0}
 .file,.choice{justify-content:flex-start;overflow-wrap:anywhere;font-size:14px}
 .progress{margin:20px 0}
@@ -199,13 +198,15 @@ body:has(#bar:not(:empty)) footer{margin-bottom:80px}
 .game-dialog p{margin:0 0 12px}
 .game-dialog .tags{margin:8px 0 12px;gap:6px;justify-content:center}
 .game-dialog .tags button{min-height:36px;font-size:12px;padding:4px 8px;gap:5px}
-.game-dialog #preview :is(img,video){max-height:min(34dvh,370px);object-fit:contain}
+#preview{--preview-height:min(34dvh,370px);display:flex;align-items:center;justify-content:center;text-align:center}
+#preview:not(:empty){height:var(--preview-height)}
+#preview :is(img,video){max-height:var(--preview-height);max-width:100%;object-fit:contain;border-radius:12px}
 .game-dialog .game-actions{border-top:1px solid var(--line);flex-wrap:nowrap}
 .game-dialog .game-actions button{padding:6px 10px}
 @media(min-width:720px){
  .game-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:start;gap:18px}
  .game-info:only-child{grid-column:1/-1}
- .game-dialog #preview :is(img,video){max-height:min(48dvh,420px)}
+ #preview{--preview-height:min(48dvh,420px)}
 }
 
 .file-progress{display:grid;min-width:0;gap:4px}
