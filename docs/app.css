@@ -21,7 +21,7 @@ button.primary,.ss-primary{background:var(--strong);border-color:transparent;col
 @media(hover:hover) and (pointer:fine){
  :where(dialog,.input,#bar) :is(button,a):not(.primary,.active):hover,.manual-icon:hover{background:color-mix(in srgb,var(--chip) 84%,var(--accent))}
 }
-.active,.square.active{color:var(--btn);background:var(--strong)}
+.active,.square.active,.tags .active{color:var(--btn);background:var(--strong)}
 .tools .square.savedFlag{background:var(--panel);color:var(--accent)}
 @media(hover:hover) and (pointer:fine){.tools .square.savedFlag:hover{background:var(--chip)}}
 .savedFlag .icon{fill:currentColor}

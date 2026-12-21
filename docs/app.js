@@ -1288,7 +1288,7 @@ function startCatalog() {
             [t('Регион', 'Region'), displayRegion(get('region'))]
         ].filter(([, value]) => value.trim());
         const tags = gameMediaKinds.filter(k => k !== 'manual' && mediaPath(g.node, k)), manual = getManualPath(g);
-        popup(g.name, `<div class="game-body">${tags.length ? `<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k => `<button data-a="media:${k}">${icon(k === 'video' ? 'play' : 'image')}${h(label(k))}</button>`).join('')}</div></div>` : ''}<div class="game-info">
+        popup(g.name, `<div class="game-body">${tags.length ? `<div class="game-media"><div id="preview"></div><div class="tags">${tags.map(k => `<button data-a="media:${k}" aria-pressed="false">${icon(k === 'video' ? 'play' : 'image')}${h(label(k))}</button>`).join('')}</div></div>` : ''}<div class="game-info">
  ${manual ? `<section class="manual-panel" aria-labelledby="manual-title">
   <div class="manual-row"><strong id="manual-title">${manualIcon}${t('Руководство к игре', 'Game manual')}<small>${manual.slice(-3).toUpperCase()}</small></strong>
   <div class="manual-actions"><button type="button" aria-label="${t('Открыть руководство', 'Open manual')}">${icon('external-link')}${t('Открыть', 'Open')}</button><button type="button" aria-label="${t('Скачать руководство', 'Download manual')}">${icon('download')}${t('Скачать', 'Download')}</button></div></div>
@@ -1434,6 +1434,11 @@ function startCatalog() {
         const p = mediaPath(game.node, k);
         if (!p)
             return;
+        for (const button of modal.querySelectorAll('.tags button')) {
+            const active = button.dataset.a === 'media:' + k;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', String(active));
+        }
         const token = ++previewToken, alive = () => token === previewToken && host.isConnected;
         host.innerHTML = icon('loader-circle');
         try {
