@@ -1271,7 +1271,7 @@ function startCatalog() {
             }
         };
     }
-    const extraKeys = ['players', 'region', 'lang'];
+    const extraKeys = ['players', 'lang'];
     let extra = {};
     const valuesCache = new WeakMap();
     function valuesFor(g, k) {
@@ -1286,27 +1286,23 @@ function startCatalog() {
         return fields[k] = raw.split(/[,;|/]+/).map(x => norm(x.trim())).filter(Boolean);
     }
     function gameFilters(games, genres) {
-        const labels = { players: t('Игроки', 'Players'), lang: t('Язык', 'Language'), region: t('Регион', 'Region') };
-        const fields = [];
+        const labels = { players: t('Игроки', 'Players'), lang: t('Язык', 'Language') };
+        const controls = [`<select id="sort" aria-label="${t('Сортировка', 'Sort')}"><option value="name">${t('По названию', 'Name')}</option><option value="year">${t('По году', 'Year')}</option><option value="orig">${t('Как в сборнике', 'Original order')}</option></select>`];
         if (!genres.includes(genre))
             genre = '';
         if (genres.length)
-            fields.push('<select id="genre" aria-label="' + t('Жанр', 'Genre') + '"><option value="">' + t('Все жанры', 'All genres') + '</option>' +
+            controls.push('<select id="genre" aria-label="' + t('Жанр', 'Genre') + '"><option value="">' + t('Все жанры', 'All genres') + '</option>' +
                 genres.map(v => '<option value="' + h(v) + '" ' + (v === genre ? 'selected' : '') + '>' + h(v) + '</option>').join('') + '</select>');
-        const secondary = [];
         for (const k of extraKeys) {
             const values = [...new Set(games.flatMap(g => valuesFor(g, k)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
             if (!values.includes(extra[k] || ''))
                 delete extra[k];
             if (!values.length)
                 continue;
-            const target = k === 'players' ? fields : secondary;
-            target.push('<select aria-label="' + labels[k] + '" data-extra="' + k + '"><option value="">' + labels[k] + '</option>' +
-                values.map(v => '<option value="' + h(v) + '" ' + (extra[k] === v ? 'selected' : '') + '>' + h(k === 'region' ? displayRegion(v) : v.toUpperCase()) + '</option>').join('') + '</select>');
+            controls.push('<select aria-label="' + labels[k] + '" data-extra="' + k + '"><option value="">' + labels[k] + '</option>' +
+                values.map(v => '<option value="' + h(v) + '" ' + (extra[k] === v ? 'selected' : '') + '>' + h(v.toUpperCase()) + '</option>').join('') + '</select>');
         }
-        fields.push(`<select id="sort" aria-label="${t('Сортировка', 'Sort')}"><option value="name">${t('По названию', 'Name')}</option><option value="year">${t('По году', 'Year')}</option><option value="orig">${t('Как в сборнике', 'Original order')}</option></select>`);
-        const controls = fields.concat(secondary);
-        const split = controls.length === 5 ? 3 : controls.length > 2 ? 2 : 0;
+        const split = controls.length > 2 ? controls.length - 1 : 0;
         return { options: split ? '<div class="filter-options">' + controls.slice(0, split).join('') + '</div>' : '', last: controls.slice(split).join('') };
     }
     function bindFilters() {
@@ -1936,7 +1932,10 @@ function startCatalog() {
         else
             homeY = scrollY;
         const view = focusPath ? undefined : viewFor(c);
-        extra = view?.extra || {};
+        extra = {};
+        for (const key of extraKeys)
+            if (view?.extra?.[key])
+                extra[key] = view.extra[key];
         search = view?.search || '';
         genre = view?.genre || '';
         onlyNew = !!view?.onlyNew;
