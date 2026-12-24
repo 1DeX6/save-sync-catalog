@@ -388,3 +388,5 @@ dialog:has(#export-media){width:min(96vw,660px)}
 .shelf .rows .caption{min-width:0;overflow-wrap:anywhere}
 .shelf .grid .square{opacity:.93}
 .shelf #games:empty{display:none}
+.game-dialog [data-a="pick-one"].active{background:#385bc6;color:#ffda35}
+.game-dialog [data-a="pick-one"].active .icon{fill:currentColor}
