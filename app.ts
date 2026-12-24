@@ -260,6 +260,8 @@ class RemoteZip{
  }
 }
 class Source {
+ private groups?:ReturnType<typeof mediaFolders>
+ systems(){return this.groups??=mediaFolders(this.files.keys())}
  extraMedia=new Map<string,{source:Source,path:string}>()
  aliases=new Map<string,string>()
  private folderItems=new Map<string,Item>()
@@ -387,7 +389,7 @@ class Source {
    }
    if(this.remote){
     fileLists([...this.files.keys()]).forEach(record)
-    if(!result.length)for(const base of mediaFolders(this.files.keys()).keys())record(base+'@muos')
+    if(!result.length)for(const base of this.systems().keys())record(base+'@muos')
     if(!result.length)fail(noGames())
     return result
    }
@@ -845,7 +847,7 @@ function safeCatalogue(s:string){
   !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(s))
 }
 function mediaRows(s:Source,base:string):FileRow[]{
- const sets=mediaFolders(s.files.keys()).get(base)
+ const sets=s.systems().get(base)
  if(!sets?.size)throw Error(noGames())
  return [...sets.values()].map(item=>{
   const assets:Record<string,string>={}
@@ -1113,7 +1115,27 @@ function setPicture(img:HTMLImageElement,source:Picture){
 }
 
 let cur:Catalog|null=null,selected=new Set<string>(),shown:Game[]=[],limit=45,search='',genre='',sort='name',onlyNew=false
-const indexedChoices=new WeakMap<Candidate,RemoteZip>()
+let choiceSource:Source|undefined
+const folderMedia=(c:Candidate)=>mediaOnly(c)&&norm(titleOf(c))==='folder'
+function mediaCount(c:Candidate,n:number){
+ if(!folderMedia(c))return count(n)
+ const word=n%100>=11&&n%100<=14?'систем':n%10===1?'система':[2,3,4].includes(n%10)?'системы':'систем'
+ return n+' '+t(word,n===1?'system':'systems')
+}
+function showChoices(s:Source,candidates:Candidate[]){
+ choices=candidates
+ choiceSource=s.remote?s:undefined
+ const systems=choices.every(mediaOnly)
+ popup(systems?t('Выберите систему','Choose system'):t('Выберите каталог','Choose catalog'),choices.map((c,i)=>{
+  if(systems){
+   const amount=s.systems().get(folder(c.xml))!.size
+   const name=folderMedia(c)?t('Системы','Systems'):titleOf(c)
+   return `<button class="choice system-choice" data-a="choose:${i}">${icon('folder-open')}<span>${h(name)}</span><small>${mediaCount(c,amount)}</small></button>`
+  }
+  const name=(c.zip?c.zip+'/':'')+(fromFiles(c)?folder(c.xml)+t('По файлам','From files'):c.xml)
+  return `<button class="choice" data-a="choose:${i}">${icon('folder-open')}${h(name)}</button>`
+ }).join(''))
+}
 let choices:Candidate[]=[],editing=-1,detail:Game|undefined
 const THEME_ICON_SUN="<svg class=\"theme-sun\" width=\"1em\" height=\"1em\" aria-hidden=\"true\" style=\"display:block\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"30.4 24.1 464.0 464.0\" transform=\"rotate(180)\"><g class=\"sun-rays\" stroke=\"#ffb300\" stroke-width=\"16\" stroke-linecap=\"round\"><line pathLength=\"1\" x1=\"262.4\" y1=\"80.1\" x2=\"262.4\" y2=\"34.1\"/><line pathLength=\"1\" x1=\"329.7\" y1=\"93.5\" x2=\"338.9\" y2=\"71.3\"/><line pathLength=\"1\" x1=\"386.8\" y1=\"131.6\" x2=\"419.3\" y2=\"99.1\"/><line pathLength=\"1\" x1=\"425.0\" y1=\"188.7\" x2=\"447.1\" y2=\"179.6\"/><line pathLength=\"1\" x1=\"438.4\" y1=\"256.1\" x2=\"484.4\" y2=\"256.1\"/><line pathLength=\"1\" x1=\"425.0\" y1=\"323.4\" x2=\"447.1\" y2=\"332.6\"/><line pathLength=\"1\" x1=\"386.8\" y1=\"380.5\" x2=\"419.3\" y2=\"413.1\"/><line pathLength=\"1\" x1=\"329.7\" y1=\"418.7\" x2=\"338.9\" y2=\"440.9\"/><line pathLength=\"1\" x1=\"262.4\" y1=\"432.1\" x2=\"262.4\" y2=\"478.1\"/><line pathLength=\"1\" x1=\"195.0\" y1=\"418.7\" x2=\"185.8\" y2=\"440.9\"/><line pathLength=\"1\" x1=\"137.9\" y1=\"380.5\" x2=\"105.4\" y2=\"413.1\"/><line pathLength=\"1\" x1=\"99.7\" y1=\"323.4\" x2=\"77.6\" y2=\"332.6\"/><line pathLength=\"1\" x1=\"86.4\" y1=\"256.1\" x2=\"40.4\" y2=\"256.1\"/><line pathLength=\"1\" x1=\"99.7\" y1=\"188.7\" x2=\"77.6\" y2=\"179.6\"/><line pathLength=\"1\" x1=\"137.9\" y1=\"131.6\" x2=\"105.4\" y2=\"99.1\"/><line pathLength=\"1\" x1=\"195.0\" y1=\"93.5\" x2=\"185.8\" y2=\"71.3\"/></g><g><g><circle style=\"fill:#f7c931;\" cx=\"262.352\" cy=\"256.091\" r=\"148.94\"/></g><g><path style=\"fill:#ffb300;\" d=\"M166.905,256.091c0-73.127,52.701-133.942,122.194-146.544c-8.678-1.574-17.617-2.4-26.748-2.4 c-82.26,0-148.944,66.684-148.944,148.944s66.684,148.944,148.944,148.944c9.131,0,18.071-0.826,26.748-2.4 C219.607,390.033,166.905,329.218,166.905,256.091z\"/><path style=\"fill:#ffb300;\" d=\"M367.456,300.387c-0.807,0-1.629-0.125-2.438-0.39c-4.115-1.345-6.36-5.772-5.016-9.887 c3.58-10.952,5.395-22.398,5.395-34.019c0-4.329,3.51-7.84,7.84-7.84s7.84,3.51,7.84,7.84c0,13.279-2.076,26.364-6.17,38.89 C373.825,298.287,370.755,300.387,367.456,300.387z\"/><path style=\"fill:#ffb300;\" d=\"M281.708,378.606c-3.579,0-6.811-2.467-7.638-6.104c-0.96-4.223,1.686-8.423,5.908-9.381 c24.888-5.654,47.207-20.014,62.847-40.436c2.634-3.437,7.555-4.09,10.991-1.458c3.438,2.633,4.09,7.553,1.458,10.991 c-17.863,23.324-43.369,39.729-71.822,46.193C282.869,378.542,282.284,378.606,281.708,378.606z\"/></g></g></svg>"
 const THEME_ICON_MOON="<svg width=\"1em\" height=\"1em\" aria-hidden=\"true\" style=\"display:block\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><g transform=\"rotate(-90 256 256)\"><g><g><path style=\"fill:#FCE4A8;\" d=\"M90.822,60.408c105.574-92.296,264.984-76,357.28,29.574s84.138,262.286-21.436,354.583 S158.688,529.26,66.392,423.687S-14.752,152.704,90.822,60.408z\"/><path style=\"fill:#F6D89C;\" d=\"M107.702,89.331c99.918-87.352,248.823-74.176,333.823,23.051s75.389,243.385-24.528,330.736 c-99.918,87.352-251.733,82.319-336.733-14.909S7.784,176.683,107.702,89.331z\"/><g><path style=\"fill:#F0C684;\" d=\"M244.034,141.578C226.114,178.849,181.001,192.92,143.73,175 c-37.271-17.92-53.236-61.358-35.316-98.629c17.92-37.271,62.836-54.047,100.107-36.127 C245.792,58.164,261.954,104.307,244.034,141.578z\"/><path style=\"opacity:0.06;fill:#040000;\" d=\"M128.089,97.737c17.92-37.271,62.836-54.047,100.107-36.127 c4.127,1.984,7.995,4.316,11.586,6.943c-7.335-11.909-17.951-21.909-31.261-28.309c-37.271-17.92-82.187-1.144-100.107,36.127 c-15.805,32.873-5.247,70.539,23.036,91.267C118.965,147.179,116.792,121.234,128.089,97.737z\"/></g><path style=\"fill:#F0C684;\" d=\"M217.126,218.456c-1.17-5.733,2.71-11.178,8.442-12.348c5.733-1.17,11.248,2.359,12.418,8.092 s-2.456,11.466-8.189,12.636C224.065,228.005,218.296,224.189,217.126,218.456z\"/><path style=\"opacity:0.5;fill:#FFFFFF;\" d=\"M363.159,97.031c-1.17-5.733,2.71-11.178,8.442-12.348s11.248,2.359,12.418,8.092 c1.17,5.733-2.456,11.466-8.189,12.636C370.097,106.581,364.328,102.764,363.159,97.031z\"/><path style=\"fill:#F0C684;\" d=\"M282.758,398.482c8.691-7.598,21.813-6.256,29.411,2.434c7.598,8.691,6.926,21.591-1.765,29.189 c-8.691,7.598-22.06,6.972-29.658-1.719C273.149,419.697,274.067,406.08,282.758,398.482z\"/><path style=\"opacity:0.5;fill:#FFFFFF;\" d=\"M58.328,221.051c-1.17-5.733,2.71-11.178,8.442-12.348 c5.733-1.17,11.248,2.359,12.418,8.092c1.17,5.733-2.456,11.466-8.189,12.636C65.267,230.6,59.498,226.784,58.328,221.051z\"/><path style=\"fill:#F0C684;\" d=\"M468.957,281.792c-3.725,36.65-37.257,62.1-73.907,58.374c-36.65-3.725-63.179-35.28-59.453-71.93 c3.725-36.65,36.273-64.306,72.923-60.581C445.17,211.381,472.683,245.142,468.957,281.792z\"/><g><path style=\"fill:#F0C684;\" d=\"M173.243,331.228c14.631,25.328,4.867,57.296-20.461,71.927 c-25.328,14.631-57.072,6.642-71.703-18.687c-14.631-25.328-6.526-58.259,18.802-72.89 C125.209,296.946,158.611,305.899,173.243,331.228z\"/><path style=\"opacity:0.06;fill:#040000;\" d=\"M112.82,324.421c18.464-10.666,41.211-8.787,57.856,2.82 c-15.693-22.239-46.848-29.497-70.796-15.664c-25.328,14.631-33.433,47.562-18.802,72.89c4.04,6.993,9.388,12.657,15.541,16.895 c-0.915-1.299-1.789-2.644-2.602-4.052C79.387,371.983,87.492,339.052,112.82,324.421z\"/></g><path style=\"opacity:0.06;fill:#040000;\" d=\"M349.708,282.184c3.725-36.65,36.272-64.306,72.923-60.581 c12.217,1.242,23.416,5.824,32.783,12.736c-11.007-14.534-27.695-24.731-46.895-26.682c-36.65-3.725-69.197,23.931-72.922,60.581 c-2.465,24.248,8.316,46.262,26.507,59.465C352.784,315.151,347.977,299.219,349.708,282.184z\"/></g><path style=\"opacity:0.1;fill:#040000;\" d=\"M254.816,381.8c-105.36,0-198.423-52.065-254.726-131.657 C-2.613,349.865,55.643,444.482,154.03,486.89c128.776,55.508,279.654,1.534,335.162-127.242 c15.267-35.419,21.657-72.749,20.289-109.419C453.171,329.772,360.138,381.8,254.816,381.8z\"/></g></g></svg>"
@@ -2078,7 +2100,7 @@ function busy(msg:string,files=false){
  popup(msg,`<div class="progress">${icon('loader-circle')}${files?`<div class="file-progress"><strong id="file-progress-count" role="status">${t('Ищем файлы и зависимости…','Looking up files and dependencies…')}</strong><span id="status"></span><small id="file-progress-size"></small></div>`:`<span id="status">${t('Получаем список файлов…','Getting file list…')}</span>`}</div><button data-a="close">${t('Отмена','Cancel')}</button>`)
  return task.signal
 }
-function cancel(){previewSizeJob?.abort();single?.abort();single=undefined;task?.abort();task=undefined;choices=[];individualFiles=[];modal.close()}
+function cancel(){previewSizeJob?.abort();single?.abort();single=undefined;task?.abort();task=undefined;choices=[];choiceSource=undefined;individualFiles=[];modal.close()}
 modal.oncancel=cancel
 let startedOnBackdrop=false
 function outsideGameDialog(e:MouseEvent){
@@ -2094,24 +2116,19 @@ modal.addEventListener('click',e=>{
  if(e.detail>0&&startedOutside&&outsideGameDialog(e))cancel()
 })
 function errorPopup(e:unknown){popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
-async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string){
- choices=[]
+async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:RemoteZip){
+ choices=[];choiceSource=undefined
  const sig=busy(localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
  try{
   if(localFile){
    if(!/\.zip$/i.test(localFile.name))fail(t('Выберите ZIP-архив','Choose a ZIP archive'))
   }else if(!/^https:\/\//i.test(url))fail(t('Вставьте публичную HTTPS-ссылку','Paste a public HTTPS link'))
   const s=new Source(url,sig,known?.zip,localFile)
-  const indexed=known&&indexedChoices.get(known)
   if(indexed){s.remote=indexed;s.files=indexed.entries}
   else if(known)await s.loadKnown(known)
   const candidates=known?[known]:await s.discover()
   sig.throwIfAborted()
-  if(candidates.length>1){
-   choices=candidates
-   if(s.remote)for(const candidate of choices)indexedChoices.set(candidate,s.remote)
-   popup(t('Выберите каталог','Choose catalog'),choices.map((c,i)=>`<button class="choice" data-a="choose:${i}">${icon('folder-open')}${h(mediaOnly(c)?titleOf(c)+' · muOS':(c.zip?c.zip+'/':'')+(fromFiles(c)?folder(c.xml)+t('По файлам','From files'):c.xml))}</button>`).join(''));return
-  }
+  if(candidates.length>1)return showChoices(s,candidates)
   await enter(s,candidates[0],sig,focusPath||token)
   if((focusPath||token)&&cur){
    const hits=cur.games.filter(g=>token?gameToken(g.path)===token:g.path===focusPath)
@@ -2173,10 +2190,13 @@ async function scan(s:Source,c:Candidate){
  if(!data.games.length)fail(t('Нет видимых игр в списке','No visible games in the list'))
  return {...data,base,s,c,versions:pictureVersions(s,c,data.games,base)}
 }
+function indexedSwitch(previous:Catalog,s:Source,c:Candidate){
+ return mediaOnly(c)&&!!s.remote&&previous.s.remote===s.remote
+}
 async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  el('#status').textContent=fromFiles(c)?t('Собираем список игр…','Building game list…'):t('Читаем список игр…','Reading game list…')
  const data=await scan(s,c);sig.throwIfAborted()
- const old=findSaved(c),name=mediaOnly(c)&&norm(titleOf(c))==='folder'?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||titleOf(c)
+ const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||titleOf(c)
  if(old){await snapshot(old,data.games);sig.throwIfAborted()}
  const refresh=cur&&id(cur.c)===id(c)
  if(cur)captureView()
@@ -2186,7 +2206,7 @@ async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  for(const key of extraKeys)if(view?.extra?.[key])extra[key]=view.extra[key]
  search=view?.search||'';genre=view?.genre||'';onlyNew=!!view?.onlyNew
  sort=read('order.'+id(c),'name')
- if(!refresh){selected.clear();history.pushState({catalog:true},'')}
+ if(!refresh){selected.clear();if(!cur||!indexedSwitch(cur,s,c))history.pushState({catalog:true},'')}
  else selected=new Set(data.games.filter(g=>selected.has(g.path)).map(g=>g.path))
  s.signal=fresh();cur={...data,title:old?.title||titleMap[norm(name)]||name}
  task=undefined;modal.close();catalog();restoreView(view)
@@ -2212,12 +2232,14 @@ function catalog(){
  const changeLabel=added&&changed?t('Изменения','Changes'):added?t('Новое','New'):t('Изменено','Changed')
  if(!news)onlyNew=false
  const filters=gameFilters(games,genres)
- app.innerHTML=`<button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>
- <div class="heading"><h2>${h(title)}</h2><span>${mediaOnly(c)?'muOS · '+games.length:count(games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
+ const canSwitch=mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
+ const hint=folderMedia(c)?t('Поиск по системам','Search systems'):t('Поиск по играм','Search games')
+ app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?`<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему','Switch system')}</button>`:''}</div>
+ <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${mediaOnly(c)?'':btn('attach-mu','image',t('Добавить медиа muOS','Add muOS media'))}${local?'':shareButton('book')}${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
  ${news||removed?`<div class="actions">${removed?`<span>${t('Удалено','Removed')}: ${removed}</span>`:''}${news?`<button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button>`:''}<button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
  <div class="filters game-filters">
- <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${t('Поиск по играм','Search games')}" value="${h(search)}" placeholder="${t('Поиск по играм','Search games')}"></div>
+ <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${hint}" value="${h(search)}" placeholder="${hint}"></div>
  <button type="button" id="clear-filters" hidden>${icon('x')}${t('Сброс','Reset')}</button></div>
  ${filters.options}
  <div class="filter-order">${filters.last}
@@ -2392,7 +2414,7 @@ function bar(){
  document.querySelectorAll<HTMLInputElement>('[data-index]').forEach(x=>x.checked=selected.has(shown[Number(x.dataset.index)].path))
 }
 function tiles(){
- return saved.map((s,i)=>`<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i%4}">${icon('gamepad-2')}</span><span class="book-info"><b><span class="book-title">${h(s.title)}</span>${s.changes?`<span class="bell" aria-label="${t('Изменений','Changes')}: ${s.changes}">${icon('bell')}${s.changes}</span>`:''}</b><small>${source(s.url)} · ${s.stamp?count(s.count):t('Не проверено','Not checked')}</small></span></button>${btn('edit:'+i,'settings-2',t('Редактировать','Edit bookmark'))}</article>`).join('')
+ return saved.map((s,i)=>`<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i%4}">${icon('gamepad-2')}</span><span class="book-info"><b><span class="book-title">${h(s.title)}</span>${s.changes?`<span class="bell" aria-label="${t('Изменений','Changes')}: ${s.changes}">${icon('bell')}${s.changes}</span>`:''}</b><small>${source(s.url)} · ${s.stamp?mediaCount(s,s.count):t('Не проверено','Not checked')}</small></span></button>${btn('edit:'+i,'settings-2',t('Редактировать','Edit bookmark'))}</article>`).join('')
 }
 function paintBooks(){
  const list=el('#books')
@@ -3273,7 +3295,17 @@ document.onclick=async e=>{
   case 'close':cancel();break
   case 'attach-mu':if(c)attachMedia(c);break
   case 'local-zip':el<HTMLInputElement>('#local-zip').click();break
-  case 'choose':{const k=choices[+arg];if(k)openURL(k.url,k);break}
+  case 'systems':
+   if(c&&mediaOnly(c.c)&&c.s.remote){
+    showChoices(c.s,[...c.s.systems().keys()].map(base=>({url:c.c.url,xml:base+'@muos',zip:c.c.zip,localFile:c.c.localFile,remoteZip:true})))
+   }
+   break
+  case 'choose':{
+   const k=choices[+arg]
+   if(k&&c&&choiceSource===c.s&&k.xml===c.c.xml)cancel()
+   else if(k)openURL(k.url,k,k.localFile,undefined,undefined,choiceSource?.remote)
+   break
+  }
   case 'saved':{const k=saved[+arg];openURL(k.url,k);break}
   case 'find-books':void searchBooks();break
   case 'backup':backup();break
