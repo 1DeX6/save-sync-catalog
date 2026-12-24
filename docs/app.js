@@ -355,6 +355,12 @@ class RemoteZip {
         return new Response(stream, { headers: { 'Content-Length': String(item.size), 'Content-Type': zipMime(item.name) } });
     }
 }
+class ArchiveLoginRequired extends Error {
+    constructor(item) {
+        super(t('Internet Archive требует входа. Каталог открывает только общедоступные файлы.', 'Internet Archive requires sign-in. The catalog can only open public files.'));
+        this.item = item;
+    }
+}
 class Source {
     systems() { return this.groups ??= mediaFolders(this.files.keys()); }
     constructor(url, signal, zip = '', localFile) {
@@ -443,7 +449,12 @@ class Source {
         }
         else {
             const meta = await this.json('https://archive.org/metadata/' + this.key);
-            if (!meta.files || meta.metadata?.['access-restricted-item'] === 'true')
+            if (String(meta.metadata?.['access-restricted-item']) === 'true') {
+                if ([meta.metadata.collection].flat().includes('loggedin'))
+                    throw new ArchiveLoginRequired(this.key);
+                fail(t('Internet Archive ограничил доступ к файлам сборника.', 'Internet Archive restricts access to this item.'));
+            }
+            if (!meta.files)
                 fail(t('Нет открытых файлов', 'No public files'));
             for (const f of meta.files)
                 if (f.source === 'original' && path(f.name))
@@ -2719,7 +2730,15 @@ function startCatalog() {
         if (e.detail > 0 && startedOutside && outsideGameDialog(e))
             cancel();
     });
-    function errorPopup(e) { popup(t('Не удалось выполнить операцию', 'Operation failed'), `<p>${h(errorText(e))}</p><button data-a="close">OK</button>`); }
+    function errorPopup(e) {
+        if (e instanceof ArchiveLoginRequired) {
+            popup(t('Нужен вход в Internet Archive', 'Sign in to Internet Archive'), `<p>${t('Файлы доступны только после входа на сайте Internet Archive. Каталог не использует вашу авторизацию на этом сайте.', 'The files require sign-in on the Internet Archive website. The catalog does not use your sign-in session.')}</p>
+   <button class="primary full" id="archive-page">${icon('external-link')}${t('Открыть в Internet Archive', 'Open in Internet Archive')}</button>`);
+            el('#archive-page').onclick = () => window.open('https://archive.org/details/' + encodeURIComponent(e.item), '_blank', 'noopener,noreferrer');
+            return;
+        }
+        popup(t('Не удалось выполнить операцию', 'Operation failed'), `<p>${h(errorText(e))}</p><button data-a="close">OK</button>`);
+    }
     async function openURL(url, known, localFile = known?.localFile, focusPath, token, indexed) {
         choices = [];
         choiceSource = undefined;

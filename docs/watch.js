@@ -1,6 +1,6 @@
 // The same Source, hashText and compareList run in both contexts.
 // Service workers have no DOMParser, so use SAX for gamelist text and paths.
-importScripts('./app.js?v=18671e8559fd','./sax.js')
+importScripts('./app.js?v=f7328cb98220','./sax.js')
 const tag='ssc-collections',day=86400000
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open('ssc-watch-'+self.registration.scope,1)
