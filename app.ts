@@ -1026,7 +1026,34 @@ function filterDialog(){
 type Pick=Candidate & {title:string,name:string,path:string,bytes?:number}
 type Playlist={name:string,games:Pick[]}
 let lists=read<Playlist[]>('picks',[])
-const pickKey=(p:Pick)=>JSON.stringify([p.url,p.xml,p.zip,p.bytes,p.path])
+const pickKey=(p:{url:string,xml:string,zip:string,bytes?:number,path:string})=>JSON.stringify([p.url,p.xml,p.zip,p.bytes,p.path])
+const playlistKeys=()=>new Set(lists.flatMap(l=>l.games.map(pickKey)))
+let pickedGames=playlistKeys()
+function inPlaylist(c:Candidate,g:Game){
+ return pickedGames.has(pickKey({url:c.url,xml:c.xml,zip:c.zip,bytes:c.localFile?.size,path:g.path}))
+}
+function markPlaylist(title:HTMLElement,c:Candidate,g:Game){
+ const mark=title.querySelector('.playlist-star')
+ if(!inPlaylist(c,g)){mark?.remove();return}
+ if(mark)return
+ const star=document.createElement('span')
+ star.className='playlist-star'
+ star.title=t('В подборке','In a playlist')
+ star.setAttribute('role','img')
+ star.setAttribute('aria-label',star.title)
+ star.innerHTML=icon('star')
+ title.prepend(star)
+}
+function updatePlaylistMarks(){
+ pickedGames=playlistKeys()
+ const cat=cur
+ if(!cat)return
+ for(const box of app.querySelectorAll<HTMLInputElement>('#games [data-index]')){
+  const g=shown[Number(box.dataset.index)]
+  const title=box.closest('.game')?.querySelector<HTMLElement>('.caption b')
+  if(g&&title)markPlaylist(title,cat.c,g)
+ }
+}
 const localArchives=new Map<string,File>()
 const listTitle=()=>t('Мои подборки','My playlists')
 const addTitle=()=>t('В подборку','Add to playlist')
@@ -1043,6 +1070,7 @@ function persistLists(next:Playlist[]){
  try{localStorage.setItem('ssc.picks',JSON.stringify(next))}
  catch{listWarning(t('Не удалось сохранить подборки. Проверьте свободное место.','Cannot save playlists. Check available space.'));return false}
  lists=next
+ updatePlaylistMarks()
  if(shelf)shelf.dirty=true
  else if(!cur)el('#playlists').innerHTML=listTiles()
  return true
@@ -1607,6 +1635,7 @@ function more(step=45){
   const desc=grid?'':field(g.node,'desc')
   row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc?`<span class="rom-desc">${h(desc)}</span>`:''}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em class="game-mark ${g.mark==='new'?'mark-new':'mark-updated'}">${g.mark==='new'?t('Новое','New'):t('Обновлено','Updated')}</em>`:''}`
   const img=row.querySelector('img');if(img)observer.observe(img)
+  if(cur)markPlaylist(row.querySelector<HTMLElement>('.caption b')!,cur.c,g)
   if(cur&&needsSize(g))sizeObserver.observe(row.querySelector('[data-rom]')!)
   frag.append(row)
  }
@@ -1871,7 +1900,7 @@ function showGame(g:Game,openManual=false){
   button.dataset.a='remove-current';button.textContent=t('Убрать из подборки','Remove from playlist')
  }
  if(cur){
-  const key=pickKey(toPick(cur,g)),picked=lists.some(l=>l.games.some(x=>pickKey(x)===key))
+  const picked=inPlaylist(cur.c,g)
   el('#modal-title').insertAdjacentHTML('afterend',btn('pick-one','star',addTitle(),picked?'active':''))
  }
  if(tags.length&&!['video','magazine'].includes(tags[0]))preview(tags[0])
