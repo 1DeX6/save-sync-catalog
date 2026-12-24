@@ -446,3 +446,10 @@ dialog:has(#export-media){width:min(96vw,660px)}
 #attach-form{gap:10px;display:flex;flex-direction:column}
 #attach-form .input{width:100%}
 .heading .tools:has([data-a="save"]):not(:has([data-a="attach-mu"])){flex-basis:136px}
+.catalog-nav{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 6px}
+.catalog-nav .back{margin:0}
+.system-choice span{flex:1;text-align:left;min-width:0}
+.system-choice small{font-weight:500;white-space:nowrap;font-size:13px}
+@media(max-width:420px){
+ .catalog-nav:has([data-a="systems"]) .back{flex:1;padding:6px 4px;gap:4px;font-size:13px}
+}
