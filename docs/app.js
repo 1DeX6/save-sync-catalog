@@ -519,6 +519,17 @@ class Source {
             await this.mountZip();
     }
     async read(p, signal = this.signal, max = 64 * MiB) {
+        if (this.ia && !this.zip && /\.xml$/i.test(p) && path(p) === p) {
+            // IA's download redirects can omit CORS headers even on public XML.
+            try {
+                const xml = await textFile('https://archive.org/cors/' + this.key + '/' + enc(p), signal, max);
+                if (!/^\s*(?:<!doctype html|<html)/i.test(xml))
+                    return xml;
+            }
+            catch {
+                signal.throwIfAborted();
+            }
+        }
         if (!this.remote)
             return textFile(await this.link(p), signal, max);
         return (await this.remote.response(p, signal, max)).text();
@@ -1241,7 +1252,7 @@ function startCatalog() {
         }
         return { xml, games };
     }
-    const titleMap = { psx: 'PlayStation', gb: 'Game Boy', gbc: 'Game Boy Color', nes: 'NES', snes: 'SNES', megadrive: 'Mega Drive', n64: 'Nintendo 64', psp: 'PSP', sega32x: 'Sega 32X', mastersystem: 'Master System', gamegear: 'Game Gear', segacd: 'Sega CD', pcengine: 'PC Engine', saturn: 'Sega Saturn' };
+    const titleMap = { switch: 'Nintendo Switch', psx: 'PlayStation', gb: 'Game Boy', gbc: 'Game Boy Color', nes: 'NES', snes: 'SNES', megadrive: 'Mega Drive', n64: 'Nintendo 64', psp: 'PSP', sega32x: 'Sega 32X', mastersystem: 'Master System', gamegear: 'Game Gear', segacd: 'Sega CD', pcengine: 'PC Engine', saturn: 'Sega Saturn' };
     const titleOf = (c) => folder(c.xml).split('/').at(-2) || c.zip.replace(/\.zip$/i, '') || (c.url && isIA(c.url) ? new URL(c.url).pathname.split('/')[2] : 'Catalog');
     const findSaved = (c) => c.localFile ? undefined : saved.find(s => id(s) === id(c));
     function count(n) { return n + ' ' + t(n % 100 >= 11 && n % 100 <= 14 ? 'игр' : n % 10 === 1 ? 'игра' : [2, 3, 4].includes(n % 10) ? 'игры' : 'игр', n === 1 ? 'game' : 'games'); }
@@ -1345,7 +1356,9 @@ function startCatalog() {
                 if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(p))
                     continue;
                 const full = base + p, item = s.files.get(s.aliases.get(full) || full);
-                versions.set(full, [revision, item?.md5, s.remote?.lookup(s.aliases.get(full) || full)?.crc, item?.size].join('/'));
+                const companion = s.extraMedia.get(full);
+                const digest = companion ? s.files.get(companion.source.zip)?.md5 : item?.md5;
+                versions.set(full, [revision, digest, s.remote?.lookup(s.aliases.get(full) || full)?.crc, item?.size].join('/'));
             }
         }
         void prunePictures(id(c), versions);
@@ -2097,6 +2110,7 @@ function startCatalog() {
             const c = cat.c, s = new Source(c.url, sig, c.zip, c.localFile);
             s.remote = cat.s.remote;
             s.files = cat.s.files;
+            s.extraMedia = cat.s.extraMedia;
             const root = cat.base.match(/^((?:.*\/)?)roms\//i)?.[1] ?? (s.start ? s.start + '/' : '');
             const publicBase = s.yd && !s.remote && s.start ? s.start + '/' : '';
             const prefix = root.startsWith(publicBase) ? root : publicBase;
@@ -2759,12 +2773,60 @@ function startCatalog() {
         syncWatch(s, alert && !!s.changes && before !== s.revision);
         return committed;
     }
+    // Index only companion ZIPs referenced by the XML. Never fetch the whole archive.
+    async function archiveArtwork(s, base, games) {
+        if (!s.ia || s.zip)
+            return;
+        const archives = new Map();
+        for (const p of s.files.keys())
+            if (p.startsWith(base) && /^(?:_?media|images|boxart|videos|screenshots)\.zip$/i.test(p.slice(base.length)))
+                archives.set(norm(p.slice(base.length, -4)), p);
+        if (!archives.size)
+            return;
+        const pending = new Map();
+        for (const g of games)
+            for (const child of g.node.children) {
+                if (!media.includes(child.tagName))
+                    continue;
+                const p = mediaPath(g.node, child.tagName);
+                if (!p.includes('/') || s.files.has(base + p))
+                    continue;
+                const zip = archives.get(norm(p.split('/')[0]));
+                if (!zip)
+                    continue;
+                if (!pending.has(zip))
+                    pending.set(zip, new Set());
+                pending.get(zip).add(p);
+            }
+        for (const [zip, paths] of pending) {
+            const companion = new Source(s.url, s.signal, zip);
+            try {
+                await companion.archive();
+            }
+            catch {
+                s.signal.throwIfAborted();
+                continue;
+            }
+            const unique = new Map();
+            for (const name of companion.files.keys()) {
+                const key = norm(leaf(name));
+                unique.set(key, unique.has(key) ? '' : name);
+            }
+            for (const p of paths) {
+                const direct = [p, p.slice(p.indexOf('/') + 1)].find(name => companion.files.has(name));
+                const match = direct || unique.get(norm(leaf(p)));
+                if (match)
+                    s.extraMedia.set(base + p, { source: companion, path: match });
+            }
+        }
+    }
     async function scan(s, c) {
         const base = await catalogBase(s, c);
         const rows = mediaOnly(c) ? mediaRows(s, base) : fromFiles(c) ? await filesAsGames(s, c) : undefined;
         let data = rows ? parse('<gameList>' + rows.map(r => '<game><path>' + h(r.path) + '</path><name>' + h(r.name) + '</name>' +
             Object.entries(r.assets).map(([k, v]) => '<' + k + '>' + h(v) + '</' + k + '>').join('') + '</game>').join('') + '</gameList>') : await readList(s, c);
         if (!rows && (s.ia || s.remote)) {
+            await archiveArtwork(s, base, data.games);
             // Keep the XML as the authority for membership and change detection.
             const paths = [...s.files.keys()].filter(p => p.startsWith(base)).map(p => p.slice(base.length));
             const nested = paths.filter(isList).map(folder).filter(Boolean);
