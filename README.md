@@ -40,7 +40,9 @@
 
 Нажмите звезду в карточке игры или на нижней панели после выбора нескольких игр. Создайте подборку, например «Хочу пройти», или отметьте несколько существующих. В одной подборке могут быть игры из разных сборников. На главной странице можно переименовать подборку, убрать игру или удалить всю подборку.
 
-Нажмите на игру в подборке, чтобы открыть её в исходном сборнике и скачать. Для локального ZIP после перезапуска выберите тот же архив. Подборки хранятся в браузере. Через кнопку с книгами можно экспортировать выбранные подборки в отдельный JSON и импортировать его на другом устройстве. В файле есть ссылки и пути к играм, сами ROM в него не входят. При импорте одноимённые подборки объединяются.
+Подборка открывается как каталог с обложками. Переключайтесь между списком и плитками, ищите игры по названию или файлу и выбирайте исходный сборник в фильтре. Кнопка настроек рядом с названием позволяет переименовать или удалить подборку.
+
+Нажмите на игру, чтобы посмотреть её описание и медиа или скачать её прямо из подборки. Крестик убирает игру только из этой подборки. Для локального ZIP после перезапуска выберите тот же архив. Подборки хранятся в браузере. Через кнопку с книгами можно экспортировать выбранные подборки в отдельный JSON и импортировать его на другом устройстве. В файле есть ссылки и пути к играм, сами ROM в него не входят. При импорте одноимённые подборки объединяются.
 
 Поиск в сборнике и по закладкам учитывает варианты написания «ё» и «е», дефисы, перестановку слов и номера частей вроде II и 2. Точные совпадения идут первыми. При возврате в сборник в той же вкладке восстанавливаются поиск, фильтры и позиция в списке. Сортировка сохраняется для каждого сборника отдельно.
 
@@ -209,7 +211,9 @@ Save Sync Catalog работает в браузере без регистрац
 
 Use the star in a game’s details or on the selection bar to add games to one or more playlists. Create a list such as “Play later” and add games from different collections. Open a playlist on the home page to rename it, remove games or delete the playlist.
 
-Select a game to open its original collection and download it. For local ZIP files, choose the original archive again after restarting. Playlists are stored in your browser. Use the books icon to export selected playlists to a separate JSON file and import them on another device. This file contains links and game paths but no ROMs. Playlists with matching names are merged.
+Playlists open as catalogs with cover art. Switch between grid and list views, search by name or file, and filter by source collection. Use the settings button next to the title to rename or delete the playlist.
+
+Open a game to view details and media or download it directly from the playlist. The × button removes the game from this playlist only. For local ZIP files, choose the original archive again after restarting. Playlists are stored in your browser. Use the books icon to export selected playlists to a separate JSON file and import them on another device. This file contains links and game paths but no ROMs. Playlists with matching names are merged.
 
 Both searches handle reordered words, hyphens, Russian е and ё, and sequel numbers such as II and 2. Exact matches appear first. Reopening a collection in the same tab restores its filters, search and scroll position. Sort order is saved separately for each collection.
 
