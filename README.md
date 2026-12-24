@@ -24,12 +24,25 @@
 
 **Save Sync Catalog** позволяет просмотреть сборник ретроигр на компьютере, планшете или телефоне и скачать только нужные игры. Вставьте публичную ссылку на Яндекс Диск или Internet Archive, укажите прямую HTTPS-ссылку на ZIP или откройте уже скачанный ZIP-архив с устройства.
 
-**В исходном сборнике нужен файл `gamelist.xml` в формате EmulationStation.**
+**Каталог открывает сборники с `gamelist.xml`, `miyoogamelist.xml` и без XML.** Если списка нет, названия берутся из имён ROM.
+
+- Лупа рядом с «Мои сборники» ищет игры по названию и пути в сохранённых сборниках. После обновления нажмите «Проверить все сборники» один раз, чтобы заполнить индекс в этом браузере.
+- Кнопка с книгами переносит закладки через JSON. Файл содержит публичные ссылки, названия, пути и интервалы проверок. При экспорте и импорте отметьте нужные сборники или нажмите «Выбрать всё». Дубли и уже добавленные закладки недоступны для выбора. Уведомления включаются отдельно на каждом устройстве.
+- В поиске по играм доступны фильтры по игрокам, языку и региону, если эти поля заполнены в списке.
+- Внизу виден известный размер выбранных ROM. В окне скачивания учитываются связанные диски и выбранные медиа. Знак ≥ означает нижнюю границу. Размер готового архива может отличаться.
 
 - Ищите игры по названию, выбирайте жанр и переключайтесь между списком и плитками.
 - Просматривайте обложки, скриншоты и видео. Руководства можно открыть или скачать отдельно.
 - Выберите систему и медиафайлы. Каталог подготовит игровой список или структуру папок для вашего устройства. Для многодисковых игр он проверит и добавит связанные файлы.
 - Сохраняйте ссылки в закладках, настраивайте автоматические проверки и получайте уведомления об изменениях.
+
+### Мои подборки
+
+Нажмите звезду в карточке игры или на нижней панели после выбора нескольких игр. Создайте подборку, например «Хочу пройти», или отметьте несколько существующих. В одной подборке могут быть игры из разных сборников. На главной странице можно переименовать подборку, убрать игру или удалить всю подборку.
+
+Нажмите на игру в подборке, чтобы открыть её в исходном сборнике и скачать. Для локального ZIP после перезапуска выберите тот же архив. Подборки хранятся в браузере. Через кнопку с книгами можно экспортировать выбранные подборки в отдельный JSON и импортировать его на другом устройстве. В файле есть ссылки и пути к играм, сами ROM в него не входят. При импорте одноимённые подборки объединяются.
+
+Поиск в сборнике и по закладкам учитывает варианты написания «ё» и «е», дефисы, перестановку слов и номера частей вроде II и 2. Точные совпадения идут первыми. При возврате в сборник в той же вкладке восстанавливаются поиск, фильтры и позиция в списке. Сортировка сохраняется для каждого сборника отдельно.
 
 <a name="ru-screenshots"></a>
 
@@ -84,7 +97,7 @@
 
 ## Проверки и уведомления
 
-При открытии сохранённого сборника каталог сравнивает записи в `gamelist.xml` с последним подтверждённым списком. **Колокольчик рядом с названием** показывает общее количество добавленных, изменённых и удалённых записей.
+При открытии сохранённого сборника каталог сравнивает текущий список игр с последним подтверждённым списком. **Колокольчик рядом с названием** показывает общее количество добавленных, изменённых и удалённых записей.
 
 1. В разделе **«Мои сборники»** нажмите значок настроек справа от названия сборника.
 2. В поле **«Автоматическая проверка»** выберите интервал — раз в сутки, раз в 7 или 30 дней. По умолчанию автопроверка отключена для каждой закладки.
@@ -123,7 +136,7 @@ Save Sync Catalog работает в браузере без регистрац
 
 ## Как подготовить gamelist.xml
 
-Для открытия сборника нужен файл `gamelist.xml` в формате EmulationStation. Сохраните его в UTF-8 в папке системы, в том числе внутри ZIP. Для каждой игры добавьте запись `<game>` внутри `<gameList>`. Обязателен путь к игре (`<path>`). Название (`<name>`), обложка (`<image>`) и описание (`<desc>`) необязательны.
+Для описаний и дополнительных фильтров подготовьте файл `gamelist.xml` в формате EmulationStation. Сохраните его в UTF-8 в папке системы, в том числе внутри ZIP. Для каждой игры добавьте запись `<game>` внутри `<gameList>`. Обязателен путь к игре (`<path>`). Название (`<name>`), обложка (`<image>`) и описание (`<desc>`) необязательны.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -138,13 +151,13 @@ Save Sync Catalog работает в браузере без регистрац
 
 В этом примере `Example.nes` лежит рядом с `gamelist.xml`, а `Example.png` — в подпапке `media`. Указывайте пути относительно папки, где лежит XML, без внешних ссылок, абсолютных путей и переходов через `../`. Для игры с несколькими дисками укажите в `<path>` её плейлист (например, `./Example.m3u`) и положите в сборник все файлы, на которые он ссылается.
 
-Без `gamelist.xml` каталог не составит список игр сам. `miyoogamelist.xml` и раскладка без XML для NextUI или muOS — форматы скачивания, а не открытия сборника.
+Без XML каталог ищет ROM по расширениям, а медиа — по совпадающим именам, например `Sonic.md` и `images/Sonic.png`. ZIP внутри папки с играми может быть отдельной игрой. Для точных названий, нестандартных файлов и спорных совпадений используйте XML. Проверка без XML учитывает путь, размер и доступную контрольную сумму основного файла.
 
 <a name="ru-faq"></a>
 
 ## Если что-то не получается
 
-- Каталог читает сборники с `gamelist.xml`. Если в большой папке нужный список не нашёлся, откройте ссылку прямо на папку консоли или на отдельный архив.
+- Если папка слишком большая, укажите ссылку на отдельную систему. Для Яндекс Диска установлен лимит в 350 папок за один обход.
 - Для локального архива нажмите **Открыть ZIP с устройства** или перетащите файл на блок открытия сборника. Файл не отправляется в интернет. После закрытия страницы его нужно выбрать заново.
 - Для ZIP на Яндекс Диске укажите публичную ссылку на сам архив. Для прямой ссылки хостинг должен разрешать браузеру читать архив по частям. Каталог не скачивает весь ZIP ради просмотра.
 - Если в источнике нет обязательного файла, например одного из дисков, или отмеченного медиа, каталог сообщит об этом вместо выдачи неполного ZIP. Снимите отметку с проблемной игры или медиа и повторите.
@@ -180,12 +193,25 @@ Save Sync Catalog работает в браузере без регистрац
 
 **Save Sync Catalog** lets you browse a retro game collection on your computer, tablet, or phone and download just the games you want. Paste a public Yandex Disk or Internet Archive link, enter a direct HTTPS link to a ZIP, or open a ZIP you’ve already downloaded to your device.
 
-**The source collection must include an EmulationStation `gamelist.xml` file.**
+**Collections can use `gamelist.xml`, `miyoogamelist.xml` or plain ROM files.** Without a list, filenames become game titles.
+
+- Use the magnifier next to **My collections** to search saved collections by title or path. After updating, run **Check all collections** once to build the local index.
+- Use the books button to transfer bookmarks as JSON. It includes public links, titles, paths and check intervals. Select individual collections or use **Select all** for export and import. Duplicates and existing bookmarks are disabled. Enable notifications separately on each device.
+- Filter by players, language and region when the game list provides these fields.
+- The selection bar shows known ROM sizes. The download dialog includes linked discs and selected media. ≥ indicates a lower bound. The final archive size can differ.
 
 - Search by title, filter by genre, and switch between list and grid views.
 - Browse artwork, screenshots, and videos. Open or download game manuals separately.
 - Select your target system and media. The catalog prepares the game list or folder layout your device expects and includes linked files for multi-disc games.
 - Bookmark collection links, schedule automatic checks and get notified when the game list changes.
+
+### My playlists
+
+Use the star in a game’s details or on the selection bar to add games to one or more playlists. Create a list such as “Play later” and add games from different collections. Open a playlist on the home page to rename it, remove games or delete the playlist.
+
+Select a game to open its original collection and download it. For local ZIP files, choose the original archive again after restarting. Playlists are stored in your browser. Use the books icon to export selected playlists to a separate JSON file and import them on another device. This file contains links and game paths but no ROMs. Playlists with matching names are merged.
+
+Both searches handle reordered words, hyphens, Russian е and ё, and sequel numbers such as II and 2. Exact matches appear first. Reopening a collection in the same tab restores its filters, search and scroll position. Sort order is saved separately for each collection.
 
 <a name="en-screenshots"></a>
 
@@ -240,7 +266,7 @@ For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for
 
 ## Checks and notifications
 
-When you open a saved collection, the catalog compares its `gamelist.xml` entries with the last list you marked as seen. **The bell next to the collection name** shows the total number of added, changed and removed entries.
+When you open a saved collection, the catalog compares its current games with the last list you marked as seen. **The bell next to the collection name** shows the total number of added, changed and removed entries.
 
 1. Under **My collections**, click the settings icon to the right of a collection.
 2. Under **Automatic checks**, choose **Daily**, **Every 7 days** or **Every 30 days**. Automatic checks are off by default for each bookmark.
@@ -279,7 +305,7 @@ This experimental setting may affect other web apps. If the option is missing, s
 
 ## Preparing gamelist.xml
 
-To open a collection, it needs a `gamelist.xml` file in EmulationStation format. Save it as UTF-8 in the system folder, including when that folder is inside a ZIP. Add one `<game>` entry per game inside `<gameList>`. The game path (`<path>`) is required. The name (`<name>`), artwork (`<image>`), and description (`<desc>`) are optional.
+For descriptions and extra filters, add a `gamelist.xml` file in EmulationStation format. Save it as UTF-8 in the system folder, including when that folder is inside a ZIP. Add one `<game>` entry per game inside `<gameList>`. The game path (`<path>`) is required. The name (`<name>`), artwork (`<image>`), and description (`<desc>`) are optional.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -294,13 +320,13 @@ To open a collection, it needs a `gamelist.xml` file in EmulationStation format.
 
 In this example, `Example.nes` sits next to `gamelist.xml`, and `Example.png` is in the `media` subfolder. Use paths relative to the XML file’s folder. Do not use external URLs, absolute paths, or `../` segments. For a multi-disc game, point `<path>` to its playlist (for example, `./Example.m3u`) and include every file it references.
 
-The catalog does not build a game list from a folder without `gamelist.xml`. `miyoogamelist.xml` and the XML-free layouts for NextUI and muOS are download formats, not collection input formats.
+Without XML, the catalog uses file extensions and matches media by name, such as `Sonic.md` and `images/Sonic.png`. ZIP files inside a collection may be individual games. Use XML for custom titles, unusual formats or ambiguous matches. Without XML, checks use the main file path, size and available checksum.
 
 <a name="en-faq"></a>
 
 ## Troubleshooting
 
-- The catalog reads collections with a `gamelist.xml` file. If it can't find the right list in a large folder, open a direct link to the console's folder or to an individual archive.
+- For large collections, link directly to a single system. Yandex Disk scans are limited to 350 directories per pass.
 - To open a local archive, choose **Open ZIP from device**, or drop the file on the collection opener. The file is never uploaded. Select it again after closing the page.
 - For a Yandex Disk ZIP, use the public link to the archive itself. For direct links, the host must let the browser read the archive in parts. The catalog does not download the entire ZIP just to browse it.
 - If a required file, such as a disc or selected media, is missing from the source, the catalog reports the problem instead of creating an incomplete ZIP. Deselect the affected game or media and try again.
