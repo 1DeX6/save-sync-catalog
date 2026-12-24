@@ -437,3 +437,12 @@ dialog:has(#export-media){width:min(96vw,660px)}
  .game-filters select{font-size:12px;padding-inline:2px}
  .filter-search input{font-size:14px}
 }
+
+/* Keep the media action clear of the title on narrow screens. */
+.heading .tools:has([data-a="attach-mu"]){flex-basis:186px}
+@container catalog-tools (min-width:24em) and (max-width:39em){
+ .tools [data-a="attach-mu"]::after{content:none}
+}
+#attach-form{gap:10px;display:flex;flex-direction:column}
+#attach-form .input{width:100%}
+.heading .tools:has([data-a="save"]):not(:has([data-a="attach-mu"])){flex-basis:136px}

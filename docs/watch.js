@@ -1,6 +1,6 @@
 // The same Source, hashText and compareList run in both contexts.
 // Service workers have no DOMParser, so use SAX for gamelist text and paths.
-importScripts('./app.js?v=6dba90cfd63b','./sax.js')
+importScripts('./app.js?v=25aaa190a25f','./sax.js')
 const tag='ssc-collections',day=86400000
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open('ssc-watch-'+self.registration.scope,1)
@@ -105,7 +105,7 @@ async function periodicCheck(){
   try{
    const source=new Source(book.url,job.signal,book.zip)
    await source.loadKnown(book)
-   const games=fromFiles(book)?await filesAsGames(source,book):extract(await readGameXML(source,book.xml),source,await catalogBase(source,book))
+   const games=mediaOnly(book)?mediaRows(source,folder(book.xml)):fromFiles(book)?await filesAsGames(source,book):extract(await readGameXML(source,book.xml),source,await catalogBase(source,book))
    const current=games.map(row=>[row.path,row.signature])
    await serialize(async()=>{
     const latest=await store(s=>s.get(book.token))
