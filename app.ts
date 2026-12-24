@@ -1110,6 +1110,13 @@ function loadSource(page:Shelf,g:Pick){
  page.cache.set(key,job)
  return job
 }
+function showPickSize(label:HTMLElement,game:Game){
+ const size=romSize(game.size)
+ if(!size||!label.isConnected)return
+ const value=document.createElement('span')
+ value.className='pick-size';value.textContent=size
+ label.append(value)
+}
 async function shelfCover(img:HTMLImageElement,page:Shelf){
  const g=page.items[Number(img.dataset.pick)]
  const cat=await loadSource(page,g).catch(()=>{
@@ -1122,6 +1129,11 @@ async function shelfCover(img:HTMLImageElement,page:Shelf){
   img.closest('.card')!.querySelector('small')!.textContent=t('Нет в сборнике','Missing from collection')
   return
  }
+ const label=img.closest('.card')!.querySelector('small')!
+ if(game.size===undefined&&cat.s.yd&&!cat.s.remote){
+  sizeQueue.push({label,cat,g:game})
+  fillSizes()
+ }else showPickSize(label,game)
  if(!game.cover)return
  const image=await picture(cat,cat.base+game.cover)
  if(!img.isConnected)return
@@ -1227,7 +1239,7 @@ function morePicks(n=45){
   const i=page.limit,g=page.items[i],row=document.createElement('article')
   const local=!g.url&&!localArchives.has(archiveKey(g))
   row.className='game'
-  row.innerHTML='<button class="card" data-a="open-pick:'+i+'"><span class="art">'+icon(local?'folder-open':'gamepad-2')+(local?'':'<img alt="" data-pick="'+i+'">')+'</span><span class="caption"><b>'+h(g.name)+'</b><small>'+h(sourceTitle(g))+(local?' · ZIP':'')+'</small></span></button>'+btn('unpick:'+i,'x',t('Убрать из подборки','Remove from playlist')+' · '+g.name)
+  row.innerHTML='<button class="card" data-a="open-pick:'+i+'"><span class="art">'+icon(local?'folder-open':'gamepad-2')+(local?'':'<img alt="" data-pick="'+i+'">')+'</span><span class="caption"><b>'+h(g.name)+'</b><small class="pick-meta"><span>'+h(sourceTitle(g))+(local?' · ZIP':'')+'</span></small></span></button>'+btn('unpick:'+i,'x',t('Убрать из подборки','Remove from playlist')+' · '+g.name)
   host.append(row)
   const img=row.querySelector('img')
   if(img)observer.observe(img)
@@ -1517,33 +1529,35 @@ function romSize(bytes:number|undefined){
  while(bytes>=1024&&i<units.length-1){bytes/=1024;i++}
  return bytes.toFixed(i?1:0)+' '+units[i]
 }
-function romMeta(g:Game){
- const info=[/^\d{4}$/.test(g.year)&&g.year!=='0000'?g.year:'',romSize(g.size)]
+function romMetaHTML(g:Game){
+ const year=/^\d{4}$/.test(g.year)&&g.year!=='0000'?g.year:''
+ const info=[year]
  if(!grid)info.push(g.genre,g.players?t('Игроки: ','Players: ')+g.players:'')
- return info.filter(Boolean).join(' · ')
+ const size=romSize(g.size)
+ return '<span>'+h(info.filter(Boolean).join(' · '))+'</span>'+(size?'<span class="pick-size">'+h(size)+'</span>':'')
 }
 // Yandex lists are cached per directory. Only resolve metadata near the viewport.
-const sizeQueue:HTMLElement[]=[]
+const sizeQueue:{label:HTMLElement,cat:Catalog,g:Game}[]=[]
 let sizing=0
 const sizeObserver=new IntersectionObserver(entries=>{
  for(const e of entries)if(e.isIntersecting){
   sizeObserver.unobserve(e.target)
-  sizeQueue.push(e.target as HTMLElement)
+  const label=e.target as HTMLElement,g=shown[Number(label.dataset.rom)]
+  if(cur&&g&&label.isConnected)sizeQueue.push({label,cat:cur,g})
  }
  fillSizes()
 },{rootMargin:'160px'})
 function fillSizes(){
  while(sizeQueue.length&&sizing<2){
-  const label=sizeQueue.shift()!,cat=cur
-  if(!cat||!label.isConnected)continue
-  const g=shown[Number(label.dataset.rom)]
-  if(!g)continue
+  const {label,cat,g}=sizeQueue.shift()!
+  if(!label.isConnected||cat.s.signal.aborted)continue
   sizing++
   cat.s.lookup(cat.base+g.path).then(item=>{
    if(item?.type==='file'){
     g.size=item.size
     if(cur===cat&&selected.has(g.path))updateBarSize()
-    if(label.isConnected&&cur===cat)label.textContent=romMeta(g)
+    if(label.isConnected&&cur===cat)label.innerHTML=romMetaHTML(g)
+    else if(shelf)showPickSize(label,g)
    }
   }).catch(()=>{/* A missing size must not interrupt browsing. */}).finally(()=>{sizing--;fillSizes()})
  }
@@ -1555,7 +1569,7 @@ function more(step=45){
  for(let i=start;i<limit;i++){
   const g=shown[i],row=document.createElement('article'),manual=getManualPath(g)
   const desc=grid?'':field(g.node,'desc')
-  row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small data-rom="${i}">${h(romMeta(g))}</small>${desc?`<span class="rom-desc">${h(desc)}</span>`:''}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em class="game-mark ${g.mark==='new'?'mark-new':'mark-updated'}">${g.mark==='new'?t('Новое','New'):t('Обновлено','Updated')}</em>`:''}`
+  row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc?`<span class="rom-desc">${h(desc)}</span>`:''}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em class="game-mark ${g.mark==='new'?'mark-new':'mark-updated'}">${g.mark==='new'?t('Новое','New'):t('Обновлено','Updated')}</em>`:''}`
   const img=row.querySelector('img');if(img)observer.observe(img)
   if(cur&&!cur.s.ia&&!cur.s.remote&&g.size===undefined)sizeObserver.observe(row.querySelector('[data-rom]')!)
   frag.append(row)
