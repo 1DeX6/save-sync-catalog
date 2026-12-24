@@ -993,8 +993,8 @@ function backup(){
   }catch{note.textContent=t('Импорт не выполнен. Проверьте файл и свободное место в браузере.','Import failed. Check the file and browser storage.')}
  }
 }
-type Extra='players'|'region'|'lang'
-const extraKeys:Extra[]=['players','region','lang']
+type Extra='players'|'lang'
+const extraKeys:Extra[]=['players','lang']
 let extra:Partial<Record<Extra,string>>={}
 const valuesCache=new WeakMap<Game,Partial<Record<Extra,string[]>>>()
 function valuesFor(g:Game,k:Extra){
@@ -1005,23 +1005,19 @@ function valuesFor(g:Game,k:Extra){
  return fields[k]=raw.split(/[,;|/]+/).map(x=>norm(x.trim())).filter(Boolean)
 }
 function gameFilters(games:Game[],genres:string[]){
- const labels={players:t('Игроки','Players'),lang:t('Язык','Language'),region:t('Регион','Region')}
- const fields:string[]=[]
+ const labels={players:t('Игроки','Players'),lang:t('Язык','Language')}
+ const controls=[`<select id="sort" aria-label="${t('Сортировка','Sort')}"><option value="name">${t('По названию','Name')}</option><option value="year">${t('По году','Year')}</option><option value="orig">${t('Как в сборнике','Original order')}</option></select>`]
  if(!genres.includes(genre))genre=''
- if(genres.length)fields.push('<select id="genre" aria-label="'+t('Жанр','Genre')+'"><option value="">'+t('Все жанры','All genres')+'</option>'+
+ if(genres.length)controls.push('<select id="genre" aria-label="'+t('Жанр','Genre')+'"><option value="">'+t('Все жанры','All genres')+'</option>'+
   genres.map(v=>'<option value="'+h(v)+'" '+(v===genre?'selected':'')+'>'+h(v)+'</option>').join('')+'</select>')
- const secondary:string[]=[]
  for(const k of extraKeys){
   const values=[...new Set(games.flatMap(g=>valuesFor(g,k)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))
   if(!values.includes(extra[k]||''))delete extra[k]
   if(!values.length)continue
-  const target=k==='players'?fields:secondary
-  target.push('<select aria-label="'+labels[k]+'" data-extra="'+k+'"><option value="">'+labels[k]+'</option>'+
-   values.map(v=>'<option value="'+h(v)+'" '+(extra[k]===v?'selected':'')+'>'+h(k==='region'?displayRegion(v):v.toUpperCase())+'</option>').join('')+'</select>')
+  controls.push('<select aria-label="'+labels[k]+'" data-extra="'+k+'"><option value="">'+labels[k]+'</option>'+
+   values.map(v=>'<option value="'+h(v)+'" '+(extra[k]===v?'selected':'')+'>'+h(v.toUpperCase())+'</option>').join('')+'</select>')
  }
- fields.push(`<select id="sort" aria-label="${t('Сортировка','Sort')}"><option value="name">${t('По названию','Name')}</option><option value="year">${t('По году','Year')}</option><option value="orig">${t('Как в сборнике','Original order')}</option></select>`)
- const controls=fields.concat(secondary)
- const split=controls.length===5?3:controls.length>2?2:0
+ const split=controls.length>2?controls.length-1:0
  return {options:split?'<div class="filter-options">'+controls.slice(0,split).join('')+'</div>':'',last:controls.slice(split).join('')}
 }
 function bindFilters(){
@@ -1509,7 +1505,9 @@ async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  if(cur)captureView()
  else homeY=scrollY
  const view=focusPath?undefined:viewFor(c)
- extra=view?.extra||{};search=view?.search||'';genre=view?.genre||'';onlyNew=!!view?.onlyNew
+ extra={}
+ for(const key of extraKeys)if(view?.extra?.[key])extra[key]=view.extra[key]
+ search=view?.search||'';genre=view?.genre||'';onlyNew=!!view?.onlyNew
  sort=read('order.'+id(c),'name')
  if(!refresh){selected.clear();history.pushState({catalog:true},'')}
  else selected=new Set(data.games.filter(g=>selected.has(g.path)).map(g=>g.path))
