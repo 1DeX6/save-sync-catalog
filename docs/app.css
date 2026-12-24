@@ -384,7 +384,6 @@ dialog:has(#export-media){width:min(96vw,660px)}
 .shelf .heading h2{overflow-wrap:anywhere;min-width:0}
 .shelf .game .square{position:absolute;top:7px;right:7px;min-height:32px;width:32px;height:32px;padding:5px;background:var(--chip);box-shadow:0 1px 5px #0002}
 .shelf .rows .card{padding-left:10px;padding-right:50px}
-.shelf .rows .square{top:50%;transform:translateY(-50%)}
 
 .shelf .grid .square{opacity:.93}
 .shelf #games:empty{display:none}
