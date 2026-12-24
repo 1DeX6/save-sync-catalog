@@ -1,5 +1,5 @@
 type ZipEntry={push:(data:Uint8Array,final?:boolean)=>void}
-declare const fflate:{Zip:new(cb:(err:Error|null,chunk:Uint8Array,last:boolean)=>void)=>{add:(entry:ZipEntry)=>void,end:()=>void},ZipPassThrough:new(n:string)=>ZipEntry}
+declare const fflate:{deflateSync:(b:Uint8Array)=>Uint8Array,inflateSync:(b:Uint8Array,o:{out:Uint8Array})=>Uint8Array,Zip:new(cb:(err:Error|null,chunk:Uint8Array,last:boolean)=>void)=>{add:(entry:ZipEntry)=>void,end:()=>void},ZipPassThrough:new(n:string)=>ZipEntry}
 const el=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!
 function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem('ssc.'+key)??'null')??fallback}catch{return fallback}}
 
@@ -27,7 +27,7 @@ const source=(url:string)=>isIA(url)?'Internet Archive':isYD(url)?t('Яндек�
 
 type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
 type Item={name:string,path:string,type:string,size?:number,md5?:string}
-type Game={sourcePath?:string,parts?:Map<string,number>,signature?:number,size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
+type Game={description?:string,sourcePath?:string,parts?:Map<string,number>,signature?:number,size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
 type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
 let saved=read<Saved[]>('saved',[]), controller=new AbortController()
 function fresh(){controller.abort();controller=new AbortController();return controller.signal}
@@ -208,6 +208,7 @@ class RemoteZip{
  }
 }
 class Source {
+ aliases=new Map<string,string>()
  private folderItems=new Map<string,Item>()
  ia:boolean; yd:boolean; key:string; start=''; remote?:RemoteZip; private mediaUrls=new Map<string,Promise<string>>();private mediaCache=new Map<string,{url:string,size:number}>();private mediaBytes=0; lists=new Map<string,Promise<Item[]>>()
  files=new Map<string,Item>(); links=new Map<string,{until:number,url:string}>()
@@ -310,6 +311,7 @@ class Source {
   return (await this.remote.response(p,signal,max)).text()
  }
  async retrieve(p:string,signal:AbortSignal,max=Number.MAX_SAFE_INTEGER){
+  p=this.aliases.get(p)||p
   return this.remote?this.remote.response(p,signal,max):request(await this.link(p),signal)
  }
  async discover():Promise<Candidate[]>{
@@ -331,7 +333,7 @@ class Source {
   if(this.ia){
    await this.archive()
    const all=[...this.files.keys()].filter(p=>!this.start||p===this.start||p.startsWith(this.start+'/')||this.start.startsWith(p+'/'))
-   const zips=all.filter(p=>/\.zip$/i.test(p))
+   const zips=all.filter(p=>!isList(p)&&/\.zip$/i.test(p))
    const outer=new Map(this.files)
    if(!all.some(isList)&&zips.length&&zips.length<=12){
     for(const z of zips){
@@ -355,6 +357,7 @@ class Source {
   return result
  }
  async link(p:string){
+  p=this.aliases.get(p)||p
   if(!path(p))fail(t('Недопустимый путь','Invalid path'))
   if(this.remote){
    const old=this.mediaUrls.get(p);if(old)return old
@@ -385,6 +388,7 @@ class Source {
   this.links.set(p,{url:obj.href,until:Date.now()+240000});return String(obj.href)
  }
  async lookup(p:string){
+  p=this.aliases.get(p)||p
   if(this.remote)return this.remote.lookup(p)
   if(this.ia)return this.files.get(p)||[...this.files.values()].find(i=>norm(i.path)===norm(p))
   const files=await this.list(folder(p))
@@ -418,12 +422,118 @@ function refs(text:string,p:string){
  return lines.map((x,i)=>{const m=x.match(/^(\d+)\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))\s+\d+$/);return m&&Number(m[1])===i+1?m[2]||m[3]:bad()})
 }
 // File-only collections share a stable virtual list path with the background checker.
+async function boundedData(r:Response,max:number){
+ if(!r.body||Number(r.headers.get('content-length'))>max){await r.body?.cancel();fail(t('Слишком большой файл','File too large'))}
+ const reader=r.body!.getReader(),chunks:Uint8Array<ArrayBuffer>[]=[]
+ let size=0
+ for(;;){
+  const {done,value}=await reader.read()
+  if(done)break
+  if((size+=value.length)>max){await reader.cancel();fail(t('Слишком большой файл','File too large'))}
+  chunks.push(new Uint8Array(value))
+ }
+ return new Blob(chunks)
+}
+async function readGameXML(s:Source,p:string){
+ const raw=await readGameData(s,p)
+ const root=externalRoot(p)
+ if(!root)return raw
+ const system=norm(leaf(root.slice(0,-1)))
+ return raw.replace(/<(path|image|thumbnail|video|marquee|manual)>\s*(?:~\/|\/)(?:[^<>\n]*?\/)?roms\/([^/<>]+)\/([^<>]+)<\/\1>/gi,
+  (all,k,sys,rel)=>norm(sys)===system&&path(rel)?'<'+k+'>./'+rel+'</'+k+'>':all)
+}
+async function readGameData(s:Source,p:string){
+ if(!/gamelist\.zip$/i.test(p))return s.read(p)
+ const limit=32*MiB
+ const file=new File([await boundedData(await s.retrieve(p,s.signal,limit),limit)],'gamelist.zip')
+ const z=new RemoteZip(file.size,undefined,file)
+ await z.index(s.signal)
+ const member=z.lookup('gamelist.xml')
+ if(!member)fail(t('В gamelist.zip нет gamelist.xml','Missing gamelist.xml in gamelist.zip'))
+ return (await z.response('gamelist.xml',s.signal,64*MiB)).text()
+}
+// Rebase only known system folders in the same public source.
+function externalRoot(p:string){
+ const m=/^(.*?)(?:\.emulationstation\/|emulationstation\/)?gamelists\/([^/]+)\/[^/]+$/i.exec(p)
+ return m?m[1]+'roms/'+m[2]+'/':''
+}
+async function catalogBase(s:Source,c:Candidate){
+ const original=folder(c.xml),target=externalRoot(c.xml)
+ if(!target||(s.yd&&!s.remote&&s.start&&!target.startsWith(s.start+'/')))return original
+ if(!s.yd||s.remote){
+  const match=[...s.files.keys()].find(p=>norm(p).startsWith(norm(target))&&playable(p))
+  return match?match.slice(0,target.length):original
+ }
+ const root=folder(folder(target.slice(0,-1)).slice(0,-1))
+ const roms=(await s.list(root)).find(f=>f.type==='dir'&&norm(f.name)==='roms')
+ if(roms){
+  const sys=(await s.list(roms.path)).find(f=>f.type==='dir'&&norm(f.path+'/')===norm(target))
+  if(sys)return sys.path+'/'
+ }
+ return original
+}
+async function readSmall(s:Source,p:string,limit:number){
+ return (await boundedData(await s.retrieve(p,s.signal,limit),limit)).text()
+}
+async function readNames(s:Source,p:string){
+ const names=new Map<string,string>()
+ for(const line of (await readSmall(s,p,2*MiB)).split(/\r?\n/)){
+  const [file,name]=line.split('\t')
+  if(file&&name?.trim())names.set(norm(file),name.trim())
+ }
+ return names
+}
+const muAliases=new Map(Object.entries({
+ nes:'Nintendo NES - Famicom',snes:'Nintendo SNES - SFC',gb:'Nintendo Game Boy',gbc:'Nintendo Game Boy Color',
+ gba:'Nintendo Game Boy Advance',n64:'Nintendo N64',nds:'Nintendo DS',fds:'Nintendo Famicom Disk System',
+ megadrive:'Sega Mega Drive - Genesis',genesis:'Sega Mega Drive - Genesis',saturn:'Sega Saturn',
+ sg1000:'Sega SG-1000',psx:'Sony PlayStation',neogeo:'SNK Neo Geo'
+}))
+const muPattern=/^((?:.*\/)?)roms\/([^/]+)\/$/i
+async function muMedia(s:Source,base:string){
+ const match=muPattern.exec(base)
+ const result=new Map<string,Record<string,string>>()
+ if(!match||s.yd&&!s.remote&&s.start&&!match[1].startsWith(s.start+'/'))return result
+ const root=match[1]+'MUOS/info/catalogue/'
+ const alt=muAliases.get(norm(match[2]))
+ let expected=root+match[2]+'/'
+ let paths:string[]
+ if(s.yd&&!s.remote){
+  let dir=match[1]
+  for(const name of ['MUOS','info','catalogue',match[2]]){
+   const dirs=(await s.list(dir)).filter(f=>f.type==='dir')
+   const f=dirs.find(f=>norm(f.name)===norm(name))||(alt&&norm(dir)===norm(root)?dirs.find(f=>norm(f.name)===norm(alt)):undefined)
+   if(!f)return result
+   dir=f.path+'/'
+  }
+  expected=dir
+  paths=await collectFolder(s,dir,true)
+ }else{
+  const catalogues=[...s.files.keys()].filter(p=>norm(p).startsWith(norm(root)))
+  paths=catalogues.filter(p=>norm(p).startsWith(norm(expected)))
+  if(!paths.length&&alt){
+   expected=root+alt+'/'
+   paths=catalogues.filter(p=>norm(p).startsWith(norm(expected)))
+  }
+ }
+ for(const p of paths){
+  const m=/^(box|preview|text|manual)\/([^/]+)\.(png|jpe?g|webp|txt|pdf)$/i.exec(p.slice(expected.length))
+  if(!m||!path(p))continue
+  const kind=norm(m[1]),ext=norm(m[3]),key=norm(m[2])
+  if(kind==='manual'?!['pdf','txt'].includes(ext):kind==='text'?ext!=='txt':['pdf','txt'].includes(ext))continue
+  if(!result.has(key))result.set(key,{})
+  result.get(key)![kind]=p
+ }
+ return result
+}
+
 const virtualList='@files'
 const fromFiles=(c:Candidate)=>leaf(c.xml)===virtualList
-const isList=(p:string)=>/^(miyoo)?gamelist\.xml$/i.test(leaf(p))
+const listRank=(p:string)=>['gamelist.xml','miyoogamelist.xml','gamelist.zip'].indexOf(norm(leaf(p)))
+const isList=(p:string)=>listRank(p)>=0
 const skipDir=/^(?:__macosx|bios|saves?|states?|cheats?|\.git|system volume information)$/i
-const artworkDir=/^(?:\.media|imgs|images?|covers?|boxart|screenshots?|videos?|manuals?|media|downloaded_images|downloaded_videos|marquees?|logos?|wheels?|fanart|titleshots?|cartridges?|mix|box|preview)$/i
-const playable=(p:string)=>path(p)===p&&!p.split('/').some(v=>v.startsWith('.')||skipDir.test(v)||artworkDir.test(v))&&
+const artworkDir=/^(?:\.media|imgs|images?|covers?|boxart|screenshots?|snaps?|thumbs?|thumbnails?|videos?|manuals?|media|downloaded_images|downloaded_videos|marquees?|logos?|wheels?|fanart|titleshots?|cartridges?|mix|box|preview)$/i
+const playable=(p:string)=>!isList(p)&&path(p)===p&&!p.split('/').some(v=>v.startsWith('.')||skipDir.test(v)||artworkDir.test(v))&&
  /\.(?:zip|7z|nes|unf|unif|fds|sfc|smc|gb|gbc|gba|gbx|sgb|md|mdx|smd|gen|bin|32x|sms|gg|sg|z64|n64|v64|nds|3ds|pce|ngp|ngc|ws|wsc|a26|a52|a78|lnx|j64|jag|vec|vb|col|int|rom|d64|t64|tap|tzx|z80|adf|dsk|chd|iso|cso|zso|pbp|m3u|gdi|ccd|cue|img|cdi|rvz|gcz|wbfs|wad|dol|gcm|nsp|xci|vpk|neo)$/i.test(p)
 const noGames=()=>t('Игры не найдены. Выберите папку с ROM или ZIP со сборником.','No games found. Choose a ROM folder or a collection ZIP.')
 function fileLists(paths:string[],base=''){
@@ -431,7 +541,7 @@ function fileLists(paths:string[],base=''){
  for(const p of paths){
   if(!p.startsWith(base)||path(p)!==p||p.split('/').some(v=>skipDir.test(v)))continue
   if(isList(p)){
-   if(!dirs.has(folder(p))||norm(leaf(p))==='gamelist.xml')dirs.set(folder(p),p)
+   if(!dirs.has(folder(p))||listRank(p)<listRank(dirs.get(folder(p))!))dirs.set(folder(p),p)
   }else if(playable(p))roots.add(folder(p))
  }
  const parents=(r:string,contains:(d:string)=>boolean)=>{
@@ -441,14 +551,24 @@ function fileLists(paths:string[],base=''){
   }
   return true
  }
- const raw=[...roots].filter(r=>!parents(r,d=>dirs.has(d)))
+ const detached=new Set([...dirs.values()].map(externalRoot).filter(Boolean).map(norm))
+ const raw=[...roots].filter(r=>!parents(r,d=>dirs.has(d)||detached.has(norm(d))))
  const known=/^(nes|snes|psx|ps[12p]|megadrive|genesis|gb[ac]?|n64|nds|arcade|mame|fbneo|dreamcast|saturn|sega32x|mastersystem|gamegear|segacd|pcengine|wii|gc)$/i
  const groups=new Set(raw.map(r=>{
+  const sys=/^((?:.*\/)?roms\/[^/]+\/)/i.exec(r)
+  if(sys&&sys[1].startsWith(base))return sys[1]
   const parts=r.slice(base.length).split('/'),i=parts.findIndex(v=>known.test(v))
   return i<0?base:base+parts.slice(0,i+1).join('/')+'/'
  }))
  // Never combine an XML catalogue with loose files from a sibling directory.
- const loose=dirs.size||groups.size>1?raw.filter(r=>!parents(r,d=>d!==r&&roots.has(d))):[...groups]
+ const loose=[...new Set(raw.map(r=>{
+  const sys=/^((?:.*\/)?roms\/[^/]+\/)/i.exec(r)?.[1]
+  if(sys&&sys.startsWith(base))return sys
+  if(!dirs.size&&groups.size<=1)return [...groups][0]
+  let first=r
+  parents(r,d=>{if(roots.has(d))first=d;return false})
+  return first
+ }))]
  return [...dirs.values(),...loose.map(d=>d+virtualList)]
 }
 async function collectFolder(s:Source,base:string,withArt:boolean){
@@ -470,21 +590,64 @@ async function collectFolder(s:Source,base:string,withArt:boolean){
  }
  return paths
 }
-type FileRow={size?:number,path:string,name:string,assets:Record<string,string>,signature:number}
+type FileRow={description?:string,size?:number,path:string,name:string,assets:Record<string,string>,signature:number}
 async function filesAsGames(s:Source,c:Candidate):Promise<FileRow[]>{
  const base=folder(c.xml)
  const paths=(s.yd&&!s.remote?await collectFolder(s,base,true):[...s.files.keys()])
   .filter(p=>p.startsWith(base)&&path(p)===p).map(p=>p.slice(base.length))
  const nested=paths.filter(isList).map(folder).filter(Boolean)
  const candidates=paths.filter(p=>playable(p)&&!nested.some(d=>p.startsWith(d)))
- const linked=new Set<string>(),art=new Map<string,Record<string,string>>(),names=new Map<string,number>()
+ const linked=new Set<string>()
+ const rename=new Map<string,string>(),mu=await muMedia(s,base)
+ for(const p of paths.filter(p=>norm(leaf(p))==='map.txt'&&!artworkDir.test(leaf(folder(p).slice(0,-1))))){
+  for(const [file,title] of await readNames(s,base+p))rename.set(norm(folder(p))+file,title)
+ }
+ const {names,art,stem}=indexArtwork(paths.filter(p=>!nested.some(d=>p.startsWith(d))),candidates)
+ const descriptors=candidates.filter(isDescriptor)
+ for(let i=0;i<descriptors.length;i+=3)await Promise.all(descriptors.slice(i,i+3).map(async p=>{
+  try{
+   for(const f of await discRefs(s,base+p))if(path(f))linked.add(folder(p)+path(f))
+  }catch{ s.signal.throwIfAborted() }
+ }))
+ const rows:FileRow[]=[]
+ for(const p of candidates){
+  const mapped=rename.get(norm(p))
+  if(linked.has(p)||mapped?.startsWith('.'))continue
+  const item=await s.lookup(base+p),name=mapped||leaf(p).replace(/\.[^.]+$/,'')
+  const unique=names.get(stem(p))===1
+  const assets={...art.get(unique?stem(p):norm(folder(p))+stem(p))}
+  const extras=unique?mu.get(stem(p)):undefined
+  if(extras){
+   for(const [role,k] of [['box','boxart'],['preview','screenshot'],['manual','manual']]){
+    const target=extras[role]
+    if(!target)continue
+    const alias='media/'+role+'/'+leaf(target)
+    s.aliases.set(base+alias,target)
+    assets[k]=alias
+   }
+  }
+  const fingerprint=item&&'crc' in item?item.crc:item?.md5||''
+  const parts:unknown[]=[p,item?.size,fingerprint,Object.entries(assets).sort()]
+  if(mapped)parts.push(mapped)
+  if(extras)for(const name of Object.values(extras).sort()){
+   const f=await s.lookup(name)
+   parts.push(name,f?.size,f&&'crc' in f?f.crc:f?.md5)
+  }
+  rows.push({size:item?.size,path:p,name,assets,description:extras?.text,signature:hashText(JSON.stringify(parts))})
+ }
+ if(!rows.length)fail(noGames())
+ return rows
+}
+function indexArtwork(paths:string[],candidates:string[]){
+ const art=new Map<string,Record<string,string>>(),names=new Map<string,number>()
  const stem=(p:string)=>norm(leaf(p).replace(/\.[^.]+$/,''))
  for(const p of candidates)names.set(stem(p),(names.get(stem(p))||0)+1)
  for(const p of paths){
-  if(!/\.(png|jpe?g|webp|gif|avif|mp4|webm|mkv|avi|pdf)$/i.test(p)||p.includes('__MACOSX/'))continue
+  if(!/\.(png|jpe?g|webp|gif|bmp|avif|mp4|webm|mkv|avi|pdf)$/i.test(p)||p.includes('__MACOSX/')||/(^|\/)muos\/info\//i.test(p)||!path(p))continue
   const dirs=folder(p).split('/').filter(Boolean)
-  const suffix=stem(p).match(/[-_.](image|thumbnail|boxart|box|cover|screenshot|marquee|wheel|logo|title(?:shot)?|fanart|video|manual|cartridge|mix)$/)
-  const role=suffix?.[1]||norm(dirs.at(-1)||'').replace(/s$/,'')
+  const suffix=stem(p).match(/[-_.](image|thumb|thumbnail|boxart|box|cover|snap|screenshot|marquee|wheel|logo|title(?:shot)?|fanart|video|manual|cartridge|mix)$/)
+  const rawRole=suffix?.[1]||norm(dirs.at(-1)||'').replace(/s$/,'')
+  const role=rawRole==='thumb'?'thumbnail':rawRole==='snap'?'screenshot':rawRole==='downloaded_image'?'image':rawRole
   const k=/\.pdf$/i.test(p)?'manual':/\.(mp4|webm|avi|mkv)$/i.test(p)?'video':
    /^(boxart|box|cover)$/.test(role)?'boxart':/^(screenshot|preview)$/.test(role)?'screenshot':
    /^(wheel|logo)$/.test(role)?'wheel':role==='title'?'titleshot':
@@ -495,24 +658,8 @@ async function filesAsGames(s:Source,c:Candidate):Promise<FileRow[]>{
   if(!art.has(key))art.set(key,{})
   art.get(key)![k]??=p
  }
- const descriptors=candidates.filter(isDescriptor)
- for(let i=0;i<descriptors.length;i+=3)await Promise.all(descriptors.slice(i,i+3).map(async p=>{
-  try{
-   for(const f of await discRefs(s,base+p))if(path(f))linked.add(folder(p)+path(f))
-  }catch{ s.signal.throwIfAborted() } // Keep unreadable entries visible for the download check.
- }))
- const rows:FileRow[]=[]
- for(const p of candidates){
-  if(linked.has(p))continue
-  const item=await s.lookup(base+p),name=leaf(p).replace(/\.[^.]+$/,'')
-  const assets=art.get(names.get(stem(p))===1?stem(p):norm(folder(p))+stem(p))||{}
-  const fingerprint=item&&'crc' in item?item.crc:item?.md5||''
-  rows.push({size:item?.size,path:p,name,assets,signature:hashText(JSON.stringify([p,item?.size,fingerprint,Object.entries(assets).sort()]))})
- }
- if(!rows.length)fail(noGames())
- return rows
+ return {names,art,stem}
 }
-
 function hashText(text:string){
  let hash=0
  for(const c of text)hash=(Math.imul(hash,31)+c.charCodeAt(0))|0
@@ -676,7 +823,7 @@ async function storePicture(key:string[],version:string,blob:Blob){
  })
  if(over)void prunePictures()
 }
-function pictureVersions(s:Source,c:Candidate,games:Game[]){
+function pictureVersions(s:Source,c:Candidate,games:Game[],base:string){
  const versions=new Map<string,string>()
  if(c.localFile)return versions
  for(const game of games){
@@ -685,8 +832,8 @@ function pictureVersions(s:Source,c:Candidate,games:Game[]){
    if(!media.includes(node.tagName)||['video','manual','magazine','tips'].includes(node.tagName))continue
    const p=path(node.tagName==='maps'?node.querySelector('map')?.getAttribute('path')||'':node.textContent||'')
    if(!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(p))continue
-   const full=folder(c.xml)+p,item=s.files.get(full)
-   versions.set(full,[revision,item?.md5,s.remote?.lookup(full)?.crc,item?.size].join('/'))
+   const full=base+p,item=s.files.get(s.aliases.get(full)||full)
+   versions.set(full,[revision,item?.md5,s.remote?.lookup(s.aliases.get(full)||full)?.crc,item?.size].join('/'))
   }
  }
  void prunePictures(id(c),versions)
@@ -837,7 +984,7 @@ const parsedLists=new Map<string,{raw:string,revision?:string,data:ReturnType<ty
 async function readList(s:Source,c:Candidate){
  const key=id(c),cached=parsedLists.get(key)
  const revision=s.ia?s.files.get(c.xml)?.md5:undefined
- const raw=revision&&cached?.revision===revision?cached.raw:await s.read(c.xml)
+ const raw=revision&&cached?.revision===revision?cached.raw:await readGameXML(s,c.xml)
  s.signal.throwIfAborted()
  const data=cached?.raw===raw?cached.data:parse(raw)
  parsedLists.delete(key)
@@ -1192,7 +1339,7 @@ async function shelfCover(img:HTMLImageElement,page:Shelf){
   return
  }
  const label=img.closest('.card')!.querySelector('small')!
- const description=grid?'':gameDescription(game)
+ const description=grid?'':await readDescription(cat,game).catch(()=>'')
  if(description){
   const summary=document.createElement('span')
   summary.className='rom-desc'
@@ -1235,9 +1382,95 @@ async function openPick(g:Pick){
   if(!sig.aborted&&page===shelf)errorPopup(e)
  }
 }
+function nextFolder(xml:string){
+ const dir=folder(xml)
+ return /(?:^|\/)roms\/(.+)\/$/i.exec(dir)?.[1]||leaf(dir.slice(0,-1))
+}
+function exportNext(l:Playlist){
+ const sources=new Map(l.games.map(g=>[sourceKey(g),g]))
+ popup('NextUI · '+l.name,'<p>'+t('Проверьте папки внутри Roms на карте памяти. Поместите скачанный TXT в Collections.','Check folder names under Roms on the SD card. Place the TXT in Collections.')+'</p><form class="book-picker" id="next-folders">'+[...sources.values()].map(g=>'<label>'+h(sourceTitle(g))+'<input class="full" required value="'+h(nextFolder(g.xml)||sourceTitle(g))+'"></label>').join('')+'<button class="primary">'+t('Скачать TXT','Download TXT')+'</button></form>')
+ el('#next-folders').onsubmit=e=>{
+  e.preventDefault()
+  const dirs=new Map([...sources.keys()].map((key,i)=>[key,modal.querySelectorAll('input')[i].value.trim()]))
+  const lines=l.games.map(g=>{
+   const dir=dirs.get(sourceKey(g))!
+   if(!dir||path(dir)!==dir||path(g.path)!==g.path)return ''
+   const disc=/\.m3u$/i.test(g.path)&&leaf(folder(g.path).slice(0,-1))!==fileStem(g.path)
+   return '/Roms/'+dir+'/'+(disc?folder(g.path)+fileStem(g.path)+'/'+leaf(g.path):g.path)
+  })
+  if(lines.includes('')||new Set(lines.map(norm)).size!==lines.length){
+   listWarning(t('Проверьте папки и совпадающие пути к играм.','Check folder names and duplicate game paths.'));return
+  }
+  saveBlob(new Blob([lines.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}),l.name.replace(/[\\/:*?"<>|]/g,'_')+'.txt')
+  cancel()
+ }
+}
+async function nextCollections(cat:Catalog){
+ const sig=busy(t('Ищем подборки','Looking for collections'))
+ try{
+  const c=cat.c,s=new Source(c.url,sig,c.zip,c.localFile)
+  s.remote=cat.s.remote;s.files=cat.s.files
+  const root=cat.base.match(/^((?:.*\/)?)roms\//i)?.[1]??(s.start?s.start+'/':'')
+  const publicBase=s.yd&&!s.remote&&s.start?s.start+'/':''
+  const prefix=root.startsWith(publicBase)?root:publicBase
+  const files=s.yd&&!s.remote?await collectFolder(s,prefix,false):[...s.files.keys()].filter(p=>p.startsWith(prefix))
+  const txt=files.filter(p=>/^collections\/[^/]+\.txt$/i.test(p.slice(prefix.length))&&norm(leaf(p))!=='map.txt'&&!!path(p))
+  const map=files.find(p=>norm(p.slice(prefix.length))==='collections/map.txt'&&!!path(p))
+  const names=map?await readNames(s,map):new Map<string,string>()
+  const title=(p:string)=>names.get(norm(leaf(p)))||fileStem(p)
+  const choices=txt.filter(p=>!title(p).startsWith('.'))
+  sig.throwIfAborted()
+  popup('NextUI Collections','<p>'+t('Выберите подборку из сборника или TXT с устройства. Игры сопоставляются по путям внутри Roms.','Choose a collection or a local TXT. Games are matched by path under Roms.')+'</p><div class="book-picker">'+choices.map((p,i)=>'<button data-next="'+i+'">'+h(title(p))+'</button>').join('')+'<input class="full" type="file" accept=".txt" id="next-file"></div>')
+  async function load(name:string,read:()=>Promise<string>){
+   try{
+    modal.querySelector('.book-picker')!.innerHTML=icon('loader-circle')
+    const lines=(await read()).replace(/^\uFEFF/,'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+    const paths=lines.map(line=>path(line.replace(/^\/Roms\//i,'')))
+    if(!lines.length||lines.length>20000||lines.some((line,i)=>!/^\/Roms\//i.test(line)||!paths[i]))throw Error()
+    const lookup=new Map<string,Pick|null>(),wanted=new Set(paths.map(norm))
+    const directories=new Set<string>()
+    for(const p of paths){
+     const parts=p.split('/')
+     if(p.length>8192||parts.length>64)throw Error()
+     for(let i=1;i<parts.length;i++)directories.add(norm(parts.slice(0,i).join('/')))
+    }
+    const candidates=new Set([c.xml,...fileLists(files,prefix)])
+    for(const xml of candidates){
+     const dir=nextFolder(xml)
+     if(!dir||!directories.has(norm(dir)))continue
+     const item={...c,xml}
+     const other=xml===c.xml?cat:{...await scan(s,item),title:dir}
+     for(const g of other.games){
+      const key=norm(dir+'/'+g.path)
+      if(wanted.has(key))lookup.set(key,lookup.has(key)?null:toPick(other,g))
+     }
+    }
+    const games=paths.map(p=>lookup.get(norm(p))).filter((g):g is Pick=>!!g)
+    sig.throwIfAborted()
+    if(!games.length){errorPopup(Error(t('Пути не совпали с играми сборника.','No paths matched the collection.')));return}
+    const l={name:name.trim().slice(0,80)||'NextUI',games:mergeGames([],games)}
+    transferLists([l],true)
+    if(games.length<lines.length)listWarning(t('Пропущено путей без точного совпадения: ','Unmatched paths skipped: ')+(lines.length-games.length))
+   }catch{if(!sig.aborted)errorPopup(Error(t('Проверьте формат TXT и доступность исходных игр.','Check TXT format and source availability.')))}
+  }
+  modal.querySelectorAll<HTMLButtonElement>('[data-next]').forEach((b,i)=>b.onclick=()=>load(title(choices[i]),()=>readSmall(s,choices[i],2*MiB)))
+  const input=el<HTMLInputElement>('#next-file')
+  input.onchange=()=>{
+   const f=input.files?.[0]
+   if(!f)return
+   if(f.size>2*MiB){listWarning(t('Допустимо до 2 МБ','Maximum 2 MB'));return}
+   void load(fileStem(f.name),()=>f.text())
+  }
+ }catch(e){if(!sig.aborted)errorPopup(e)}
+}
+
 function editPlaylist(i:number){
  const l=lists[i]
  popup(t('Настройки подборки','Playlist settings'),'<form class="book-picker" id="rename-list"><label>'+t('Название','Name')+'<input class="full" maxlength="80" required value="'+h(l.name)+'"></label><small>'+count(l.games.length)+'</small><div class="actions"><button type="button" id="remove-list">'+icon('trash-2')+t('Удалить','Delete')+'</button><button class="primary">'+t('Сохранить','Save')+'</button></div></form>')
+ if(l.games.length){
+  el('#rename-list').insertAdjacentHTML('beforeend','<button type="button" id="next-export">'+icon('download')+'NextUI Collections · TXT</button>')
+  el('#next-export').onclick=()=>exportNext(l)
+ }
  el('#rename-list').onsubmit=e=>{
   e.preventDefault()
   const name=el<HTMLInputElement>('#rename-list input').value.trim()
@@ -1264,7 +1497,7 @@ function viewList(i:number,redraw=false){
  if(!redraw)history.pushState({playlist:true},'')
  chrome();app.className='container catalog shelf';document.body.classList.add('inCatalog')
  app.innerHTML='<button class="back" data-a="back">'+icon('arrow-left')+listTitle()+'</button>'+
- '<div class="heading"><h2>'+h(lists[i].name)+'</h2><span></span><div class="tools">'+btn('reload-list','refresh-cw',t('Обновить','Refresh'))+btn('edit-list:'+i,'settings-2',t('Редактировать','Edit'))+'</div></div>'+
+ '<div class="heading"><h2>'+h(lists[i].name)+'</h2><span></span><div class="tools">'+(lists[i].games.length?shareButton('list'):'')+btn('reload-list','refresh-cw',t('Обновить','Refresh'))+btn('edit-list:'+i,'settings-2',t('Редактировать','Edit'))+'</div></div>'+
  '<div class="filters"><div class="input">'+icon('search')+'<input type="search" id="q" placeholder="'+t('Поиск по играм','Search games')+'"></div>'+
  '<select id="origin" aria-label="'+t('Сборник','Collection')+'"></select>'+
  '<select id="sort" aria-label="'+t('Сортировка','Sort')+'"><option value="orig">'+t('По порядку','Date added')+'</option><option value="name">'+t('По названию','Name')+'</option></select>'+
@@ -1333,6 +1566,197 @@ function importLists(data:any):Playlist[]{
   })}
  })
 }
+const shareLabel=()=>t('Поделиться','Share')
+const shareButton=(type:string)=>btn('share-'+type,'link-2',shareLabel())
+const shareRoot=()=>location.origin+location.pathname+'#'
+function packedLink(data:object){
+ const bytes=fflate.deflateSync(new TextEncoder().encode(JSON.stringify(data)))
+ if(bytes.length>1470)return ''
+ return shareRoot()+'s/'+btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+}
+function shortLink(c:Candidate,g?:Game){
+ const q=new URLSearchParams()
+ const key=/^https:\/\/disk\.yandex\.ru\/d\/([\w-]+(?:\/[^?#]*)?)$/.exec(c.url)?.[1]
+ const item=/^https:\/\/archive\.org\/details\/([\w.-]+)$/.exec(c.url)?.[1]
+ const route=key?'y/'+key:item?'a/'+item:'z/'+encodeURIComponent(c.url)
+ const start=new Source(c.url,new AbortController().signal).start
+ const usual=(start&&!c.remoteZip?start+'/':'')+'gamelist.xml'
+ if(c.xml!==usual)q.set('l',c.xml)
+ if(c.zip)q.set('z',c.zip)
+ if(c.remoteZip)q.set('r','1')
+ if(g){
+  const token=gameToken(g.path)
+  const unique=encodeURIComponent(g.path).length>24&&currentCatalog()?.games.filter(other=>gameToken(other.path)===token).length===1
+  if(unique)q.set('i',token)
+  else q.set('g',g.path)
+ }
+ const args=q.toString()
+ return shareRoot()+route+(args?'?'+args:'')
+}
+function gameToken(p:string){
+ let a=2166136261,b=5381
+ for(let i=0;i<p.length;i++){
+  a=Math.imul(a^p.charCodeAt(i),16777619)
+  b=Math.imul(b,33)^p.charCodeAt(i)
+ }
+ return (a>>>0).toString(36)+'-'+(b>>>0).toString(36)
+}
+function publishedLink(url:string){
+ const key=/^https:\/\/disk\.yandex\.ru\/d\/([\w-]+)$/.exec(url)?.[1]
+ return shareRoot()+(key?'p/'+key:'j/'+encodeURIComponent(url))
+}
+function decodeShare(raw:string){
+ if(raw.startsWith('ssc1='))return JSON.parse(decodeURIComponent(raw.slice(5)))
+ const [route,args]=raw.split('?'),kind=route.slice(0,1),key=route.slice(2)
+ if(!key||route[1]!=='/'||raw.split('?').length>2)throw Error()
+ if(kind==='s'){
+  if(key.length>2000||!/^[\w-]+$/.test(key))throw Error()
+  const buf=Uint8Array.from(atob(key.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+  const result=fflate.inflateSync(buf,{out:new Uint8Array(256*1024+1)})
+  if(result.length>256*1024)throw Error()
+  const data=JSON.parse(new TextDecoder().decode(result))
+  if(data?.format!=='ssc-playlists-1')throw Error()
+  return data
+ }
+ if(kind==='j')return {published:decodeURIComponent(key)}
+ if(kind==='p'&&/^[\w-]+$/.test(key))return {published:'https://disk.yandex.ru/d/'+key}
+ const q=new URLSearchParams(args)
+ let url=''
+ if(kind==='y'&&/^[\w-]+(?:\/.*)?$/.test(key))url='https://disk.yandex.ru/d/'+key
+ else if(kind==='a'&&/^[\w.-]+$/.test(key))url='https://archive.org/details/'+key
+ else if(kind==='z')url=decodeURIComponent(key)
+ else throw Error()
+ const src=new Source(url,new AbortController().signal),remoteZip=q.get('r')==='1'
+ const xml=q.get('l')??((src.start&&!remoteZip?src.start+'/':'')+'gamelist.xml')
+ const token=q.get('i')??undefined
+ if(token!==undefined&&(!/^[a-z0-9]+-[a-z0-9]+$/.test(token)||q.has('g')))throw Error()
+ return {url,xml,zip:q.get('z')||'',remoteZip,path:q.get('g')??undefined,token}
+}
+
+const badShare=()=>t('Некорректная ссылка или файл подборки','Invalid shared link or playlist file')
+function shareDialog(c?:Candidate,g?:Game,l?:Playlist){
+ const d=document.createElement('dialog')
+ d.setAttribute('aria-labelledby','share-heading')
+ const local=l?.games.some(p=>!p.url)
+ const packet=l?{format:'ssc-playlists-1',lists:[l]}:undefined
+ const file=packet?new Blob([JSON.stringify(packet)],{type:'application/json'}):undefined
+ let link=''
+ if(c)link=shortLink(c,g)
+ if(packet&&!local&&file!.size<=256*1024){
+  const short=packedLink(packet)
+  if(short.length<=2000)link=short
+ }
+ if(link.length>32768){say(badShare());return}
+ const publish=l&&!local&&file!.size<=8*MiB
+ d.innerHTML=`<div class="section"><h3 id="share-heading">${shareLabel()}</h3><button class="square" aria-label="${t('Закрыть','Close')}">${icon('x')}</button></div>
+ <p>${h(l?.name||g?.name||cur?.title)}</p>
+ <div class="book-picker">
+ <small>${local?t('Для локальных игр получателю понадобится тот же ZIP. Передайте подборку файлом.','Local games require the same ZIP. Send the playlist file.'):t('Получатель увидит адреса источников. Передавайте только публичные ссылки.','Recipients can see source URLs. Only share public links.')}</small>
+ <div id="share-output" ${link?'':'hidden'}><input class="full" readonly aria-label="${shareLabel()}"><div class="actions"><button id="copy-share" class="primary">${t('Копировать ссылку','Copy link')}</button>${typeof navigator.share==='function'?'<button id="native-share">'+shareLabel()+'</button>':''}</div></div>
+ ${file&&file.size<=8*MiB?'<button id="share-file">'+icon('download')+t('Скачать JSON','Download JSON')+'</button>':''}
+ ${file&&file.size>8*MiB?t('Подборка больше 8 МБ. Разделите её на части.','Playlist exceeds 8 MB. Split it into parts.') :''}
+ ${publish?`<details ${link?'':'open'}><summary>${t('Ссылка на опубликованный JSON','Link to published JSON')}</summary>
+ <p>${t('Разместите скачанный JSON на Яндекс Диске и вставьте публичную ссылку на файл. Подойдёт и прямой HTTPS-адрес с разрешённым CORS.','Publish the downloaded JSON on Yandex Disk and paste the public file link, or use a direct HTTPS URL with CORS enabled.')}</p>
+ <input type="url" class="full" placeholder="https://" aria-label="JSON URL"><button id="make-share" class="full">${t('Создать ссылку','Create link')}</button></details>`:''}
+ <small role="status"></small></div>`
+ document.body.append(d)
+ const out=d.querySelector<HTMLInputElement>('input[readonly]')!,notice=d.querySelector('small[role]')!
+ out.value=link
+ d.querySelector('button')!.onclick=()=>d.close()
+ d.onclose=()=>d.remove()
+ d.querySelector<HTMLButtonElement>('#copy-share')!.onclick=async()=>{
+  try{await navigator.clipboard.writeText(out.value);notice.textContent=t('Ссылка скопирована','Link copied')}
+  catch{out.focus();out.select();notice.textContent=t('Скопируйте выделенную ссылку','Copy the selected link')}
+ }
+ const native=d.querySelector<HTMLButtonElement>('#native-share')
+ if(native)native.onclick=async()=>{try{await navigator.share({url:out.value})}catch(e){if((e as Error).name!=='AbortError')notice.textContent=errorText(e)}}
+ const save=d.querySelector<HTMLButtonElement>('#share-file')
+ if(save&&file)save.onclick=()=>saveBlob(file,'Save-Sync-Playlists.json')
+ if(publish)d.querySelector<HTMLButtonElement>('#make-share')!.onclick=()=>{
+  const url=d.querySelector<HTMLInputElement>('input[type=url]')!.value.trim()
+  try{
+   checkPublished(url)
+   const next=publishedLink(url)
+   if(next.length>32768)throw Error()
+   out.value=next;out.parentElement!.hidden=false;notice.textContent='';out.focus()
+  }catch{notice.textContent=badShare()}
+ }
+ d.showModal()
+}
+function checkPublished(url:string){
+ if(typeof url!=='string'||url.length>8192)throw Error()
+ const u=new URL(url)
+ if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error()
+ return u
+}
+function receiveLists(packet:any){
+ if(packet?.format!=='ssc-playlists-1'||packet.lists?.length!==1)throw Error()
+ const [l]=importLists(packet.lists)
+ if(!l.games.length||l.games.some(g=>!g.url))throw Error()
+ const hosts=[...new Set(l.games.map(g=>new URL(g.url).hostname))]
+ popup(l.name,'<p>'+count(l.games.length)+' · '+h(hosts.join(', '))+'</p><small>'+t('Сохранить отдельную копию и загрузить данные игр из указанных источников?','Save a separate copy and load game data from the listed sources?')+'</small><button class="full primary" id="accept-share">'+t('Сохранить и открыть','Save and open')+'</button>')
+ el('#accept-share').onclick=()=>{
+  let name=l.name
+  for(let n=2;lists.some(item=>norm(item.name)===norm(name));n++){
+   const suffix=' ('+n+')';name=l.name.slice(0,80-suffix.length)+suffix
+  }
+  if(persistLists([...lists,{name,games:mergeGames([],l.games)}])){cancel();viewList(lists.length-1)}
+ }
+}
+async function publishedList(url:string){
+ const signal=busy(t('Читаем подборку','Reading playlist'))
+ try{
+  let direct=url
+  if(isYD(url)){
+   const s=new Source(url,signal)
+   const q=new URLSearchParams({public_key:s.key})
+   if(s.start)q.set('path','/'+s.start)
+   direct=(await s.json(api+'/download?'+q)).href
+   checkPublished(direct)
+  }
+  const response=await request(direct,signal),reader=response.body?.getReader()
+  if(!reader)throw Error()
+  const chunks:Uint8Array<ArrayBuffer>[]=[],max=8*MiB
+  let size=0
+  for(;;){
+   const {done,value}=await reader.read()
+   if(done)break
+   if((size+=value.length)>max){await reader.cancel();throw Error()}
+   chunks.push(new Uint8Array(value))
+  }
+  const json=await new Blob(chunks).text()
+  signal.throwIfAborted();receiveLists(JSON.parse(json))
+ }catch{if(!signal.aborted)errorPopup(Error(t('Проверьте доступ к JSON, формат подборки и размер до 8 МБ.','Check JSON access, playlist format and the 8 MB limit.')))}
+}
+function sharedRoute(){
+ if(!/^#(?:ssc1=|[yazpsj]\/)/.test(location.hash))return
+ const raw=location.hash.slice(1)
+ history.replaceState(history.state,'',location.pathname+location.search)
+ receiveLink(raw)
+}
+function receiveLink(raw:string){
+ try{
+  if(raw.length>32768)throw Error()
+  const data=decodeShare(raw)
+  if(data.format)return receiveLists(data)
+  if(data.published){
+   const u=checkPublished(data.published)
+   popup(t('Открыть подборку?','Open playlist?'),'<p>'+h(u.href)+'</p><button class="full primary" id="read-share">'+t('Проверить файл','Check file')+'</button>')
+   el('#read-share').onclick=()=>void publishedList(u.href)
+   return
+  }
+  const {url,xml,zip,remoteZip,path:p}=data
+  if(!url||p!==undefined&&(!p||typeof p!=='string'))throw Error()
+  importLists([{name:'link',games:[{url,xml,zip,remoteZip,path:p??'index',title:'',name:''}]}])
+  const open=()=>void openURL(url,{url,xml,zip,remoteZip},undefined,p,raw.startsWith('ssc1=')?undefined:data.token)
+  if(isIA(url)||isYD(url))open()
+  else{
+   popup(t('Открыть внешний ZIP?','Open external ZIP?'),'<p>'+h(url)+'</p><button class="full primary" id="read-share">'+t('Открыть','Open')+'</button>')
+   el('#read-share').onclick=open
+  }
+ }catch{errorPopup(Error(badShare()))}
+}
+
 function transferLists(data:Playlist[],incoming=false){
  const action=incoming?t('Импортировать','Import'):t('Экспортировать','Export')
  popup(listTitle(),'<div class="book-picker"><small>'+ (incoming?t('Одноимённые подборки объединятся.','Matching playlists will be merged.'):t('В файл попадут ссылки на сборники и пути к играм.','The file includes collection URLs and game paths.'))+
@@ -1378,7 +1802,12 @@ function home(){
  ${saved.length?'':`<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники','Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.','Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <section id="playlists">${listTiles()}</section>
  <details><summary>${t('Какие ссылки подойдут?','Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP. Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.','Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link. Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`
- el<HTMLFormElement>('#open').onsubmit=e=>{e.preventDefault();openURL(el<HTMLInputElement>('#url').value.trim())}
+ el<HTMLFormElement>('#open').onsubmit=e=>{e.preventDefault()
+  const url=el<HTMLInputElement>('#url').value.trim()
+  const prefix=shareRoot()
+  if(url.startsWith(prefix))receiveLink(url.slice(prefix.length))
+  else void openURL(url)
+ }
  const chooser=el<HTMLInputElement>('#local-zip')
  chooser.onchange=()=>{
   const file=chooser.files?.[0];chooser.value=''
@@ -1437,7 +1866,7 @@ modal.addEventListener('click',e=>{
  if(e.detail>0&&startedOutside&&outsideGameDialog(e))cancel()
 })
 function errorPopup(e:unknown){popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
-async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string){
+async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string){
  choices=[]
  const sig=busy(localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
  try{
@@ -1452,9 +1881,10 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
    choices=candidates
    popup(t('Выберите каталог','Choose catalog'),choices.map((c,i)=>`<button class="choice" data-a="choose:${i}">${icon('folder-open')}${h((c.zip?c.zip+'/':'')+(fromFiles(c)?folder(c.xml)+t('По файлам','From files'):c.xml))}</button>`).join(''));return
   }
-  await enter(s,candidates[0],sig,focusPath)
-  if(focusPath&&cur){
-   const g=cur.games.find(g=>g.path===focusPath)
+  await enter(s,candidates[0],sig,focusPath||token)
+  if((focusPath||token)&&cur){
+   const hits=cur.games.filter(g=>token?gameToken(g.path)===token:g.path===focusPath)
+   const g=hits.length===1?hits[0]:undefined
    if(g)showGame(g)
    else say(t('Игра больше не найдена в сборнике','Game no longer in this collection'))
   }
@@ -1476,12 +1906,28 @@ function snapshot(s:Saved,games:Game[],ack=false,alert=false){
  return committed
 }
 async function scan(s:Source,c:Candidate){
- const base=folder(c.xml)
+ const base=await catalogBase(s,c)
  const rows=fromFiles(c)?await filesAsGames(s,c):undefined
- const data=rows?parse('<gameList>'+rows.map(r=>'<game><path>'+h(r.path)+'</path><name>'+h(r.name)+'</name>'+
+ let data=rows?parse('<gameList>'+rows.map(r=>'<game><path>'+h(r.path)+'</path><name>'+h(r.name)+'</name>'+
   Object.entries(r.assets).map(([k,v])=>'<'+k+'>'+h(v)+'</'+k+'>').join('')+'</game>').join('')+'</gameList>'):await readList(s,c)
+ if(!rows&&(s.ia||s.remote)){
+  // Keep the XML as the authority for membership and change detection.
+  const paths=[...s.files.keys()].filter(p=>p.startsWith(base)).map(p=>p.slice(base.length))
+  const nested=paths.filter(isList).map(folder).filter(Boolean)
+  const {art,names,stem}=indexArtwork(paths.filter(p=>!nested.some(d=>p.startsWith(d))),data.games.map(g=>g.path))
+  data={...data,games:data.games.map(g=>{
+   const assets=art.get(names.get(stem(g.path))===1?stem(g.path):norm(folder(g.path))+stem(g.path))
+   if(!assets||Object.keys(assets).every(k=>g.node.querySelector(k)))return g
+   const node=g.node.cloneNode(true) as Element
+   for(const [kind,value] of Object.entries(assets)){
+    if(node.querySelector(kind))continue
+    const tag=node.ownerDocument.createElement(kind);tag.textContent='./'+value;node.append(tag)
+   }
+   return {...g,node,signature:hashText(g.node.textContent||''),cover:g.cover||assets.image||assets.boxart||assets.thumbnail||assets.screenshot||''}
+  })}
+ }
  if(rows)for(const [i,g] of data.games.entries()){
-  g.signature=rows[i].signature
+  g.signature=rows[i].signature;g.description=rows[i].description
   if(!isDescriptor(g.path))g.size=rows[i].size
  }
  if(s.ia||s.remote){
@@ -1494,7 +1940,7 @@ async function scan(s:Source,c:Candidate){
   })
  }
  if(!data.games.length)fail(t('Нет видимых игр в списке','No visible games in the list'))
- return {...data,base,s,c,versions:pictureVersions(s,c,data.games)}
+ return {...data,base,s,c,versions:pictureVersions(s,c,data.games,base)}
 }
 async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  el('#status').textContent=fromFiles(c)?t('Собираем список игр…','Building game list…'):t('Читаем список игр…','Reading game list…')
@@ -1537,7 +1983,7 @@ function catalog(){
  const filters=gameFilters(games,genres)
  app.innerHTML=`<button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>
  <div class="heading"><h2>${h(title)}</h2><span>${count(games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
- <div class="tools">${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
+ <div class="tools">${local?'':shareButton('book')}${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
  ${news||removed?`<div class="actions">${removed?`<span>${t('Удалено','Removed')}: ${removed}</span>`:''}${news?`<button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button>`:''}<button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
  <div class="filters game-filters">
  <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${t('Поиск по играм','Search games')}" value="${h(search)}" placeholder="${t('Поиск по играм','Search games')}"></div>
@@ -1546,6 +1992,10 @@ function catalog(){
  <div class="filter-order">${filters.last}
  <div class="views">${btn('list','list',t('Список','List'),!grid?'active':'')}${btn('grid','layout-grid',t('Плитка','Grid'),grid?'active':'')}</div></div>
  </div><div id="games"></div><div id="bar"></div>`
+ if(/(?:^|\/)roms\//i.test(cur.base)||fromFiles(c)){
+  el('#bar').insertAdjacentHTML('beforebegin','<details><summary>NextUI Collections</summary><button id="next-import">'+t('Импорт подборки','Import playlist')+'</button></details>')
+  el('#next-import').onclick=()=>{if(cur)void nextCollections(cur)}
+ }
  bindFilters()
  el<HTMLSelectElement>('#sort').value=sort
  el<HTMLSelectElement>('#sort').onchange=e=>{sort=(e.target as HTMLSelectElement).value;if(cur)write('order.'+id(cur.c),sort);render()}
@@ -1664,6 +2114,16 @@ function more(step=45){
   const desc=grid?'':field(g.node,'desc')
   row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc?`<span class="rom-desc">${h(desc)}</span>`:''}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em class="game-mark ${g.mark==='new'?'mark-new':'mark-updated'}">${g.mark==='new'?t('Новое','New'):t('Обновлено','Updated')}</em>`:''}`
   const img=row.querySelector('img');if(img)observer.observe(img)
+  if(cur&&!grid&&!desc&&g.description){
+   const cat=cur,summary=document.createElement('span')
+   summary.className='rom-desc';row.querySelector('.caption')!.append(summary)
+   const observer=new IntersectionObserver(entries=>{
+    if(!entries.some(e=>e.isIntersecting))return
+    observer.disconnect()
+    void readDescription(cat,g).then(text=>summary.textContent=text).catch(()=>{})
+   })
+   observer.observe(row)
+  }
   if(cur)markPlaylist(row.querySelector<HTMLElement>('.caption b')!,cur.c,g)
   if(cur&&needsSize(g))sizeObserver.observe(row.querySelector('[data-rom]')!)
   frag.append(row)
@@ -1929,6 +2389,11 @@ function showGame(g:Game,openManual=false){
   button.dataset.a='remove-current';button.textContent=t('Убрать из подборки','Remove from playlist')
  }
  if(cur){
+  if(g.description){
+   const box=el('.game-info .desc')
+   void readDescription(cur,g).then(text=>box.textContent=text).catch(()=>{})
+  }
+  if(!cur.c.localFile)el('#modal-title').insertAdjacentHTML('afterend',shareButton('game'))
   const picked=inPlaylist(cur.c,g)
   el('#modal-title').insertAdjacentHTML('afterend',btn('pick-one','star',addTitle(),picked?'active':''))
  }
@@ -2095,6 +2560,22 @@ const muosCatalogues=['Nintendo NES - Famicom','Nintendo SNES - SFC','Nintendo G
  'Nintendo Game Boy Advance','Nintendo N64','Nintendo DS','Nintendo Famicom Disk System',
  'Sega Mega Drive - Genesis','Sega Saturn','Sega SG-1000','Sony PlayStation','SNK Neo Geo']
 const fileStem=(p:string)=>leaf(p).replace(/\.[^.]+$/,'')
+const descriptions=new WeakMap<Game,Promise<string>>()
+function readDescription(cat:Catalog,g:Game,signal=cat.s.signal):Promise<string>{
+ if(!g.description||gameDescription(g))return Promise.resolve(gameDescription(g))
+ const prior=descriptions.get(g)
+ if(prior)return prior
+ const load=async()=>{
+  const text=(await boundedData(await cat.s.retrieve(g.description!,signal,256*1024),256*1024)).text()
+  const tag=g.node.ownerDocument.createElement('desc')
+  tag.textContent=(await text).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').trim()
+  g.node.append(tag)
+  return tag.textContent
+ }
+ const task=load().catch(e=>{descriptions.delete(g);throw e})
+ descriptions.set(g,task)
+ return task
+}
 const gameDescription=(g:Game)=>g.node.querySelector('desc')?.textContent?.trim()||''
 function safeCatalogue(s:string){
  return Boolean(s&&s.length<=100&&!/[<>:"/\\|?*\x00-\x1f]/.test(s)&&!/[. ]$/.test(s)&&
@@ -2210,7 +2691,7 @@ function download(games:Game[]){
   const preferred=read<string>('art.'+p,'auto')
   art.value=available.includes(preferred)?preferred:'auto'
   art.parentElement!.hidden=p==='universal'||available.length<2
-  const keys=profileKinds(p).filter(k=>(k==='description'?games.some(g=>gameDescription(g)):sources.some(s=>resolveMedia(s,p,art.value,k).length)))
+  const keys=profileKinds(p).filter(k=>(k==='description'?games.some(g=>g.description||gameDescription(g)):sources.some(s=>resolveMedia(s,p,art.value,k).length)))
   const paired=keys.includes('wheel')&&keys.includes('marquee')&&sources.every(s=>
    resolveMedia(s,p,art.value,'wheel')[0]===resolveMedia(s,p,art.value,'marquee')[0])
   const group=(k:string)=>paired&&k==='marquee'?['marquee','wheel']:[k]
@@ -2327,7 +2808,7 @@ function filePlanner(cat:Catalog,profile:string,signal:AbortSignal,estimate:bool
  const miyoo=usesMiyooList(profile),outputName=listName(profile)
  const origins=new Map<string,string>(),files=new Map<string,Planned>(),visiting=new Set<string>()
  const s=estimate?cat.s:new Source(cat.c.url,signal,cat.c.zip,cat.c.localFile)
- s.files=cat.s.files;s.remote=cat.s.remote
+ s.files=cat.s.files;s.remote=cat.s.remote;s.aliases=cat.s.aliases
  async function add(p:string,dest=p,png?:Planned['png']){
   signal.throwIfAborted()
   if(!path(p)||!path(dest)||visiting.has(p)||visiting.size>32||norm(p)==='gamelist.xml'||norm(dest)===outputName)fail(t('Некорректная ссылка: ','Invalid reference: ')+p)
@@ -2367,10 +2848,15 @@ async function plan(cat:Catalog,games:Game[],options:ExportOptions,signal:AbortS
   const destination=muos?'ROMS/'+catalogue+'/'+game.path:
    multi&&!inside?relative+stem+'/'+leaf(game.path):game.path
   await add(game.path,destination)
+  if(!estimate&&game.description&&(muos?kinds.includes('description'):!next&&!miyoo))await readDescription(cat,game,signal)
   if(next||muos){
    const assets=assetsFor(game)
    for(const kind of kinds){
     if(muos&&kind==='description'){
+     if(estimate&&game.description&&!gameDescription(game)){
+      const dest=muRoot+'text/'+stem+'.txt'
+      files.set(dest,{name:dest,size:(await cat.s.lookup(game.description))?.size||0,url:''});continue
+     }
      const description=gameDescription(game)
      if(!description)continue
      const dest=muRoot+'text/'+stem+'.txt',key=norm(dest)
@@ -2539,6 +3025,9 @@ document.onclick=async e=>{
  const target=(e.target as Element).closest<HTMLElement>('[data-a]');if(!target)return
  const [action,arg]=target.dataset.a!.split(':'),c=cur
  switch(action){
+  case 'share-book':if(c)shareDialog(c.c);break
+  case 'share-game':if(detail&&currentCatalog())shareDialog(currentCatalog()!.c,detail);break
+  case 'share-list':if(shelf)shareDialog(undefined,undefined,lists[shelf.index]);break
   case 'edit-list':editPlaylist(+arg);break
   case 'open-pick':if(shelf)void openPick(shelf.items[+arg]);break
   case 'unpick':if(shelf)removePick(shelf.items[+arg]);break
@@ -2627,6 +3116,7 @@ modal.onclose=()=>{if(!modal.open){
  }
  activeImageGallery?.close();resetMediaPreview();modal.replaceChildren()}}
 home()
-
+sharedRoute()
+window.addEventListener('hashchange',sharedRoute)
 startWatch()
 }
