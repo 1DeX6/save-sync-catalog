@@ -385,8 +385,14 @@ dialog:has(#export-media){width:min(96vw,660px)}
 .shelf .game .square{position:absolute;top:7px;right:7px;min-height:32px;width:32px;height:32px;padding:5px;background:var(--chip);box-shadow:0 1px 5px #0002}
 .shelf .rows .card{padding-left:10px;padding-right:50px}
 .shelf .rows .square{top:50%;transform:translateY(-50%)}
-.shelf .rows .caption{min-width:0;overflow-wrap:anywhere}
+
 .shelf .grid .square{opacity:.93}
 .shelf #games:empty{display:none}
 .game-dialog [data-a="pick-one"].active{background:var(--chip);color:#ffda35}
 .game-dialog [data-a="pick-one"].active .icon{fill:currentColor}
+
+.rows .caption{flex:1;min-width:0;overflow-wrap:anywhere}
+.caption small.pick-meta{display:flex;justify-content:space-between;gap:6px}
+.rows .pick-meta span:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pick-meta span:first-child{overflow:hidden;text-overflow:ellipsis}
+.pick-size{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
