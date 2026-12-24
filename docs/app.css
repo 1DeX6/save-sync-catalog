@@ -337,8 +337,6 @@ dialog:has(#export-media){width:min(96vw,660px)}
 #sum-rom{font-size:.87em}
 #bytes,#backup-note{margin-block:8px;overflow-wrap:anywhere}
 #export-summary{margin-bottom:0}
-.filters .input [data-a=filters]{margin:0 -6px 0 0;min-height:36px;min-width:36px;padding:7px}
-.filters .input [data-a=filters].active{color:var(--btn);background:var(--strong)}
 @container collection-tools (max-width:365px){
  .book-tools{gap:4px}
  #app .book-tools .square{min-width:38px;padding:6px}
@@ -396,3 +394,36 @@ dialog:has(#export-media){width:min(96vw,660px)}
 .pick-meta span:first-child{overflow:hidden;text-overflow:ellipsis}
 .pick-size{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 #app .playlist-star .icon{width:1em;height:1em;vertical-align:-.1em;margin-inline-end:.28em;color:#ffda35;fill:currentColor}
+
+/* Collection filters */
+.game-filters{display:flex;align-items:stretch;gap:clamp(7px,.8vw,12px)}
+.filter-search{display:flex;gap:inherit;min-width:0;flex:2.2 1 0}
+.filter-options,.filter-order{display:contents}
+.game-filters select{flex:1 1 0;height:auto;padding-inline:clamp(7px,1vw,15px)}
+.game-filters #sort{flex-grow:1.32}
+.game-filters .filtered{background:var(--strong);border-color:var(--strong);color:var(--btn);font-weight:600}
+.game-filters option{background:var(--panel);color:var(--ink);font-weight:400}
+#clear-filters{padding-inline:10px;gap:4px;color:var(--accent)}
+#clear-filters[hidden]{display:none}
+@media(min-width:681px) and (max-width:1160px){
+ .game-filters{font-size:14px;gap:7px}
+ .game-filters select{padding-inline:6px}
+ .filter-search:has(#clear-filters:not([hidden])){flex-grow:2.8}
+ .filter-search .input{padding-inline:9px;gap:6px}
+ #clear-filters{padding-inline:7px}
+}
+@media(max-width:900px){
+ .game-filters{flex-wrap:wrap}
+ .filter-search{flex-basis:100%}
+}
+@media(max-width:680px){
+ .filter-options,.filter-order{display:flex;gap:inherit;align-items:stretch;width:100%}
+ .game-filters select{font-size:13px;padding-inline:6px}
+ .game-filters #sort{flex-grow:1.28}
+ .filter-search .input{padding-inline:10px;gap:6px}
+ #clear-filters{font-size:13px;padding-inline:8px}
+}
+@media(max-width:359px){
+ .game-filters select{font-size:12px;padding-inline:2px}
+ .filter-search input{font-size:14px}
+}
