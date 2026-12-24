@@ -540,6 +540,21 @@ class Source {
         return this.folderItems.get(p) || files.find(i => norm(i.path) === norm(p));
     }
 }
+const isDescriptor = (p) => /\.(m3u|gdi|ccd|cue)$/i.test(p);
+// A Source lives for one scan. Do not retain old playlists after a refresh.
+const discLists = new WeakMap();
+function discRefs(s, p) {
+    let cache = discLists.get(s);
+    if (!cache)
+        discLists.set(s, cache = new Map());
+    const prior = cache.get(p);
+    if (prior)
+        return prior;
+    const job = s.read(p, s.signal, MiB).then(text => refs(text, p));
+    cache.set(p, job);
+    job.catch(() => cache.delete(p));
+    return job;
+}
 function refs(text, p) {
     const ext = norm(p.split('.').pop()), lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(x => x.trim()).filter(x => x && !x.startsWith('#'));
     const bad = () => fail(t('Повреждён список дисков: ', 'Invalid disc list: ') + p);
@@ -647,12 +662,11 @@ async function filesAsGames(s, c) {
             art.set(key, {});
         art.get(key)[k] ??= p;
     }
-    const descriptors = candidates.filter(p => /\.(m3u|gdi|ccd|cue)$/i.test(p));
+    const descriptors = candidates.filter(isDescriptor);
     for (let i = 0; i < descriptors.length; i += 3)
         await Promise.all(descriptors.slice(i, i + 3).map(async (p) => {
             try {
-                const content = await s.read(base + p, s.signal, MiB);
-                for (const f of refs(content, p))
+                for (const f of await discRefs(s, base + p))
                     if (path(f))
                         linked.add(folder(p) + path(f));
             }
@@ -1445,7 +1459,7 @@ function startCatalog() {
             return;
         }
         const label = img.closest('.card').querySelector('small');
-        if (game.size === undefined && cat.s.yd && !cat.s.remote) {
+        if (needsSize(game)) {
             sizeQueue.push({ label, cat, g: game });
             fillSizes();
         }
@@ -1813,13 +1827,16 @@ function startCatalog() {
         if (rows)
             for (const [i, g] of data.games.entries()) {
                 g.signature = rows[i].signature;
-                g.size = rows[i].size;
+                if (!isDescriptor(g.path))
+                    g.size = rows[i].size;
             }
         if (s.ia || s.remote) {
             const paths = new Map([...s.files.values()].map(item => [norm(item.path), item]));
             data.games = data.games.filter(g => {
                 const item = s.files.get(base + g.path) || paths.get(norm(base + g.path));
-                g.size = item?.size;
+                g.sourcePath = item?.path;
+                if (!isDescriptor(g.path))
+                    g.size = item?.size;
                 return !!item;
             });
         }
@@ -2010,7 +2027,39 @@ function startCatalog() {
         const size = romSize(g.size);
         return '<span>' + h(info.filter(Boolean).join(' · ')) + '</span>' + (size ? '<span class="pick-size">' + h(size) + '</span>' : '');
     }
-    // Yandex lists are cached per directory. Only resolve metadata near the viewport.
+    // Use the download traversal without media, XML generation or ROM downloads.
+    const needsSize = (g) => g.size === undefined;
+    const sizingJobs = new WeakMap();
+    function resolveSize(cat, g) {
+        const pending = sizingJobs.get(g);
+        if (pending)
+            return pending;
+        const job = async () => {
+            if (!needsSize(g))
+                return;
+            if (!isDescriptor(g.path)) {
+                const item = await cat.s.lookup(cat.base + g.path);
+                if (item?.type === 'file') {
+                    g.size = item.size;
+                    g.sourcePath = item.path;
+                }
+                return;
+            }
+            const { add, files } = filePlanner(cat, 'universal', cat.s.signal, true);
+            await add(g.path);
+            const parts = new Map();
+            for (const f of files.values()) {
+                if (!f.sourcePath || !Number.isSafeInteger(f.size) || f.size <= 0)
+                    return;
+                parts.set(f.sourcePath, f.size);
+            }
+            g.parts = parts;
+            g.size = [...parts.values()].reduce((a, b) => a + b, 0);
+        };
+        const result = job().finally(() => sizingJobs.delete(g));
+        sizingJobs.set(g, result);
+        return result;
+    }
     const sizeQueue = [];
     let sizing = 0;
     const sizeObserver = new IntersectionObserver(entries => {
@@ -2026,19 +2075,16 @@ function startCatalog() {
     function fillSizes() {
         while (sizeQueue.length && sizing < 2) {
             const { label, cat, g } = sizeQueue.shift();
-            if (!label.isConnected || cat.s.signal.aborted)
+            if (cat.s.signal.aborted || (!label?.isConnected && !(cur === cat && selected.has(g.path))))
                 continue;
             sizing++;
-            cat.s.lookup(cat.base + g.path).then(item => {
-                if (item?.type === 'file') {
-                    g.size = item.size;
-                    if (cur === cat && selected.has(g.path))
-                        updateBarSize();
-                    if (label.isConnected && cur === cat)
-                        label.innerHTML = romMetaHTML(g);
-                    else if (shelf)
-                        showPickSize(label, g);
-                }
+            resolveSize(cat, g).then(() => {
+                if (cur === cat && selected.has(g.path))
+                    updateBarSize();
+                if (label?.isConnected && cur === cat)
+                    label.innerHTML = romMetaHTML(g);
+                else if (label && shelf)
+                    showPickSize(label, g);
             }).catch(() => { }).finally(() => { sizing--; fillSizes(); });
         }
     }
@@ -2055,7 +2101,7 @@ function startCatalog() {
             const img = row.querySelector('img');
             if (img)
                 observer.observe(img);
-            if (cur && !cur.s.ia && !cur.s.remote && g.size === undefined)
+            if (cur && needsSize(g))
                 sizeObserver.observe(row.querySelector('[data-rom]'));
             frag.append(row);
         }
@@ -2068,17 +2114,34 @@ function startCatalog() {
         if (!size || !cur)
             return;
         let total = 0, partial = false;
+        const seen = new Set();
+        function include(path, bytes) {
+            if (seen.has(path))
+                return;
+            seen.add(path);
+            total += bytes;
+        }
         for (const g of cur.games)
             if (selected.has(g.path)) {
-                if (!g.size || /\.(m3u|gdi|ccd|cue)$/i.test(g.path))
+                if (!g.size)
                     partial = true;
+                else if (g.parts)
+                    for (const [p, bytes] of g.parts)
+                        include(p, bytes);
                 else
-                    total += g.size;
+                    include(g.sourcePath || cur.base + g.path, g.size);
             }
         size.textContent = total ? (partial ? '≥ ' : '') + romSize(total) : t('Размер при скачивании', 'Size at download');
     }
     function bar() {
         const n = selected.size;
+        if (n && cur) {
+            for (const g of cur.games) {
+                if (selected.has(g.path) && needsSize(g) && !sizingJobs.has(g) && !sizeQueue.some(x => x.g === g))
+                    sizeQueue.unshift({ cat: cur, g });
+            }
+            fillSizes();
+        }
         el('#bar').innerHTML = n ? `<b>${t('Выбрано', 'Selected')}: ${n}<small id="sum-rom"></small></b>${btn('pick-many', 'star', addTitle())}<button data-a="clear" aria-label="${t('Снять выбор', 'Clear')}">${icon('x')}<span>${t('Снять выбор', 'Clear')}</span></button><button class="primary" data-a="download">${icon('download')}${t('Скачать', 'Download')}</button>` : '';
         updateBarSize();
         document.querySelectorAll('[data-index]').forEach(x => x.checked = selected.has(shown[Number(x.dataset.index)].path));
@@ -2956,13 +3019,8 @@ function startCatalog() {
         doc.documentElement.append(node);
         return paths;
     }
-    async function plan(cat, games, options, signal, estimate = false) {
-        const doc = document.implementation.createDocument('', 'gameList');
-        const { profile, art, kinds } = options, outputName = listName(profile), miyoo = usesMiyooList(profile);
-        const next = profile === 'NextUI', muos = profile === 'muOS', catalogue = options.catalogue || '';
-        if (muos && !safeCatalogue(catalogue))
-            fail(t('Укажи папку каталога muOS', 'Choose a muOS catalogue folder'));
-        const muRoot = 'MUOS/info/catalogue/' + catalogue + '/';
+    function filePlanner(cat, profile, signal, estimate) {
+        const miyoo = usesMiyooList(profile), outputName = listName(profile);
         const origins = new Map(), files = new Map(), visiting = new Set();
         const s = estimate ? cat.s : new Source(cat.c.url, signal, cat.c.zip, cat.c.localFile);
         s.files = cat.s.files;
@@ -2985,9 +3043,8 @@ function startCatalog() {
             if (!info || info.type !== 'file')
                 throw Error(t('Не найден файл: ', 'Missing file: ') + p);
             const url = s.remote || estimate ? '' : await s.link(info.path);
-            if (/\.(m3u|gdi|ccd|cue)$/i.test(p)) {
-                const content = await s.read(info.path, signal, MiB);
-                for (const name of refs(content, p)) {
+            if (isDescriptor(p)) {
+                for (const name of await discRefs(s, info.path)) {
                     const rel = path(name);
                     if (!rel)
                         fail(t('Недоступный путь: ', 'Invalid path: ') + name);
@@ -3000,8 +3057,18 @@ function startCatalog() {
                 }
             }
             visiting.delete(p);
-            files.set(dest, { name: dest, size: info.size || 0, url, png, open: s.remote ? (signal, max) => s.retrieve(info.path, signal, max) : undefined, renamed: miyoo && dest !== p });
+            files.set(dest, { name: dest, sourcePath: info.path, size: info.size || 0, url, png, open: s.remote ? (signal, max) => s.retrieve(info.path, signal, max) : undefined, renamed: miyoo && dest !== p });
         }
+        return { add, files, origins };
+    }
+    async function plan(cat, games, options, signal, estimate = false) {
+        const doc = document.implementation.createDocument('', 'gameList');
+        const { profile, art, kinds } = options, outputName = listName(profile), miyoo = usesMiyooList(profile);
+        const next = profile === 'NextUI', muos = profile === 'muOS', catalogue = options.catalogue || '';
+        if (muos && !safeCatalogue(catalogue))
+            fail(t('Укажи папку каталога muOS', 'Choose a muOS catalogue folder'));
+        const muRoot = 'MUOS/info/catalogue/' + catalogue + '/';
+        const { add, files, origins } = filePlanner(cat, profile, signal, estimate);
         for (const [index, game] of games.entries()) {
             const stem = fileStem(game.path), relative = folder(game.path);
             const multi = next && /\.m3u$/i.test(game.path);
