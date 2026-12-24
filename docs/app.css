@@ -390,4 +390,3 @@ dialog:has(#export-media){width:min(96vw,660px)}
 .shelf #games:empty{display:none}
 .game-dialog [data-a="pick-one"].active{background:var(--chip);color:#ffda35}
 .game-dialog [data-a="pick-one"].active .icon{fill:currentColor}
-[data-theme=light] .game-dialog [data-a="pick-one"].active .icon{stroke:#ad7400;stroke-width:1.4}
