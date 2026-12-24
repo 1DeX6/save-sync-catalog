@@ -1493,6 +1493,13 @@ function startCatalog() {
             return;
         }
         const label = img.closest('.card').querySelector('small');
+        const description = grid ? '' : gameDescription(game);
+        if (description) {
+            const summary = document.createElement('span');
+            summary.className = 'rom-desc';
+            summary.textContent = description;
+            label.after(summary);
+        }
         if (needsSize(game)) {
             sizeQueue.push({ label, cat, g: game });
             fillSizes();
