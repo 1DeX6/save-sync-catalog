@@ -369,11 +369,6 @@ dialog:has(#export-media){width:min(96vw,660px)}
 
 /* Personal playlists */
 #playlists{margin-block:28px}
-.playlist-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
-.playlist-grid .hit,.pick-line .hit{display:block;text-align:left;overflow-wrap:anywhere;white-space:normal}
-.pick-line{display:flex;align-items:center;gap:8px;margin:6px 0}
-.pick-line .hit,.pick-line input{flex:1;min-width:0}
-.pick-line input{background:var(--panel);color:inherit;border:1px solid var(--line);padding:10px;border-radius:12px}
 #pick-form strong,#pick-form span{overflow-wrap:anywhere}
 #pick-name,#send-lists{width:100%;margin-top:10px}
 .game-dialog #modal-title{margin-right:auto}
@@ -385,3 +380,11 @@ dialog:has(#export-media){width:min(96vw,660px)}
  #app #bar button.square,#app #bar [data-a=clear]{width:38px;min-width:38px;padding-inline:4px}
  #app #bar b{min-width:0;overflow-wrap:anywhere}
 }
+#rename-list input{display:block;width:100%;margin-top:8px}
+.shelf .heading h2{overflow-wrap:anywhere;min-width:0}
+.shelf .game .square{position:absolute;top:7px;right:7px;min-height:32px;width:32px;height:32px;padding:5px;background:var(--chip);box-shadow:0 1px 5px #0002}
+.shelf .rows .card{padding-left:10px;padding-right:50px}
+.shelf .rows .square{top:50%;transform:translateY(-50%)}
+.shelf .rows .caption{min-width:0;overflow-wrap:anywhere}
+.shelf .grid .square{opacity:.93}
+.shelf #games:empty{display:none}
