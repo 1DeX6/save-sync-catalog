@@ -777,8 +777,9 @@ async function collectFolder(s, base, withArt) {
 }
 async function filesAsGames(s, c) {
     const base = folder(c.xml);
-    const paths = (s.yd && !s.remote ? await collectFolder(s, base, true) : [...s.files.keys()])
-        .filter(p => p.startsWith(base) && path(p) === p).map(p => p.slice(base.length));
+    const allPaths = (s.yd && !s.remote ? await collectFolder(s, base, true) : [...s.files.keys()])
+        .filter(p => p.startsWith(base)).map(p => p.slice(base.length));
+    const paths = allPaths.filter(p => path(p) === p);
     const nested = paths.filter(isList).map(folder).filter(Boolean);
     const candidates = paths.filter(p => playable(p) && !nested.some(d => p.startsWith(d)));
     const linked = new Set();
@@ -832,7 +833,55 @@ async function filesAsGames(s, c) {
     }
     if (!rows.length)
         fail(noGames());
+    // Supplement display metadata without reporting existing ROMs as updates.
+    addThumbnails(s, base, allPaths.filter(p => !nested.some(d => p.startsWith(d))), rows);
     return rows;
+}
+// Use only unambiguous title matches in cover folders. Keep sequel numbers.
+function coverTitle(name) {
+    let prior = '';
+    name = norm(name).trim();
+    while (name !== prior) {
+        prior = name;
+        name = name.replace(/(?:[ _-]+(?:v?\d+(?:\.\d+)+|rus|eng|ru|en|multilang|1[cс]|4[xх]3|sub(?:\+voice)?|android(?: version)?|analog|mod|fix)|[ _-]*\((?:multi ?lang|[a-z]{2}(?: [a-z]{2})+|1-rus, 2-eng|1[cс]|fix(?: control)?|unlock(?: fps)?|font\d+|patch|beta|alpha|gog|rip|repack|all episode|andrey (?:k|pack)|nextos|\d+\.\d+)\))$/i, '').trim();
+    }
+    return name.replace(/[\s._'’–—-]+/g, '');
+}
+function addThumbnails(s, base, paths, rows) {
+    const matches = new Map();
+    for (const p of paths) {
+        const dir = norm(folder(p).split('/').at(-2) || '').trim();
+        if (!/^(?:миниатюры(?: обложек(?: для игр)?)?|обложки(?: для игр)?|thumbs?|thumbnails?|covers?|boxart|box|imgs|images?|\.media)$/.test(dir))
+            continue;
+        if (!/\.(?:png|webp|jpe?g|avif|bmp|gif)$/i.test(p) || path('./' + p) !== p || !path(p))
+            continue;
+        const key = coverTitle(leaf(p).replace(/\.[^.]+$/, ''));
+        if (key)
+            matches.set(key, matches.has(key) ? null : p);
+    }
+    if (!matches.size)
+        return;
+    const used = new Set(rows.flatMap(r => Object.values(r.assets)));
+    const pending = new Map();
+    for (const row of rows) {
+        if (['image', 'boxart', 'thumbnail'].some(k => row.assets[k]))
+            continue;
+        const file = matches.get(coverTitle(row.name));
+        if (file && !used.has(file))
+            pending.set(file, pending.has(file) ? null : row);
+    }
+    const occupied = new Set(paths);
+    for (const [file, row] of pending) {
+        if (!row)
+            continue;
+        const rel = path(file);
+        if (rel !== file) {
+            if (occupied.has(rel) || s.aliases.has(base + rel))
+                continue;
+            s.aliases.set(base + rel, base + file);
+        }
+        row.assets.thumbnail = rel;
+    }
 }
 function indexArtwork(paths, candidates) {
     const art = new Map(), names = new Map();
@@ -1951,6 +2000,12 @@ function startCatalog() {
         else
             host.textContent = games.length ? t('Игр не найдено', 'No games found') : t('Нажмите звезду в карточке игры, чтобы добавить её в подборку.', 'Tap the star on a game to add it to this playlist.');
     }
+    // Derive the placeholder from the ROM path so sorting and playlists keep its color.
+    function artStart(p) {
+        const hues = [222, 19, 336, 142, 194, 258, 164, 36];
+        const hue = hues[Math.imul(hashText(norm(p)), 0x9e3779b1) >>> 29];
+        return '<span class="art" style="--art-hue:' + hue + '">';
+    }
     function morePicks(n = 45) {
         const page = shelf, host = el('#games');
         host.querySelector('.more')?.remove();
@@ -1959,7 +2014,7 @@ function startCatalog() {
             const i = page.limit, g = page.items[i], row = document.createElement('article');
             const local = !g.url && !localArchives.has(archiveKey(g));
             row.className = 'game';
-            row.innerHTML = '<button class="card" data-a="open-pick:' + i + '"><span class="art">' + icon(local ? 'folder-open' : 'gamepad-2') + (local ? '' : '<img alt="" data-pick="' + i + '">') + '</span><span class="caption"><b>' + h(g.name) + '</b><small class="pick-meta"><span>' + h(sourceTitle(g)) + (local ? ' · ZIP' : '') + '</span></small></span></button>' + btn('unpick:' + i, 'x', t('Убрать из подборки', 'Remove from playlist') + ' · ' + g.name);
+            row.innerHTML = '<button class="card" data-a="open-pick:' + i + '">' + artStart(g.path) + icon(local ? 'folder-open' : 'gamepad-2') + (local ? '' : '<img alt="" data-pick="' + i + '">') + '</span><span class="caption"><b>' + h(g.name) + '</b><small class="pick-meta"><span>' + h(sourceTitle(g)) + (local ? ' · ZIP' : '') + '</span></small></span></button>' + btn('unpick:' + i, 'x', t('Убрать из подборки', 'Remove from playlist') + ' · ' + g.name);
             host.append(row);
             const img = row.querySelector('img');
             if (img)
@@ -2746,7 +2801,7 @@ function startCatalog() {
             const g = shown[i], row = document.createElement('article'), manual = getManualPath(g);
             const desc = grid ? '' : field(g.node, 'desc');
             row.className = 'game' + (manual ? ' has-manual' : '');
-            row.innerHTML = `<button class="card" data-a="game:${i}"><span class="art">${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc ? `<span class="rom-desc">${h(desc)}</span>` : ''}</span></button>${manual ? `<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре', 'Game manual')}" aria-label="${h(t('Руководство к игре', 'Game manual') + ': ' + g.name)}">${manualIcon}</button>` : ''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em class="game-mark ${g.mark === 'new' ? 'mark-new' : 'mark-updated'}">${g.mark === 'new' ? t('Новое', 'New') : t('Обновлено', 'Updated')}</em>` : ''}`;
+            row.innerHTML = `<button class="card" data-a="game:${i}">${artStart(g.path)}${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc ? `<span class="rom-desc">${h(desc)}</span>` : ''}</span></button>${manual ? `<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре', 'Game manual')}" aria-label="${h(t('Руководство к игре', 'Game manual') + ': ' + g.name)}">${manualIcon}</button>` : ''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em class="game-mark ${g.mark === 'new' ? 'mark-new' : 'mark-updated'}">${g.mark === 'new' ? t('Новое', 'New') : t('Обновлено', 'Updated')}</em>` : ''}`;
             const img = row.querySelector('img');
             if (img)
                 observer.observe(img);
