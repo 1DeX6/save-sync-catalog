@@ -329,3 +329,59 @@ dialog:has(#export-media){width:min(96vw,660px)}
  .book-info .bell{font-size:13px}
  .watch-panel+dl+.actions button{padding-inline:6px;gap:5px}
 }
+
+.book-tools{display:flex;align-items:center;gap:6px;flex-shrink:0}
+#hits{display:grid;gap:7px;margin-top:12px}
+#hits .hit{display:block;width:100%;text-align:left;overflow-wrap:anywhere}
+.hit small,#sum-rom,#bytes,#backup-note,#coverage{display:block;color:var(--muted);font-weight:400}
+#sum-rom{font-size:.87em}
+#bytes,#backup-note{margin-block:8px;overflow-wrap:anywhere}
+#export-summary{margin-bottom:0}
+.filters .input [data-a=filters]{margin:0 -6px 0 0;min-height:36px;min-width:36px;padding:7px}
+.filters .input [data-a=filters].active{color:var(--btn);background:var(--strong)}
+@container collection-tools (max-width:365px){
+ .book-tools{gap:4px}
+ #app .book-tools .square{min-width:38px;padding:6px}
+ .home .section h3{gap:5px;font-size:16px}
+}
+@media(max-width:365px){
+ #app #bar button{padding-inline:7px}
+ #bar b{font-size:12px}
+ #app #bar [data-a=download] .icon{display:none}
+}
+
+.book-picker{display:grid;gap:10px;min-width:0}
+.book-row{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+#book-list{max-height:46dvh;overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--line)}
+#book-list .book-row{padding:10px 0}
+#book-list .book-row+.book-row{border-top:1px solid var(--line)}
+.book-row span{min-width:0;flex:1}
+.book-row small,#selection-note{display:block;color:var(--muted);font-size:13px}
+.book-url{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.book-row.duplicate,.book-row.duplicate input{cursor:default}
+.book-row.duplicate{color:var(--muted);background:color-mix(in srgb,var(--chip) 45%,transparent)}
+.book-row.duplicate b+small{font-weight:600}
+.book-picker .actions{margin:0;gap:8px}
+.book-picker .actions button{padding-inline:8px;font-size:clamp(13px,3.8vw,16px)}
+#commit-books{flex:2;white-space:nowrap}
+#commit-books:disabled{background:var(--chip);color:var(--muted);cursor:default}
+#selection-note:empty{display:none}
+
+/* Personal playlists */
+#playlists{margin-block:28px}
+.playlist-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
+.playlist-grid .hit,.pick-line .hit{display:block;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.pick-line{display:flex;align-items:center;gap:8px;margin:6px 0}
+.pick-line .hit,.pick-line input{flex:1;min-width:0}
+.pick-line input{background:var(--panel);color:inherit;border:1px solid var(--line);padding:10px;border-radius:12px}
+#pick-form strong,#pick-form span{overflow-wrap:anywhere}
+#pick-name,#send-lists{width:100%;margin-top:10px}
+.game-dialog #modal-title{margin-right:auto}
+#app #bar [data-a=pick-many]{padding-inline:7px}
+#bar [data-a=clear] .icon{display:none}
+@media(max-width:540px){
+ #bar [data-a=clear] span{display:none}
+ #bar [data-a=clear] .icon{display:block}
+ #app #bar button.square,#app #bar [data-a=clear]{width:38px;min-width:38px;padding-inline:4px}
+ #app #bar b{min-width:0;overflow-wrap:anywhere}
+}

@@ -28,11 +28,27 @@ const enc = (s) => s.split('/').map(encodeURIComponent).join('/');
 const isIA = (url) => /(^|\.)archive\.org$/.test(new URL(url).hostname);
 const isYD = (url) => /^(disk(\.360)?\.yandex\.(ru|com|by|kz|com\.tr)|yadi\.sk)$/.test(new URL(url).hostname);
 const source = (url) => isIA(url) ? 'Internet Archive' : isYD(url) ? t('Яндекс Диск', 'Yandex Disk') : t('Прямая ссылка', 'Direct link');
-const noXml = () => t('Не найден gamelist.xml. Откройте ссылку на папку системы или сборник.', 'No gamelist.xml found. Try the system folder or collection link.');
 let saved = read('saved', []), controller = new AbortController();
 function fresh() { controller.abort(); controller = new AbortController(); return controller.signal; }
+// Retry one interrupted or transient GET before any bytes enter the ZIP writer.
+async function fetchSource(url, signal, options = {}) {
+    const run = () => fetch(url, { ...options, signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    try {
+        const res = await run();
+        if (![502, 503, 504].includes(res.status) || res.headers.has('Retry-After'))
+            return res;
+        await res.body?.cancel();
+    }
+    catch (e) {
+        if (signal.aborted || !(e instanceof TypeError))
+            throw e;
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+    signal.throwIfAborted();
+    return run();
+}
 async function request(url, signal) {
-    const res = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const res = await fetchSource(url, signal);
     if (!res.ok)
         fail('HTTP ' + res.status + ' · ' + (res.status === 404 ? t('Файл или папка не найдены', 'File or folder not found') : t('Не удалось получить данные', 'Request failed')));
     return res;
@@ -73,7 +89,7 @@ function zipMime(name) {
 }
 async function zipFetch(url, signal, options = {}) {
     try {
-        return await fetch(url, { ...options, signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        return await fetchSource(url, signal, options);
     }
     catch (e) {
         signal.throwIfAborted();
@@ -315,7 +331,7 @@ class Source {
                 return [{ name: obj.name, path: dir, type: 'file', size: obj.size }];
             const page = obj._embedded;
             if (!page?.items)
-                fail(noXml());
+                fail(noGames());
             for (const v of page.items)
                 out.push({ ...v, path: (dir ? dir + '/' : '') + v.name });
             if (!page.items.length || out.length >= page.total)
@@ -435,55 +451,43 @@ class Source {
                     await this.mountZip(file);
             }
             if (this.remote) {
-                for (const p of this.files.keys())
-                    if (norm(leaf(p)) === 'gamelist.xml')
-                        record(p);
+                fileLists([...this.files.keys()]).forEach(record);
                 if (!result.length)
-                    fail(noXml());
+                    fail(noGames());
                 return result;
             }
         }
         if (this.ia) {
             await this.archive();
             const all = [...this.files.keys()].filter(p => !this.start || p === this.start || p.startsWith(this.start + '/') || this.start.startsWith(p + '/'));
-            all.filter(p => norm(leaf(p)) === 'gamelist.xml').forEach(record);
-            if (!result.length) {
-                const zips = all.filter(p => /\.zip$/i.test(p));
-                if (zips.length > 12)
-                    fail(t('Укажите ссылку на один ZIP-сборник', 'Provide the link to one ZIP collection'));
+            const zips = all.filter(p => /\.zip$/i.test(p));
+            const outer = new Map(this.files);
+            if (!all.some(isList) && zips.length && zips.length <= 12) {
                 for (const z of zips) {
                     this.zip = z;
-                    await this.archive();
-                    for (const p of this.files.keys())
-                        if (norm(leaf(p)) === 'gamelist.xml')
-                            record(p);
+                    try {
+                        await this.archive();
+                        const members = [...this.files.keys()];
+                        if (members.some(isList) || (zips.length === 1 && members.filter(playable).length > 1))
+                            fileLists(members).forEach(record);
+                    }
+                    catch {
+                        this.signal.throwIfAborted();
+                    }
                 }
+                if (result.length)
+                    return result;
+                this.zip = '';
+                this.files = outer;
             }
+            fileLists(all).forEach(record);
         }
         else {
-            let dirs = [this.start];
-            for (let depth = 0; depth <= 3 && dirs.length; depth++) {
-                const next = [];
-                for (let i = 0; i < dirs.length; i += 3)
-                    await Promise.all(dirs.slice(i, i + 3).map(async (dir) => {
-                        const items = await this.list(dir);
-                        const gl = items.find(a => norm(a.name) === 'gamelist.xml');
-                        if (gl)
-                            record(gl.path);
-                        else
-                            for (const f of items)
-                                if (f.type === 'dir' && !/^(media|manuals|images|videos|downloaded_images|downloaded_videos)$/i.test(f.name))
-                                    next.push(f.path);
-                    }));
-                dirs = next;
-                if (dirs.length > 100 && !result.length)
-                    fail(noXml());
-                if (dirs.length > 100)
-                    break;
-            }
+            const base = this.start ? this.start + '/' : '';
+            fileLists(await collectFolder(this, base, false), base).forEach(record);
         }
         if (!result.length)
-            fail(noXml());
+            fail(noGames());
         return result;
     }
     async link(p) {
@@ -536,6 +540,139 @@ class Source {
         return this.folderItems.get(p) || files.find(i => norm(i.path) === norm(p));
     }
 }
+function refs(text, p) {
+    const ext = norm(p.split('.').pop()), lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(x => x.trim()).filter(x => x && !x.startsWith('#'));
+    const bad = () => fail(t('Повреждён список дисков: ', 'Invalid disc list: ') + p);
+    if (ext === 'ccd')
+        return [leaf(p).slice(0, -4) + '.img'];
+    if (ext === 'm3u')
+        return lines.length ? lines : bad();
+    if (ext === 'cue') {
+        const files = lines.filter(x => /^FILE\s/i.test(x)).map(x => { const m = x.match(/^FILE\s+(?:"([^"]+)"|(\S+))\s+\S+$/i); return m ? m[1] || m[2] : bad(); });
+        return files.length ? files : bad();
+    }
+    const n = Number(lines.shift());
+    if (!n || lines.length !== n)
+        bad();
+    return lines.map((x, i) => { const m = x.match(/^(\d+)\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))\s+\d+$/); return m && Number(m[1]) === i + 1 ? m[2] || m[3] : bad(); });
+}
+// File-only collections share a stable virtual list path with the background checker.
+const virtualList = '@files';
+const fromFiles = (c) => leaf(c.xml) === virtualList;
+const isList = (p) => /^(miyoo)?gamelist\.xml$/i.test(leaf(p));
+const skipDir = /^(?:__macosx|bios|saves?|states?|cheats?|\.git|system volume information)$/i;
+const artworkDir = /^(?:\.media|imgs|images?|covers?|boxart|screenshots?|videos?|manuals?|media|downloaded_images|downloaded_videos|marquees?|logos?|wheels?|fanart|titleshots?|cartridges?|mix|box|preview)$/i;
+const playable = (p) => path(p) === p && !p.split('/').some(v => v.startsWith('.') || skipDir.test(v) || artworkDir.test(v)) &&
+    /\.(?:zip|7z|nes|unf|unif|fds|sfc|smc|gb|gbc|gba|gbx|sgb|md|mdx|smd|gen|bin|32x|sms|gg|sg|z64|n64|v64|nds|3ds|pce|ngp|ngc|ws|wsc|a26|a52|a78|lnx|j64|jag|vec|vb|col|int|rom|d64|t64|tap|tzx|z80|adf|dsk|chd|iso|cso|zso|pbp|m3u|gdi|ccd|cue|img|cdi|rvz|gcz|wbfs|wad|dol|gcm|nsp|xci|vpk|neo)$/i.test(p);
+const noGames = () => t('Игры не найдены. Выберите папку с ROM или ZIP со сборником.', 'No games found. Choose a ROM folder or a collection ZIP.');
+function fileLists(paths, base = '') {
+    const dirs = new Map(), roots = new Set();
+    for (const p of paths) {
+        if (!p.startsWith(base) || path(p) !== p || p.split('/').some(v => skipDir.test(v)))
+            continue;
+        if (isList(p)) {
+            if (!dirs.has(folder(p)) || norm(leaf(p)) === 'gamelist.xml')
+                dirs.set(folder(p), p);
+        }
+        else if (playable(p))
+            roots.add(folder(p));
+    }
+    const parents = (r, contains) => {
+        while (!contains(r)) {
+            if (!r)
+                return false;
+            r = folder(r.slice(0, -1));
+        }
+        return true;
+    };
+    const raw = [...roots].filter(r => !parents(r, d => dirs.has(d)));
+    const known = /^(nes|snes|psx|ps[12p]|megadrive|genesis|gb[ac]?|n64|nds|arcade|mame|fbneo|dreamcast|saturn|sega32x|mastersystem|gamegear|segacd|pcengine|wii|gc)$/i;
+    const groups = new Set(raw.map(r => {
+        const parts = r.slice(base.length).split('/'), i = parts.findIndex(v => known.test(v));
+        return i < 0 ? base : base + parts.slice(0, i + 1).join('/') + '/';
+    }));
+    // Never combine an XML catalogue with loose files from a sibling directory.
+    const loose = dirs.size || groups.size > 1 ? raw.filter(r => !parents(r, d => d !== r && roots.has(d))) : [...groups];
+    return [...dirs.values(), ...loose.map(d => d + virtualList)];
+}
+async function collectFolder(s, base, withArt) {
+    const paths = [], queue = [base.replace(/\/$/, '')];
+    for (let i = 0; i < queue.length;) {
+        if (queue.length > 350)
+            fail(t('Слишком много папок. Откройте ссылку на отдельную систему.', 'Too many folders. Open one system folder.'));
+        const pages = await Promise.all(queue.slice(i, i + 3).map(d => s.list(d)));
+        const next = [];
+        for (const page of pages) {
+            const indexed = page.some(f => f.type === 'file' && isList(f.path));
+            for (const f of page) {
+                if (f.type === 'file') {
+                    paths.push(f.path);
+                    continue;
+                }
+                if (indexed || skipDir.test(f.name) || (!withArt && artworkDir.test(f.name)))
+                    continue;
+                next.push(f.path);
+            }
+        }
+        queue.push(...next);
+        i += pages.length;
+    }
+    return paths;
+}
+async function filesAsGames(s, c) {
+    const base = folder(c.xml);
+    const paths = (s.yd && !s.remote ? await collectFolder(s, base, true) : [...s.files.keys()])
+        .filter(p => p.startsWith(base) && path(p) === p).map(p => p.slice(base.length));
+    const nested = paths.filter(isList).map(folder).filter(Boolean);
+    const candidates = paths.filter(p => playable(p) && !nested.some(d => p.startsWith(d)));
+    const linked = new Set(), art = new Map(), names = new Map();
+    const stem = (p) => norm(leaf(p).replace(/\.[^.]+$/, ''));
+    for (const p of candidates)
+        names.set(stem(p), (names.get(stem(p)) || 0) + 1);
+    for (const p of paths) {
+        if (!/\.(png|jpe?g|webp|gif|avif|mp4|webm|mkv|avi|pdf)$/i.test(p) || p.includes('__MACOSX/'))
+            continue;
+        const dirs = folder(p).split('/').filter(Boolean);
+        const suffix = stem(p).match(/[-_.](image|thumbnail|boxart|box|cover|screenshot|marquee|wheel|logo|title(?:shot)?|fanart|video|manual|cartridge|mix)$/);
+        const role = suffix?.[1] || norm(dirs.at(-1) || '').replace(/s$/, '');
+        const k = /\.pdf$/i.test(p) ? 'manual' : /\.(mp4|webm|avi|mkv)$/i.test(p) ? 'video' :
+            /^(boxart|box|cover)$/.test(role) ? 'boxart' : /^(screenshot|preview)$/.test(role) ? 'screenshot' :
+                /^(wheel|logo)$/.test(role) ? 'wheel' : role === 'title' ? 'titleshot' :
+                    /^(thumbnail|marquee|titleshot|fanart|cartridge|mix)$/.test(role) ? role : 'image';
+        const name = suffix && !names.has(stem(p)) ? stem(p).slice(0, -suffix[0].length) : stem(p);
+        if (!names.has(name))
+            continue;
+        const key = names.get(name) === 1 ? name : [...dirs.filter(d => !artworkDir.test(d)).map(norm), name].join('/');
+        if (!art.has(key))
+            art.set(key, {});
+        art.get(key)[k] ??= p;
+    }
+    const descriptors = candidates.filter(p => /\.(m3u|gdi|ccd|cue)$/i.test(p));
+    for (let i = 0; i < descriptors.length; i += 3)
+        await Promise.all(descriptors.slice(i, i + 3).map(async (p) => {
+            try {
+                const content = await s.read(base + p, s.signal, MiB);
+                for (const f of refs(content, p))
+                    if (path(f))
+                        linked.add(folder(p) + path(f));
+            }
+            catch {
+                s.signal.throwIfAborted();
+            } // Keep unreadable entries visible for the download check.
+        }));
+    const rows = [];
+    for (const p of candidates) {
+        if (linked.has(p))
+            continue;
+        const item = await s.lookup(base + p), name = leaf(p).replace(/\.[^.]+$/, '');
+        const assets = art.get(names.get(stem(p)) === 1 ? stem(p) : norm(folder(p)) + stem(p)) || {};
+        const fingerprint = item && 'crc' in item ? item.crc : item?.md5 || '';
+        rows.push({ size: item?.size, path: p, name, assets, signature: hashText(JSON.stringify([p, item?.size, fingerprint, Object.entries(assets).sort()])) });
+    }
+    if (!rows.length)
+        fail(noGames());
+    return rows;
+}
 function hashText(text) {
     let hash = 0;
     for (const c of text)
@@ -563,10 +700,43 @@ function compareList(book, prev, current, mark) {
     book.count = current.length;
     book.stamp = Date.now();
 }
+const id = (c) => JSON.stringify([c.url, c.xml, c.zip, ...(c.localFile ? [c.localFile.size, c.localFile.lastModified] : [])]);
+const memory = new Map();
+let indexDB;
+function indexStore() {
+    return indexDB ??= new Promise((resolve, reject) => {
+        const req = indexedDB.open('ssc-search-' + new URL('.', location.href).pathname, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('lists');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+async function remember(s, games) {
+    const key = id(s), data = games ? { stamp: s.stamp, items: games.map(g => [g.name, g.path]) } : undefined;
+    if (typeof document !== 'undefined') {
+        if (data)
+            memory.set(key, data);
+        else
+            memory.delete(key);
+    }
+    try {
+        const store = (await indexStore()).transaction('lists', 'readwrite').objectStore('lists');
+        if (data)
+            store.put(data, key);
+        else
+            store.delete(key);
+        await new Promise((resolve, reject) => {
+            store.transaction.oncomplete = () => resolve();
+            store.transaction.onabort = () => reject(store.transaction.error);
+        });
+    }
+    catch { /* Memory is sufficient for the current session. */ }
+}
 // watch.js imports the source readers and comparison logic without running the UI.
 if (typeof document !== 'undefined')
     startCatalog();
 function startCatalog() {
+    void indexStore().catch(() => { });
     const app = el('#app'), modal = el('dialog'), root = document.documentElement;
     function write(key, value) { try {
         localStorage.setItem('ssc.' + key, JSON.stringify(value));
@@ -601,8 +771,7 @@ function startCatalog() {
         return { xml, games };
     }
     const titleMap = { psx: 'PlayStation', gb: 'Game Boy', gbc: 'Game Boy Color', nes: 'NES', snes: 'SNES', megadrive: 'Mega Drive', n64: 'Nintendo 64', psp: 'PSP', sega32x: 'Sega 32X', mastersystem: 'Master System', gamegear: 'Game Gear', segacd: 'Sega CD', pcengine: 'PC Engine', saturn: 'Sega Saturn' };
-    const titleOf = (c) => folder(c.xml).split('/').at(-2) || c.zip.replace(/\.zip$/i, '') || 'Catalog';
-    const id = (c) => JSON.stringify([c.url, c.xml, c.zip, ...(c.localFile ? [c.localFile.size, c.localFile.lastModified] : [])]);
+    const titleOf = (c) => folder(c.xml).split('/').at(-2) || c.zip.replace(/\.zip$/i, '') || (c.url && isIA(c.url) ? new URL(c.url).pathname.split('/')[2] : 'Catalog');
     const findSaved = (c) => c.localFile ? undefined : saved.find(s => id(s) === id(c));
     function count(n) { return n + ' ' + t(n % 100 >= 11 && n % 100 <= 14 ? 'игр' : n % 10 === 1 ? 'игра' : [2, 3, 4].includes(n % 10) ? 'игры' : 'игр', n === 1 ? 'game' : 'games'); }
     const maxAge = 30 * 86400000;
@@ -810,7 +979,534 @@ function startCatalog() {
         }
         el('footer').innerHTML = `<span>${t("Save Sync для Batocera, KNULLI и Recalbox: облачная синхронизация сохранений, копирование и загрузка ромов.", "Save Sync for Batocera, KNULLI and Recalbox: cloud save synchronization, ROM copying and downloads.")}</span><a href="https://github.com/1DeX6/save-sync" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub ${icon('external-link')}</a>`;
     }
+    async function indexed(s) {
+        const key = id(s);
+        let data = memory.get(key);
+        if (data?.stamp === s.stamp)
+            return data;
+        try {
+            const db = await indexStore();
+            data = await new Promise((resolve, reject) => {
+                const req = db.transaction('lists').objectStore('lists').get(key);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+        catch { }
+        return data?.stamp === s.stamp ? data : undefined;
+    }
+    const numerals = 'i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx'.split(' ');
+    function terms(text) {
+        return (norm(text).replaceAll('ё', 'е').match(/\p{L}+|\p{N}+/gu) || []).map(word => {
+            const n = numerals.indexOf(word);
+            return n < 0 ? word : String(n + 1);
+        });
+    }
+    const searchIndex = new WeakMap();
+    function ranked(rows, text) {
+        const words = terms(text);
+        if (!words.length)
+            return text.trim() ? [] : rows;
+        const literal = norm(text.trim()), query = words.join(''), buckets = [[], [], [], [], []];
+        for (const row of rows) {
+            let key = searchIndex.get(row);
+            if (!key) {
+                const name = terms(row.name), all = name.concat(terms(row.path));
+                key = { title: name.join(''), full: all.join(' '), numbers: new Set(all.filter(w => /^\d/.test(w))) };
+                searchIndex.set(row, key);
+            }
+            if (!words.every(w => /^\d/.test(w) ? key.numbers.has(w) : key.title.includes(w) || key.full.includes(w)))
+                continue;
+            buckets[norm(row.name) === literal ? 0 : key.title === query ? 1 : key.title.startsWith(query) ? 2 : key.title.includes(query) ? 3 : 4].push(row);
+        }
+        return buckets.flat();
+    }
+    let homeY = 0;
+    history.scrollRestoration = 'manual';
+    function captureView() {
+        if (!cur)
+            return;
+        const rows = el('#games').children;
+        let lo = 0, hi = Math.min(limit, rows.length);
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (rows[mid].getBoundingClientRect().bottom <= 0)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        const view = { search, genre, extra, onlyNew, anchor: shown[lo]?.path || '', offset: rows[lo]?.getBoundingClientRect().top || 0, y: scrollY };
+        try {
+            sessionStorage.setItem('ssc.view.' + id(cur.c), JSON.stringify(view));
+        }
+        catch { }
+    }
+    function viewFor(c) {
+        try {
+            return JSON.parse(sessionStorage.getItem('ssc.view.' + id(c)) || 'null');
+        }
+        catch {
+            return;
+        }
+    }
+    function restoreView(view) {
+        const i = view?.anchor ? shown.findIndex(g => g.path === view.anchor) : -1;
+        if (i < 0) {
+            scrollTo(0, view?.y || 0);
+            return;
+        }
+        if (limit < i + 16 && limit < shown.length)
+            more(i + 45 - limit);
+        scrollTo(0, scrollY + el('#games').children[i].getBoundingClientRect().top - view.offset);
+    }
+    window.addEventListener('pagehide', captureView);
+    // Check the current Archive metadata or compare the complete XML before reuse.
+    const parsedLists = new Map();
+    async function readList(s, c) {
+        const key = id(c), cached = parsedLists.get(key);
+        const revision = s.ia ? s.files.get(c.xml)?.md5 : undefined;
+        const raw = revision && cached?.revision === revision ? cached.raw : await s.read(c.xml);
+        s.signal.throwIfAborted();
+        const data = cached?.raw === raw ? cached.data : parse(raw);
+        parsedLists.delete(key);
+        if (raw.length <= 4 * MiB && data.games.length <= 6000) {
+            if (parsedLists.size >= 3)
+                parsedLists.delete(parsedLists.keys().next().value);
+            parsedLists.set(key, { raw, revision, data });
+        }
+        return { xml: data.xml, games: data.games.map(g => ({ ...g })) };
+    }
+    async function searchBooks() {
+        popup(t('Поиск по сборникам', 'Search collections'), '<label class="input full">' + icon('search') + '<input type="search" id="everywhere" placeholder="' + t('Название или файл', 'Game or file') + '"></label><small id="coverage"></small><div id="hits"></div>');
+        const input = el('#everywhere'), host = el('#hits'), status = el('#coverage');
+        const entries = [];
+        input.focus();
+        let ready = 0;
+        function draw() {
+            const q = norm(input.value.trim());
+            host.replaceChildren();
+            if (!q)
+                return;
+            const hits = ranked(entries, q);
+            if (!hits.length)
+                host.textContent = t('Игр не найдено', 'No games found');
+            let pos = 0;
+            function page() {
+                for (const hit of hits.slice(pos, pos + 40)) {
+                    const b = document.createElement('button');
+                    b.className = 'hit';
+                    b.type = 'button';
+                    b.innerHTML = '<b>' + h(hit.name) + '</b><small>' + h(hit.book.title) + ' · ' + h(hit.path) + '</small>';
+                    b.onclick = () => void openURL(hit.book.url, hit.book, undefined, hit.path);
+                    host.append(b);
+                }
+                pos += 40;
+                if (pos < hits.length) {
+                    const more = document.createElement('button');
+                    more.textContent = t('Ещё', 'More') + ' · ' + (hits.length - pos);
+                    more.onclick = () => { more.remove(); page(); };
+                    host.append(more);
+                }
+            }
+            page();
+        }
+        input.oninput = draw;
+        const books = saved.slice();
+        status.textContent = t('Читаем индекс…', 'Loading index…');
+        for (const book of books) {
+            const data = await indexed(book);
+            if (!host.isConnected)
+                return;
+            if (!data)
+                continue;
+            ready++;
+            for (const [name, path] of data.items)
+                entries.push({ name, path, book });
+        }
+        status.textContent = t('В поиске сборников: ', 'Collections indexed: ') + ready + ' / ' + books.length +
+            (ready < books.length ? t('. Откройте или проверьте остальные сборники, чтобы добавить их в поиск.', '. Open or check other collections to include them.') : '');
+        draw();
+    }
+    function chooseBookmarks(books, importing) {
+        const existing = new Set(importing ? saved.map(id) : []), seen = new Set();
+        const rows = books.map((book, i) => {
+            const key = id(book);
+            const status = existing.has(key) ? t('Уже добавлено', 'Already added') : seen.has(key) ? t('Повтор в файле', 'Duplicate in file') : '';
+            seen.add(key);
+            const location = [book.zip, fromFiles(book) ? folder(book.xml) : book.xml].filter(Boolean).join(' / ');
+            const interval = book.days ? ' · ' + book.days + t(' дн.', ' d') : '';
+            return `<label class="book-row${status ? ' duplicate' : ''}">
+   <input type="checkbox" value="${i}" ${status ? 'disabled' : 'checked'}>
+   <span><b>${h(book.title)}</b>${status ? '<small>' + status + '</small>' : ''}
+   <small>${h(source(book.url) + interval)}${location ? ' · ' + h(location) : ''}</small>
+   <small class="book-url" title="${h(book.url)}">${h(book.url)}</small></span></label>`;
+        });
+        const action = importing ? t('Импортировать', 'Import') : t('Экспортировать', 'Export');
+        popup(importing ? t('Импорт закладок', 'Import bookmarks') : t('Экспорт закладок', 'Export bookmarks'), `<div class="book-picker">
+   <label class="book-row"><input type="checkbox" id="all-books"><b>${t('Выбрать всё', 'Select all')}</b></label>
+   <div id="book-list">${rows.join('')}</div>
+   <small id="selection-note" role="status"></small>
+   <div class="actions"><button data-a="close">${t('Отмена', 'Cancel')}</button><button class="primary" id="commit-books"></button></div>
+  </div>`);
+        const all = el('#all-books'), submit = el('#commit-books'), note = el('#selection-note');
+        const inputs = [...modal.querySelectorAll('#book-list input:enabled')];
+        const selectedBooks = () => inputs.filter(x => x.checked).map(x => books[Number(x.value)]);
+        function updateCount() {
+            const selected = selectedBooks(), n = selected.length;
+            all.disabled = !inputs.length;
+            all.checked = n > 0 && n === inputs.length;
+            all.indeterminate = n > 0 && n < inputs.length;
+            submit.disabled = !n;
+            submit.textContent = action + ' · ' + n;
+            const scheduled = selected.filter(book => book.days).length;
+            note.textContent = !inputs.length ? t('Новых закладок нет', 'No new bookmarks') :
+                importing && scheduled ? t('С автопроверкой: ', 'With automatic checks: ') + scheduled : '';
+        }
+        all.onchange = () => { for (const input of inputs)
+            input.checked = all.checked; updateCount(); };
+        el('#book-list').onchange = updateCount;
+        updateCount();
+        submit.onclick = () => {
+            const selected = selectedBooks();
+            if (!selected.length)
+                return;
+            try {
+                if (!importing) {
+                    const records = selected.map(({ url, title, zip, xml, days, remoteZip }) => ({ url, title, zip, xml, days: days || 0, remoteZip: !!remoteZip }));
+                    const blob = new Blob([JSON.stringify({ format: 'ssc-bookmarks-1', books: records }, null, 2)], { type: 'application/json' });
+                    if (records.length > 1000 || blob.size > 2 * MiB) {
+                        note.textContent = t('Слишком большой файл. Выберите меньше закладок.', 'File too large. Select fewer bookmarks.');
+                        return;
+                    }
+                    saveBlob(blob, 'Save-Sync-Bookmarks.json');
+                    cancel();
+                    return;
+                }
+                // Another tab may have added bookmarks while the picker was open.
+                const current = JSON.parse(localStorage.getItem('ssc.saved') || '[]');
+                const keys = new Set(current.map(id)), added = selected.filter(s => !keys.has(id(s)));
+                if (!added.length) {
+                    saved = current;
+                    chooseBookmarks(books, true);
+                    return;
+                }
+                for (const s of added)
+                    if (s.days)
+                        s.token = bookmarkToken();
+                const next = current.concat(added);
+                localStorage.setItem('ssc.saved', JSON.stringify(next));
+                saved = next;
+                home();
+                say(t('Добавлено: ', 'Added: ') + added.length);
+                void autoCheck();
+            }
+            catch {
+                note.textContent = t('Не удалось сохранить. Проверьте свободное место.', 'Could not save. Check available storage.');
+            }
+        };
+    }
+    function backup() {
+        popup(t('Закладки и подборки', 'Bookmarks and playlists'), '<p>' + t('Импорт принимает файлы закладок и подборок. ', 'Import accepts bookmark and playlist files. ') + t('Выберите сборники для переноса. Ссылки, названия и интервалы проверок сохранятся.', 'Choose collections to transfer with their links, titles and check intervals.') + '</p>' +
+            '<div class="actions"><button id="load-books">' + icon('folder-open') + t('Импорт', 'Import') + '</button><button id="send-books" class="primary">' + icon('download') + t('Экспорт', 'Export') + '</button></div><input hidden type="file" id="json-books" accept=".json,application/json"><small id="backup-note"></small>');
+        const output = el('#send-books'), input = el('#json-books'), note = el('#backup-note');
+        output.disabled = !saved.length;
+        if (lists.length) {
+            output.parentElement.insertAdjacentHTML('afterend', '<button class="full" id="send-lists">' + icon('library-big') + t('Экспорт подборок', 'Export playlists') + '</button>');
+            el('#send-lists').onclick = () => transferLists(lists);
+        }
+        output.onclick = () => chooseBookmarks(saved.slice(), false);
+        el('#load-books').onclick = () => input.click();
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            input.value = '';
+            if (!file)
+                return;
+            try {
+                if (file.size > 8 * MiB)
+                    throw Error();
+                const data = JSON.parse(await file.text());
+                if (!note.isConnected)
+                    return;
+                if (data?.format === 'ssc-playlists-1') {
+                    transferLists(importLists(data.lists), true);
+                    return;
+                }
+                if (file.size > 2 * MiB || data?.format !== 'ssc-bookmarks-1' || !Array.isArray(data.books) || data.books.length > 1000)
+                    throw Error();
+                const incoming = [];
+                for (const row of data.books) {
+                    const { url, xml, zip, title, days, remoteZip } = row;
+                    if (![url, xml, zip, title].every(v => typeof v === 'string' && v.length <= 8192) || !title.trim() ||
+                        !/^https:\/\//i.test(url) || !xml || path(xml) !== xml || (!isList(xml) && leaf(xml) !== virtualList) ||
+                        (zip && path(zip) !== zip) || ![0, 1, 7, 30].includes(days) || typeof remoteZip !== 'boolean')
+                        throw Error();
+                    const source = new Source(url, new AbortController().signal, zip);
+                    if ((!source.yd && !source.ia && !remoteZip) || source.ia && remoteZip)
+                        throw Error();
+                    const book = { url, xml, zip, title: title.trim(), days, remoteZip, stamp: 0, changes: 0, count: 0, notify: false };
+                    incoming.push(book);
+                }
+                if (!incoming.length) {
+                    note.textContent = t('В файле нет закладок', 'No bookmarks in this file');
+                    return;
+                }
+                chooseBookmarks(incoming, true);
+            }
+            catch {
+                note.textContent = t('Импорт не выполнен. Проверьте файл и свободное место в браузере.', 'Import failed. Check the file and browser storage.');
+            }
+        };
+    }
+    const extraKeys = ['players', 'region', 'lang'];
+    let extra = {};
+    const valuesCache = new WeakMap();
+    function valuesFor(g, k) {
+        let fields = valuesCache.get(g);
+        if (!fields) {
+            fields = {};
+            valuesCache.set(g, fields);
+        }
+        if (fields[k])
+            return fields[k];
+        const raw = k === 'players' ? g.players : field(g.node, k) || (k === 'lang' ? field(g.node, 'language') || field(g.node, 'languages') : '');
+        return fields[k] = raw.split(/[,;|/]+/).map(x => norm(x.trim())).filter(Boolean);
+    }
+    function filterDialog() {
+        if (!cur)
+            return;
+        const games = cur.games;
+        const labels = { players: t('Игроки', 'Players'), lang: t('Язык', 'Language'), region: t('Регион', 'Region') };
+        const fields = extraKeys.map(k => {
+            const values = [...new Set(games.flatMap(g => valuesFor(g, k)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            if (!values.length)
+                return '';
+            return '<label>' + labels[k] + '<select class="full" data-extra="' + k + '"><option value="">' + t('Все', 'All') + '</option>' +
+                values.map(v => '<option value="' + h(v) + '" ' + (extra[k] === v ? 'selected' : '') + '>' + h(k === 'region' ? displayRegion(v) : v.toUpperCase()) + '</option>').join('') + '</select></label>';
+        }).join('');
+        popup(t('Фильтры', 'Filters'), fields + '<div class="actions"><button id="reset-extra">' + t('Сброс', 'Reset') + '</button><button class="primary" id="apply-extra">' + t('Применить', 'Apply') + '</button></div>');
+        el('#apply-extra').onclick = () => {
+            extra = {};
+            for (const f of modal.querySelectorAll('[data-extra]'))
+                if (f.value)
+                    extra[f.dataset.extra] = f.value;
+            cancel();
+            catalog();
+        };
+        el('#reset-extra').onclick = () => { extra = {}; cancel(); catalog(); };
+    }
+    let lists = read('picks', []);
+    const pickKey = (p) => JSON.stringify([p.url, p.xml, p.zip, p.bytes, p.path]);
+    const localArchives = new Map();
+    const listTitle = () => t('Мои подборки', 'My playlists');
+    const addTitle = () => t('В подборку', 'Add to playlist');
+    function listWarning(text) {
+        if (!modal.open) {
+            say(text);
+            return;
+        }
+        let message = modal.querySelector('.list-error');
+        if (!message) {
+            message = document.createElement('p');
+            message.className = 'list-error';
+            message.setAttribute('role', 'alert');
+            modal.querySelector('.modal-head').after(message);
+        }
+        message.textContent = text;
+        message.scrollIntoView({ block: 'nearest' });
+    }
+    function persistLists(next) {
+        try {
+            localStorage.setItem('ssc.picks', JSON.stringify(next));
+        }
+        catch {
+            listWarning(t('Не удалось сохранить подборки. Проверьте свободное место.', 'Cannot save playlists. Check available space.'));
+            return false;
+        }
+        lists = next;
+        if (!cur)
+            el('#playlists').innerHTML = listTiles();
+        return true;
+    }
+    function listTiles() {
+        return '<div class="section"><h3>' + icon('library-big') + listTitle() + '</h3>' + btn('create-list', 'plus', t('Создать подборку', 'New playlist')) + '</div>' +
+            '<div class="playlist-grid">' + lists.map((l, i) => '<button class="hit" data-a="playlist:' + i + '"><b>' + h(l.name) + '</b><small>' + count(l.games.length) + '</small></button>').join('') + '</div>';
+    }
+    function toPick(c, g) {
+        const { url, xml, zip, remoteZip, localFile } = c.c;
+        if (localFile) {
+            const key = JSON.stringify([zip, localFile.size]);
+            if (!localArchives.has(key) && localArchives.size >= 6)
+                localArchives.delete(localArchives.keys().next().value);
+            localArchives.set(key, localFile);
+        }
+        return { url, xml, zip, remoteZip: !!remoteZip, bytes: localFile?.size, title: c.title, name: g.name, path: g.path };
+    }
+    function nameBusy(name, except = -1) {
+        if (lists.some((l, i) => i !== except && norm(l.name) === norm(name))) {
+            listWarning(t('Подборка с таким названием уже есть', 'Playlist name already in use'));
+            return true;
+        }
+        return false;
+    }
+    function mergeGames(a, b) {
+        const games = new Map(a.map(g => [pickKey(g), g]));
+        for (const g of b)
+            games.set(pickKey(g), g);
+        return [...games.values()];
+    }
+    function pickDialog(items, single) {
+        const keys = new Set(items.map(pickKey));
+        const rows = lists.map(l => {
+            const n = l.games.filter(g => keys.has(pickKey(g))).length;
+            return '<label class="book-row"><input type="checkbox" ' + (n === items.length ? 'checked' : n ? 'data-mixed' : '') + '><span>' + h(l.name) + '<small>' + count(l.games.length) + '</small></span></label>';
+        });
+        const create = t('Новая подборка', 'New playlist');
+        popup(items.length ? addTitle() : create, '<form id="pick-form" class="book-picker">' +
+            (items.length ? '<strong>' + h(single?.name || count(items.length)) + '</strong>' + (rows.length ? '<div id="book-list">' + rows.join('') + '</div>' : '') : '') +
+            '<label>' + create + '<input id="pick-name" maxlength="80" class="full" placeholder="' + t('Например, Хочу пройти', 'For example, Play later') + '"></label>' +
+            '<div class="actions"><button type="button" id="pick-back">' + t('Отмена', 'Cancel') + '</button><button class="primary">' + t('Сохранить', 'Save') + '</button></div></form>');
+        const boxes = [...modal.querySelectorAll('#book-list input')];
+        for (const box of boxes)
+            box.indeterminate = box.hasAttribute('data-mixed');
+        const back = () => single ? showGame(single) : cancel();
+        el('#pick-back').onclick = back;
+        el('#pick-form').onsubmit = e => {
+            e.preventDefault();
+            const name = el('#pick-name').value.trim();
+            if (!name && (!items.length || !boxes.length)) {
+                el('#pick-name').focus();
+                return;
+            }
+            if (name && nameBusy(name))
+                return;
+            const next = lists.map((l, i) => {
+                const box = boxes[i];
+                if (!box || box.indeterminate)
+                    return l;
+                return { name: l.name, games: box.checked ? mergeGames(l.games, items) : l.games.filter(g => !keys.has(pickKey(g))) };
+            });
+            if (name)
+                next.push({ name, games: items });
+            if (persistLists(next)) {
+                back();
+                say(t('Подборки сохранены', 'Playlists saved'));
+            }
+        };
+    }
+    function openPick(g) {
+        const source = { url: g.url, xml: g.xml, zip: g.zip, remoteZip: g.remoteZip };
+        if (g.url) {
+            void openURL(g.url, source, undefined, g.path);
+            return;
+        }
+        const key = JSON.stringify([g.zip, g.bytes]), file = localArchives.get(key);
+        if (file) {
+            void openURL('', { ...source, localFile: file }, file, g.path);
+            return;
+        }
+        popup(t('Выберите исходный ZIP', 'Choose the original ZIP'), '<p>' + h(g.zip) + '</p><input type="file" accept=".zip" id="pick-file" class="full">');
+        const input = el('#pick-file');
+        input.onchange = () => {
+            const f = input.files?.[0];
+            if (!f)
+                return;
+            if (f.name !== g.zip || f.size !== g.bytes) {
+                input.value = '';
+                listWarning(t('Имя или размер ZIP не совпадает', 'ZIP name or size does not match'));
+                return;
+            }
+            void openURL('', { ...source, localFile: f }, f, g.path);
+        };
+    }
+    function viewList(i) {
+        const l = lists[i];
+        popup(l.name, '<div class="book-picker"><form id="rename-list" class="pick-line"><input maxlength="80" required aria-label="' + t('Название', 'Name') + '" value="' + h(l.name) + '"><button>' + icon('check') + t('Сохранить', 'Save') + '</button></form>' +
+            '<div id="book-list">' + (l.games.map((g, j) => '<div class="pick-line"><button class="hit" data-open="' + j + '"><b>' + h(g.name) + '</b><small>' + h((findSaved(g)?.title || g.title) + ' · ' + g.path) + '</small></button>' + btn('unpick:' + j, 'x', t('Убрать из подборки', 'Remove from playlist')) + '</div>').join('') || '<p>' + t('Откройте игру и нажмите на звезду, чтобы добавить её сюда.', 'Open a game and tap the star to add it here.') + '</p>') + '</div>' +
+            '<button id="remove-list">' + icon('trash-2') + t('Удалить подборку', 'Delete playlist') + '</button></div>');
+        el('#rename-list').onsubmit = e => {
+            e.preventDefault();
+            const name = el('#rename-list input').value.trim();
+            if (name && !nameBusy(name, i) && persistLists(lists.map(x => x === l ? { name, games: l.games } : x)))
+                cancel();
+        };
+        el('#remove-list').onclick = () => {
+            if (confirm(t('Удалить подборку «', 'Delete playlist “') + l.name + t('»?', '”?')) && persistLists(lists.filter(x => x !== l)))
+                cancel();
+        };
+        el('#book-list').onclick = e => {
+            const b = e.target.closest('button');
+            if (!b)
+                return;
+            if (b.dataset.open !== undefined) {
+                openPick(l.games[+b.dataset.open]);
+                return;
+            }
+            const j = Number(b.dataset.a?.split(':')[1]);
+            if (l.games[j] && persistLists(lists.map(x => x === l ? { ...l, games: l.games.filter((_, k) => j !== k) } : x)))
+                viewList(i);
+        };
+    }
+    function importLists(data) {
+        if (!Array.isArray(data) || !data.length)
+            throw Error();
+        return data.map(({ name, games }) => {
+            if (typeof name !== 'string' || !name.trim() || name.length > 80 || !Array.isArray(games))
+                throw Error();
+            return { name: name.trim(), games: games.map(g => {
+                    const { url, zip, xml, bytes, title, name, path: p, remoteZip } = g;
+                    if (![url, zip, xml, title, name, p].every(s => typeof s === 'string' && s.length <= 8192) || !p || path(p) !== p || !xml || path(xml) !== xml ||
+                        (!isList(xml) && leaf(xml) !== virtualList) || (zip && path(zip) !== zip) || typeof remoteZip !== 'boolean')
+                        throw Error();
+                    if (url) {
+                        const u = new URL(url);
+                        if (u.protocol !== 'https:' || u.username || u.password || bytes !== undefined)
+                            throw Error();
+                        const src = new Source(url, new AbortController().signal, zip);
+                        if (!src.ia && !src.yd && !remoteZip || src.ia && remoteZip)
+                            throw Error();
+                    }
+                    else if (!zip || !Number.isSafeInteger(bytes) || !bytes || bytes < 0 || remoteZip)
+                        throw Error();
+                    return { url, zip, xml, bytes, title, name, path: p, remoteZip };
+                }) };
+        });
+    }
+    function transferLists(data, incoming = false) {
+        const action = incoming ? t('Импортировать', 'Import') : t('Экспортировать', 'Export');
+        popup(listTitle(), '<div class="book-picker"><small>' + (incoming ? t('Одноимённые подборки объединятся.', 'Matching playlists will be merged.') : t('В файл попадут ссылки на сборники и пути к играм.', 'The file includes collection URLs and game paths.')) +
+            '</small><div id="book-list">' + data.map(l => '<label class="book-row"><input type="checkbox" checked><span>' + h(l.name) + '<small>' + count(l.games.length) + '</small></span></label>').join('') + '</div><button class="primary" id="commit-lists">' + action + '</button></div>');
+        const boxes = [...modal.querySelectorAll('#book-list input')];
+        const button = el('#commit-lists');
+        el('#book-list').onchange = () => button.disabled = !boxes.some(b => b.checked);
+        button.onclick = () => {
+            const chosen = data.filter((_, i) => boxes[i].checked);
+            if (incoming) {
+                const next = lists.slice();
+                for (const l of chosen) {
+                    const i = next.findIndex(x => norm(x.name) === norm(l.name));
+                    if (i < 0)
+                        next.push({ ...l, games: mergeGames([], l.games) });
+                    else
+                        next[i] = { ...next[i], games: mergeGames(next[i].games, l.games) };
+                }
+                if (!persistLists(next))
+                    return;
+                say(t('Подборки импортированы', 'Playlists imported'));
+            }
+            else {
+                const blob = new Blob([JSON.stringify({ format: 'ssc-playlists-1', lists: chosen })], { type: 'application/json' });
+                if (blob.size > 8 * MiB) {
+                    listWarning(t('Выберите меньше подборок', 'Choose fewer playlists'));
+                    return;
+                }
+                saveBlob(blob, 'Save-Sync-Playlists.json');
+            }
+            cancel();
+        };
+    }
     function home() {
+        const returning = !!cur;
+        captureView();
         fresh();
         cur = null;
         selected.clear();
@@ -826,10 +1522,11 @@ function startCatalog() {
  <button type="button" class="local-picker" data-a="local-zip">${icon('folder-open')}${t('Открыть ZIP с устройства', 'Open ZIP from device')}</button>
  <input id="local-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
  </div></section>
- <div class="section"><h3>${icon('star')} ${t('Мои сборники', 'My collections')}</h3>${saved.length ? btn('watch', 'refresh-cw', t('Проверить все сборники', 'Check all collections')) : ''}</div>
+ <div class="section"><h3>${icon('star')} ${t('Мои сборники', 'My collections')}</h3><div class="book-tools">${saved.length ? btn('find-books', 'search', t('Поиск по сборникам', 'Search collections')) : ''}${btn('backup', 'library-big', t('Перенос закладок и подборок', 'Transfer bookmarks and playlists'))}${saved.length ? btn('watch', 'refresh-cw', t('Проверить все сборники', 'Check all collections')) : ''}</div></div>
  <div class="saved">${tiles()}</div>
  ${saved.length ? '' : `<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники', 'Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.', 'Open a link and use the bookmark in the catalog.')}</p></div></div>`}
- <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP. В сборнике нужен gamelist.xml. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.', 'Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link. The collection needs gamelist.xml. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`;
+ <section id="playlists">${listTiles()}</section>
+ <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP. Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.', 'Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link. Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`;
         el('#open').onsubmit = e => { e.preventDefault(); openURL(el('#url').value.trim()); };
         const chooser = el('#local-zip');
         chooser.onchange = () => {
@@ -863,9 +1560,11 @@ function startCatalog() {
             else if (files?.length)
                 errorPopup(Error(t('Выберите один ZIP-архив', 'Choose one ZIP archive')));
         };
-        scrollTo(0, 0);
+        scrollTo(0, returning ? homeY : 0);
     }
+    let previewSizeJob;
     function popup(title, html, game = false) {
+        previewSizeJob?.abort();
         activeImageGallery?.close();
         resetMediaPreview();
         modal.classList.toggle('game-dialog', game);
@@ -882,7 +1581,7 @@ function startCatalog() {
         popup(msg, `<div class="progress">${icon('loader-circle')}${files ? `<div class="file-progress"><strong id="file-progress-count" role="status">${t('Ищем файлы и зависимости…', 'Looking up files and dependencies…')}</strong><span id="status"></span><small id="file-progress-size"></small></div>` : `<span id="status">${t('Получаем список файлов…', 'Getting file list…')}</span>`}</div><button data-a="close">${t('Отмена', 'Cancel')}</button>`);
         return task.signal;
     }
-    function cancel() { single?.abort(); single = undefined; task?.abort(); task = undefined; choices = []; individualFiles = []; modal.close(); }
+    function cancel() { previewSizeJob?.abort(); single?.abort(); single = undefined; task?.abort(); task = undefined; choices = []; individualFiles = []; modal.close(); }
     modal.oncancel = cancel;
     let startedOnBackdrop = false;
     function outsideGameDialog(e) {
@@ -900,7 +1599,7 @@ function startCatalog() {
             cancel();
     });
     function errorPopup(e) { popup(t('Не удалось выполнить операцию', 'Operation failed'), `<p>${h(errorText(e))}</p><button data-a="close">OK</button>`); }
-    async function openURL(url, known, localFile = known?.localFile) {
+    async function openURL(url, known, localFile = known?.localFile, focusPath) {
         choices = [];
         const sig = busy(localFile ? t('Читаем ZIP с устройства', 'Reading ZIP from device') : t('Открываем сборник', 'Opening collection'));
         try {
@@ -917,10 +1616,17 @@ function startCatalog() {
             sig.throwIfAborted();
             if (candidates.length > 1) {
                 choices = candidates;
-                popup(t('Выберите каталог', 'Choose catalog'), choices.map((c, i) => `<button class="choice" data-a="choose:${i}">${icon('folder-open')}${h((c.zip ? c.zip + '/' : '') + c.xml)}</button>`).join(''));
+                popup(t('Выберите каталог', 'Choose catalog'), choices.map((c, i) => `<button class="choice" data-a="choose:${i}">${icon('folder-open')}${h((c.zip ? c.zip + '/' : '') + (fromFiles(c) ? folder(c.xml) + t('По файлам', 'From files') : c.xml))}</button>`).join(''));
                 return;
             }
-            await enter(s, candidates[0], sig);
+            await enter(s, candidates[0], sig, focusPath);
+            if (focusPath && cur) {
+                const g = cur.games.find(g => g.path === focusPath);
+                if (g)
+                    showGame(g);
+                else
+                    say(t('Игра больше не найдена в сборнике', 'Game no longer in this collection'));
+            }
         }
         catch (e) {
             if (!sig.aborted)
@@ -929,7 +1635,7 @@ function startCatalog() {
     }
     // Compare XML records locally without polling or storing URLs issued by providers.
     function signatures(games) {
-        return games.map(g => [g.path, hashText(g.node.textContent || '')]);
+        return games.map(g => [g.path, g.signature ?? hashText(g.node.textContent || '')]);
     }
     function snapshot(s, games, ack = false, alert = false) {
         const key = 'seen.' + id(s), prev = read(key, []), current = signatures(games);
@@ -938,12 +1644,21 @@ function startCatalog() {
             write(key, current);
         const before = s.revision;
         compareList(s, base, current, (i, state) => games[i].mark = state);
+        const committed = remember(s, games);
         write('saved', saved);
         syncWatch(s, alert && !!s.changes && before !== s.revision);
+        return committed;
     }
     async function scan(s, c) {
-        const raw = await s.read(c.xml);
-        const data = parse(raw), base = folder(c.xml);
+        const base = folder(c.xml);
+        const rows = fromFiles(c) ? await filesAsGames(s, c) : undefined;
+        const data = rows ? parse('<gameList>' + rows.map(r => '<game><path>' + h(r.path) + '</path><name>' + h(r.name) + '</name>' +
+            Object.entries(r.assets).map(([k, v]) => '<' + k + '>' + h(v) + '</' + k + '>').join('') + '</game>').join('') + '</gameList>') : await readList(s, c);
+        if (rows)
+            for (const [i, g] of data.games.entries()) {
+                g.signature = rows[i].signature;
+                g.size = rows[i].size;
+            }
         if (s.ia || s.remote) {
             const paths = new Map([...s.files.values()].map(item => [norm(item.path), item]));
             data.games = data.games.filter(g => {
@@ -953,22 +1668,30 @@ function startCatalog() {
             });
         }
         if (!data.games.length)
-            fail(t('Нет видимых игр в gamelist.xml', 'No visible games in gamelist.xml'));
+            fail(t('Нет видимых игр в списке', 'No visible games in the list'));
         return { ...data, base, s, c, versions: pictureVersions(s, c, data.games) };
     }
-    async function enter(s, c, sig) {
-        el('#status').textContent = t('Читаем gamelist.xml…', 'Reading gamelist.xml…');
+    async function enter(s, c, sig, focusPath) {
+        el('#status').textContent = fromFiles(c) ? t('Собираем список игр…', 'Building game list…') : t('Читаем список игр…', 'Reading game list…');
         const data = await scan(s, c);
         sig.throwIfAborted();
         const old = findSaved(c), name = field(data.xml.documentElement, "provider > system") || titleOf(c);
-        if (old)
-            snapshot(old, data.games);
+        if (old) {
+            await snapshot(old, data.games);
+            sig.throwIfAborted();
+        }
         const refresh = cur && id(cur.c) === id(c);
+        if (cur)
+            captureView();
+        else
+            homeY = scrollY;
+        const view = focusPath ? undefined : viewFor(c);
+        extra = view?.extra || {};
+        search = view?.search || '';
+        genre = view?.genre || '';
+        onlyNew = !!view?.onlyNew;
+        sort = read('order.' + id(c), 'name');
         if (!refresh) {
-            search = '';
-            genre = '';
-            sort = 'name';
-            onlyNew = false;
             selected.clear();
             history.pushState({ catalog: true }, '');
         }
@@ -979,7 +1702,7 @@ function startCatalog() {
         task = undefined;
         modal.close();
         catalog();
-        scrollTo(0, 0);
+        restoreView(view);
     }
     async function watch() {
         const sig = busy(t('Проверяем сборники', 'Checking collections'));
@@ -993,7 +1716,7 @@ function startCatalog() {
                 await s.loadKnown(c);
                 const data = await scan(s, c);
                 sig.throwIfAborted();
-                snapshot(c, data.games, false, true);
+                await snapshot(c, data.games, false, true);
             }
             catch {
                 errors.push(c.title);
@@ -1012,10 +1735,16 @@ function startCatalog() {
         app.className = 'container catalog';
         document.body.classList.add('inCatalog');
         const { c, title, games } = cur, book = findSaved(c), local = !!c.localFile;
+        const hasFilters = extraKeys.some(k => games.some(g => valuesFor(g, k).length));
+        for (const k of extraKeys)
+            if (extra[k] && !games.some(g => valuesFor(g, k).includes(extra[k])))
+                delete extra[k];
         const genres = [...new Set(games.flatMap(g => g.genre.split(',').map(v => v.trim()).filter(Boolean)))].sort();
         const added = games.filter(g => g.mark === 'new').length, changed = games.filter(g => g.mark === 'changed').length;
         const news = added + changed, removed = book?.removed || 0;
         const changeLabel = added && changed ? t('Изменения', 'Changes') : added ? t('Новое', 'New') : t('Изменено', 'Changed');
+        if (!genres.includes(genre))
+            genre = '';
         if (!news)
             onlyNew = false;
         if (genre && !genres.includes(genre))
@@ -1024,7 +1753,7 @@ function startCatalog() {
  <div class="heading"><h2>${h(title)}</h2><span>${count(games.length)}</span><small class="provider">${icon(local ? 'folder-open' : 'cloud')}${local ? t('ZIP с устройства', 'Local ZIP') : source(c.url)}</small>
  <div class="tools">${btn('refresh', 'refresh-cw', t('Обновить', 'Refresh'))}${local ? '' : btn('save', 'bookmark', book ? t('Редактировать', 'Edit bookmark') : t('Сохранить сборник', 'Save collection'), book ? 'active savedFlag' : '')}</div></div>
  ${news || removed ? `<div class="actions">${removed ? `<span>${t('Удалено', 'Removed')}: ${removed}</span>` : ''}${news ? `<button data-a="new" class="${onlyNew ? 'active' : ''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button>` : ''}<button data-a="seen">${t('Сбросить отметки', 'Mark seen')}</button></div>` : ''}
- <div class="filters"><label class="input">${icon('search')}<input id="q" type="search" value="${h(search)}" placeholder="${t('Поиск по играм', 'Search games')}"></label>
+ <div class="filters"><div class="input">${icon('search')}<input id="q" type="search" value="${h(search)}" placeholder="${t('Поиск по играм', 'Search games')}">${hasFilters ? btn('filters', 'settings-2', t('Фильтры', 'Filters'), Object.keys(extra).length ? 'active' : '') : ''}</div>
  <select id="genre" aria-label="${t('Жанр', 'Genre')}"><option value="">${t('Все жанры', 'All genres')}</option>${genres.map(g => `<option ${g === genre ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>
  <select id="sort" aria-label="${t('Сортировка', 'Sort')}"><option value="name">${t('По названию', 'Name')}</option><option value="year">${t('По году', 'Year')}</option><option value="orig">${t('Как в сборнике', 'Original order')}</option></select>
  <div class="views">${btn('list', 'list', t('Список', 'List'), !grid ? 'active' : '')}${btn('grid', 'layout-grid', t('Плитка', 'Grid'), grid ? 'active' : '')}</div></div>
@@ -1032,16 +1761,22 @@ function startCatalog() {
         el('#q').oninput = e => { search = e.target.value; render(); };
         el('#genre').onchange = e => { genre = e.target.value; render(); };
         el('#sort').value = sort;
-        el('#sort').onchange = e => { sort = e.target.value; render(); };
+        el('#sort').onchange = e => { sort = e.target.value; if (cur)
+            write('order.' + id(cur.c), sort); render(); };
         render();
     }
     let covers = [], active = 0;
     const observer = new IntersectionObserver(entries => {
-        for (const e of entries)
-            if (e.isIntersecting) {
-                observer.unobserve(e.target);
-                covers.push(e.target);
+        for (const e of entries) {
+            const img = e.target;
+            if (e.isIntersecting)
+                covers.push(img);
+            else {
+                const i = covers.indexOf(img);
+                if (i >= 0)
+                    covers.splice(i, 1);
             }
+        }
         pump();
     }, { rootMargin: '140px' });
     function pump() {
@@ -1049,6 +1784,7 @@ function startCatalog() {
             const img = covers.shift(), cat = cur;
             if (!img.isConnected || !cat)
                 continue;
+            observer.unobserve(img);
             active++;
             (async () => {
                 try {
@@ -1075,11 +1811,15 @@ function startCatalog() {
         covers = [];
         limit = 0;
         const q = norm(search.trim());
-        shown = cur.games.filter(g => (!onlyNew || g.mark) && (!q || norm(g.name + ' ' + g.path).includes(q)) && (!genre || g.genre.split(',').map(v => v.trim()).includes(genre)));
-        if (sort === 'name')
-            shown.sort((a, b) => a.name.localeCompare(b.name, ru ? 'ru' : 'en', { numeric: true }));
+        shown = cur.games.filter(g => extraKeys.every(k => !extra[k] || valuesFor(g, k).includes(extra[k])) && (!onlyNew || g.mark) && (!genre || g.genre.split(',').map(v => v.trim()).includes(genre)));
+        if (sort === 'name') {
+            const collator = new Intl.Collator(ru ? 'ru' : 'en', { numeric: true });
+            shown.sort((a, b) => collator.compare(a.name, b.name));
+        }
         if (sort === 'year')
             shown.sort((a, b) => b.year.localeCompare(a.year));
+        if (q)
+            shown = ranked(shown, q);
         const host = el('#games');
         host.className = grid ? 'grid' : 'rows';
         host.innerHTML = shown.length ? '' : `<p>${t('Игр не найдено', 'No games found')}</p>`;
@@ -1131,16 +1871,18 @@ function startCatalog() {
             cat.s.lookup(cat.base + g.path).then(item => {
                 if (item?.type === 'file') {
                     g.size = item.size;
+                    if (cur === cat && selected.has(g.path))
+                        updateBarSize();
                     if (label.isConnected && cur === cat)
                         label.textContent = romMeta(g);
                 }
             }).catch(() => { }).finally(() => { sizing--; fillSizes(); });
         }
     }
-    function more() {
+    function more(step = 45) {
         el('#games').querySelector('.more')?.remove();
         const start = limit;
-        limit = Math.min(shown.length, limit + 45);
+        limit = Math.min(shown.length, limit + step);
         const frag = document.createDocumentFragment();
         for (let i = start; i < limit; i++) {
             const g = shown[i], row = document.createElement('article'), manual = getManualPath(g);
@@ -1158,20 +1900,35 @@ function startCatalog() {
         if (limit < shown.length)
             el('#games').insertAdjacentHTML('beforeend', `<button class="more" data-a="more">${t('Показать ещё', 'Show more')} · ${limit} / ${shown.length}</button>`);
     }
+    function updateBarSize() {
+        const size = el('#sum-rom');
+        if (!size || !cur)
+            return;
+        let total = 0, partial = false;
+        for (const g of cur.games)
+            if (selected.has(g.path)) {
+                if (!g.size || /\.(m3u|gdi|ccd|cue)$/i.test(g.path))
+                    partial = true;
+                else
+                    total += g.size;
+            }
+        size.textContent = total ? (partial ? '≥ ' : '') + romSize(total) : t('Размер при скачивании', 'Size at download');
+    }
     function bar() {
         const n = selected.size;
-        el('#bar').innerHTML = n ? `<b>${t('Выбрано', 'Selected')}: ${n}</b><button data-a="clear">${t('Снять выбор', 'Clear')}</button><button class="primary" data-a="download">${icon('download')}${t('Скачать', 'Download')}</button>` : '';
+        el('#bar').innerHTML = n ? `<b>${t('Выбрано', 'Selected')}: ${n}<small id="sum-rom"></small></b>${btn('pick-many', 'star', addTitle())}<button data-a="clear" aria-label="${t('Снять выбор', 'Clear')}">${icon('x')}<span>${t('Снять выбор', 'Clear')}</span></button><button class="primary" data-a="download">${icon('download')}${t('Скачать', 'Download')}</button>` : '';
+        updateBarSize();
         document.querySelectorAll('[data-index]').forEach(x => x.checked = selected.has(shown[Number(x.dataset.index)].path));
     }
     function tiles() {
-        return saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span class="book-info"><b><span class="book-title">${h(s.title)}</span>${s.changes ? `<span class="bell" aria-label="${t('Изменений', 'Changes')}: ${s.changes}">${icon('bell')}${s.changes}</span>` : ''}</b><small>${source(s.url)} · ${count(s.count)}</small></span></button>${btn('edit:' + i, 'settings-2', t('Редактировать', 'Edit bookmark'))}</article>`).join('');
+        return saved.map((s, i) => `<article><button data-a="saved:${i}" class="savedMain"><span class="system c${i % 4}">${icon('gamepad-2')}</span><span class="book-info"><b><span class="book-title">${h(s.title)}</span>${s.changes ? `<span class="bell" aria-label="${t('Изменений', 'Changes')}: ${s.changes}">${icon('bell')}${s.changes}</span>` : ''}</b><small>${source(s.url)} · ${s.stamp ? count(s.count) : t('Не проверено', 'Not checked')}</small></span></button>${btn('edit:' + i, 'settings-2', t('Редактировать', 'Edit bookmark'))}</article>`).join('');
     }
     function paintBooks() {
         const list = el('.saved');
         if (list && !cur)
             list.innerHTML = tiles();
     }
-    const checkedAt = (s) => t('Проверено', 'Checked') + ' · ' + new Date(s.stamp).toLocaleString(ru ? 'ru-RU' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const checkedAt = (s) => !s.stamp ? t('Не проверено', 'Not checked') : t('Проверено', 'Checked') + ' · ' + new Date(s.stamp).toLocaleString(ru ? 'ru-RU' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     function paintBookmarkCheck(s) {
         const summary = el('#bookmark-changes');
         if (!summary || saved[editing] !== s)
@@ -1198,7 +1955,7 @@ function startCatalog() {
  <button type="button" class="full" id="check-one">${icon('refresh-cw')}${t('Проверить сейчас', 'Check now')}</button>
  <small id="bookmark-changes" aria-live="polite" hidden></small>
  <small role="status" id="check-result"></small></div>
- <dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка', 'Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр', 'Game list')}</dt><dd>${h(s.xml)}</dd></div></dl>
+ <dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка', 'Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр', 'Game list')}</dt><dd>${h(fromFiles(s) ? folder(s.xml) + t("По файлам", "From files") : s.xml)}</dd></div></dl>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить', 'Delete')}</button><button class="primary" data-a="rename">${t('Сохранить', 'Save')}</button></div>`);
         paintBookmarkCheck(s);
         const days = el('#days'), notify = el('#notify'), notice = el('#notice');
@@ -1286,7 +2043,9 @@ function startCatalog() {
                 const data = await probe(s, job.signal);
                 if (job.signal.aborted || !saved.includes(s) || !modal.open)
                     return;
-                snapshot(s, data.games, false, true);
+                await snapshot(s, data.games, false, true);
+                if (job.signal.aborted || !saved.includes(s) || !modal.open)
+                    return;
                 if (cur && id(cur.c) === id(s)) {
                     data.s.signal = fresh();
                     cur = { ...data, title: s.title };
@@ -1473,6 +2232,10 @@ function startCatalog() {
   <div class="manual-status" role="status"></div></section>` : ''}
  ${meta.length ? `<dl class="game-meta">${meta.map(([label, value]) => `<div><dt>${h(label)}</dt><dd>${h(value.trim())}</dd></div>`).join('')}</dl>` : ''}<p class="desc">${h(get('desc'))}</p><small><strong>${/\.m3u$/i.test(g.path) ? t('Плейлист дисков', 'Disc playlist') : t('Файл игры', 'Game file')}:</strong> ${h(g.path)}</small></div></div>
  <div class="actions game-actions"><button data-a="toggle">${selected.has(g.path) ? t('Снять выбор', 'Deselect') : t('Выбрать', 'Select')}</button><button class="primary" data-a="single">${icon('download')}${t('Скачать', 'Download')}</button></div>`, true);
+        if (cur) {
+            const key = pickKey(toPick(cur, g)), picked = lists.some(l => l.games.some(x => pickKey(x) === key));
+            el('#modal-title').insertAdjacentHTML('afterend', btn('pick-one', 'star', addTitle(), picked ? 'active' : ''));
+        }
         if (tags.length && !['video', 'magazine'].includes(tags[0]))
             preview(tags[0]);
         if (manual) {
@@ -1859,7 +2622,7 @@ function startCatalog() {
  <label hidden>${t('Каталог системы в muOS', 'muOS system catalogue')}<select id="muos-catalogue">
  ${option('', t('Выберите систему', 'Choose a system'))}${muosCatalogues.map(c => option(c, c)).join('')}${option('custom', t('Другая папка…', 'Other folder…'))}</select></label>
  <label hidden>${t('Точное имя папки в MUOS/info/catalogue', 'Exact folder name under MUOS/info/catalogue')}<input id="muos-custom" type="text" maxlength="100" autocomplete="off"></label></div>
- <b>${t('Включить в сборник', 'Include in collection')}</b><p id="export-summary"></p>
+ <b>${t('Включить в сборник', 'Include in collection')}</b><p id="export-summary"></p><small id="bytes" role="status"></small>
  <div class="checks" id="export-media"></div>
  <div class="actions"><button data-a="files">${t('По файлам', 'Individual files')}</button><button class="primary" data-a="zip">${icon('download')}${t('Скачать ZIP', 'Download ZIP')}</button></div>`);
         const target = el('#target-os'), art = el('#art-source'), checks = el('#export-media');
@@ -1890,12 +2653,38 @@ function startCatalog() {
             const group = (k) => paired && k === 'marquee' ? ['marquee', 'wheel'] : [k];
             checks.innerHTML = keys.filter(k => !paired || k !== 'wheel').map(k => `<label><input type="checkbox" name="media" value="${group(k).join(' ')}" ${group(k).some(tag => selected.has(tag)) ? 'checked' : ''}>${h(group(k).length > 1 ? t('Логотип и баннер', 'Logo and marquee') : profileLabel(p, k))}</label>`).join('');
         }
-        target.onchange = () => { write('profile', target.value); renderOptions(); };
+        let estimateTimer = 0;
+        const estimate = () => {
+            clearTimeout(estimateTimer);
+            previewSizeJob?.abort();
+            const size = el('#bytes'), cat = cur;
+            size.textContent = t('Считаем размер…', 'Calculating size…');
+            estimateTimer = window.setTimeout(async () => {
+                if (!size.isConnected)
+                    return;
+                const job = previewSizeJob = new AbortController();
+                const kinds = [...checks.querySelectorAll('input:checked')].flatMap(e => e.value.split(' '));
+                const options = { profile: target.value, kinds, art: art.value, catalogue: 'preview' };
+                try {
+                    const { files } = await plan(cat, games, options, job.signal, true);
+                    if (!size.isConnected || job.signal.aborted)
+                        return;
+                    const sum = files.reduce((n, f) => n + f.size, 0);
+                    size.textContent = (sum ? t('Исходные файлы · ', 'Source files · ') + (files.some(f => !f.size) ? '≥ ' : '') + romSize(sum) : t('Размер неизвестен', 'Size unavailable'));
+                }
+                catch (e) {
+                    if (!job.signal.aborted && size.isConnected)
+                        size.textContent = errorText(e);
+                }
+            }, 260);
+        };
+        target.onchange = () => { write('profile', target.value); renderOptions(); estimate(); };
         art.onchange = () => {
             write('art.' + target.value, art.value);
             const image = checks.querySelector('input[value="image"]');
             if (image && !image.checked)
                 image.click();
+            estimate();
         };
         checks.onchange = e => {
             const input = e.target;
@@ -1907,24 +2696,10 @@ function startCatalog() {
                     selected.delete(tag);
             }
             write(mediaKey(target.value), [...selected]);
+            estimate();
         };
         renderOptions();
-    }
-    function refs(text, p) {
-        const ext = norm(p.split('.').pop()), lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(x => x.trim()).filter(x => x && !x.startsWith('#'));
-        const bad = () => fail(t('Повреждён список дисков: ', 'Invalid disc list: ') + p);
-        if (ext === 'ccd')
-            return [leaf(p).slice(0, -4) + '.img'];
-        if (ext === 'm3u')
-            return lines.length ? lines : bad();
-        if (ext === 'cue') {
-            const files = lines.filter(x => /^FILE\s/i.test(x)).map(x => { const m = x.match(/^FILE\s+(?:"([^"]+)"|(\S+))\s+\S+$/i); return m ? m[1] || m[2] : bad(); });
-            return files.length ? files : bad();
-        }
-        const n = Number(lines.shift());
-        if (!n || lines.length !== n)
-            bad();
-        return lines.map((x, i) => { const m = x.match(/^(\d+)\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))\s+\d+$/); return m && Number(m[1]) === i + 1 ? m[2] || m[3] : bad(); });
+        estimate();
     }
     const commonFields = 'name sortname desc rating releasedate developer publisher genre players'.split(' ');
     const extendedFields = 'family genres arcadesystemname crc32 md5 lang region kidgame'.split(' ');
@@ -2010,7 +2785,7 @@ function startCatalog() {
         doc.documentElement.append(node);
         return paths;
     }
-    async function plan(cat, games, options, signal) {
+    async function plan(cat, games, options, signal, estimate = false) {
         const doc = document.implementation.createDocument('', 'gameList');
         const { profile, art, kinds } = options, outputName = listName(profile), miyoo = usesMiyooList(profile);
         const next = profile === 'NextUI', muos = profile === 'muOS', catalogue = options.catalogue || '';
@@ -2018,7 +2793,7 @@ function startCatalog() {
             fail(t('Укажи папку каталога muOS', 'Choose a muOS catalogue folder'));
         const muRoot = 'MUOS/info/catalogue/' + catalogue + '/';
         const origins = new Map(), files = new Map(), visiting = new Set();
-        const s = new Source(cat.c.url, signal, cat.c.zip, cat.c.localFile);
+        const s = estimate ? cat.s : new Source(cat.c.url, signal, cat.c.zip, cat.c.localFile);
         s.files = cat.s.files;
         s.remote = cat.s.remote;
         async function add(p, dest = p, png) {
@@ -2033,13 +2808,14 @@ function startCatalog() {
                 return;
             origins.set(key, p);
             visiting.add(p);
-            el('#status').textContent = p;
+            if (!estimate)
+                el('#status').textContent = p;
             const info = await s.lookup(cat.base + p);
             if (!info || info.type !== 'file')
                 throw Error(t('Не найден файл: ', 'Missing file: ') + p);
-            const url = s.remote ? '' : await s.link(info.path);
+            const url = s.remote || estimate ? '' : await s.link(info.path);
             if (/\.(m3u|gdi|ccd|cue)$/i.test(p)) {
-                const content = s.remote ? await s.read(info.path, signal, MiB) : await textFile(url, signal, MiB);
+                const content = await s.read(info.path, signal, MiB);
                 for (const name of refs(content, p)) {
                     const rel = path(name);
                     if (!rel)
@@ -2093,7 +2869,7 @@ function startCatalog() {
             }
         }
         signal.throwIfAborted();
-        return { files: [...files.values()], outputName, xml: outputName ? new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc)) : new Uint8Array() };
+        return { files: [...files.values()], outputName, xml: outputName && !estimate ? new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc)) : new Uint8Array() };
     }
     const makeBlob = (chunks, type) => new Blob(chunks, { type });
     function saveBlob(blob, name) {
@@ -2297,8 +3073,14 @@ function startCatalog() {
             if (!sig.aborted) {
                 if (e.name === 'AbortError')
                     cancel();
-                else
+                else {
                     errorPopup(e);
+                    const retry = document.createElement('button');
+                    retry.className = 'full primary';
+                    retry.textContent = t('Вернуться к скачиванию', 'Back to download');
+                    retry.onclick = () => download(batch);
+                    modal.append(retry);
+                }
             }
         }
     }
@@ -2316,6 +3098,20 @@ function startCatalog() {
             return;
         const [action, arg] = target.dataset.a.split(':'), c = cur;
         switch (action) {
+            case 'playlist':
+                viewList(+arg);
+                break;
+            case 'create-list':
+                pickDialog([]);
+                break;
+            case 'pick-one':
+                if (c && detail)
+                    pickDialog([toPick(c, detail)], detail);
+                break;
+            case 'pick-many':
+                if (c)
+                    pickDialog(c.games.filter(g => selected.has(g.path)).map(g => toPick(c, g)));
+                break;
             case 'theme':
                 dark = !dark;
                 write('dark', dark);
@@ -2359,6 +3155,15 @@ function startCatalog() {
                 openURL(k.url, k);
                 break;
             }
+            case 'find-books':
+                void searchBooks();
+                break;
+            case 'backup':
+                backup();
+                break;
+            case 'filters':
+                filterDialog();
+                break;
             case 'watch':
                 watch();
                 break;
@@ -2394,7 +3199,9 @@ function startCatalog() {
                     }
                     const book = { ...c.c, title: c.title, count: c.games.length, stamp: Date.now(), changes: 0 };
                     saved.push(book);
-                    snapshot(book, c.games);
+                    await snapshot(book, c.games);
+                    if (cur !== c || !saved.includes(book))
+                        break;
                     catalog();
                     say(t('Добавлено в «Мои сборники»', 'Collection saved'));
                 }
@@ -2407,6 +3214,7 @@ function startCatalog() {
                         break;
                     if (c && id(c.c) === id(s))
                         c.versions.clear();
+                    void remember(s);
                     void prunePictures(id(s));
                     saved.splice(editing, 1);
                     write('seen.' + id(s), []);
