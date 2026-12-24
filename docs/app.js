@@ -1153,82 +1153,6 @@ function startCatalog() {
             fail(t('Выберите медиа', 'Select media'));
         return { files: [...files.values()], xml: new Uint8Array(), outputName: '' };
     }
-    function attachMedia(cat) {
-        popup(t('Добавить медиа muOS', 'Add muOS media'), `<p>${t('Добавятся только недостающие обложки, превью и описания до обновления или закрытия сборника.', 'Fill missing covers, previews and descriptions until refresh or close.')}</p>
- <form id="attach-form"><label class="input"><input type="url" required placeholder="${t('Ссылка на ZIP или MEGA', 'ZIP or MEGA link')}"></label><button class="primary full">${t('Открыть', 'Open')}</button></form>
- <button id="attach-local">${icon('folder-open')}${t('Открыть ZIP с устройства', 'Open local ZIP')}</button><input id="attach-file" type="file" accept=".zip" hidden>`);
-        const input = el('#attach-file');
-        el('#attach-local').onclick = () => input.click();
-        input.onchange = () => { if (input.files?.[0])
-            void connect('', input.files[0]); };
-        el('#attach-form').onsubmit = e => { e.preventDefault(); void connect(el('#attach-form input').value.trim()); };
-        async function connect(url, file) {
-            const sig = busy(t('Читаем медиа', 'Reading media'));
-            try {
-                const ext = new Source(url, sig, '', file);
-                await ext.loadKnown({ url, zip: '', xml: '', remoteZip: true, localFile: file });
-                sig.throwIfAborted();
-                const groups = mediaFolders(ext.files.keys());
-                if (!groups.size)
-                    fail(t('В ZIP нет папок MUOS/info/catalogue', 'Missing MUOS/info/catalogue folders'));
-                const matches = [...groups].map(([base, group]) => {
-                    const pairs = new Map();
-                    // Only fall back to a plain title if it points to one media set.
-                    const plain = (name) => coverTitle(name.replace(/\s*\[(?:eng|rus|en|ru)\]$/i, ''));
-                    const byTitle = new Map();
-                    for (const entry of group.values()) {
-                        const key = plain(entry.name);
-                        if (key)
-                            byTitle.set(key, byTitle.has(key) ? null : entry);
-                    }
-                    for (const g of cat.games) {
-                        const m = group.get(norm(fileStem(g.path))) || group.get(norm(g.name)) || byTitle.get(plain(fileStem(g.path))) || byTitle.get(plain(g.name));
-                        if (m && (m.box && !g.cover || m.preview && !mediaPath(g.node, 'screenshot') || m.text && !g.description && !gameDescription(g)))
-                            pairs.set(g, m);
-                    }
-                    return { base, pairs };
-                }).sort((a, b) => b.pairs.size - a.pairs.size);
-                if (!matches[0].pairs.size)
-                    fail(t('Нет совпадений с недостающими медиа', 'No matching missing media'));
-                popup(t('Выберите систему', 'Choose system'), matches.map(({ base, pairs }, i) => `<button class="choice" data-system="${i}" ${pairs.size ? '' : 'disabled'}>${h(leaf(base.slice(0, -1)))} · ${pairs.size} / ${cat.games.length}</button>`).join(''));
-                modal.querySelectorAll('[data-system]').forEach((button, i) => button.onclick = () => {
-                    if (cat !== cur || sig.aborted)
-                        return;
-                    ext.signal = cat.s.signal;
-                    const prefix = 'media/muos-' + (cat.s.extraMedia.size + 1) + '/';
-                    for (const [g, m] of matches[i].pairs) {
-                        const node = g.node.cloneNode(true);
-                        g.node = node;
-                        function bind(p) {
-                            const rel = prefix + p.slice(matches[i].base.length);
-                            cat.s.extraMedia.set(cat.base + rel, { source: ext, path: p });
-                            return rel;
-                        }
-                        function insert(k, p) {
-                            const tag = node.querySelector(k) || node.appendChild(node.ownerDocument.createElement(k));
-                            tag.textContent = bind(p);
-                            return tag.textContent;
-                        }
-                        if (m.box && !g.cover)
-                            g.cover = insert('boxart', m.box);
-                        if (m.preview && !mediaPath(node, 'screenshot')) {
-                            const preview = insert('screenshot', m.preview);
-                            g.cover ||= preview;
-                        }
-                        if (m.text && !g.description && !gameDescription(g))
-                            g.description = cat.base + bind(m.text);
-                    }
-                    cancel();
-                    render();
-                    say(t('Медиа добавлены для игр: ', 'Games updated: ') + matches[i].pairs.size);
-                });
-            }
-            catch (e) {
-                if (!sig.aborted)
-                    errorPopup(e);
-            }
-        }
-    }
     void indexStore().catch(() => { });
     const app = el('#app'), modal = el('dialog'), root = document.documentElement;
     function write(key, value) { try {
@@ -2650,7 +2574,7 @@ function startCatalog() {
  <div class="saved" id="books">${tiles()}</div>
  ${saved.length ? '' : `<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники', 'Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.', 'Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <section id="playlists">${listTiles()}</section>
- <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP, в том числе MEGA. Архивы MUOS/info/catalogue можно открыть отдельно или подключить кнопкой с изображением в сборнике. Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.', 'Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link, including MEGA. Open MUOS/info/catalogue archives directly or attach them with the image button in a collection. Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`;
+ <details><summary>${t('Какие ссылки подойдут?', 'Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP, в том числе MEGA. Архивы MUOS/info/catalogue можно открыть отдельно. Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.', 'Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link, including MEGA. Open MUOS/info/catalogue archives directly. Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`;
         el('#open').onsubmit = e => {
             e.preventDefault();
             const url = el('#url').value.trim();
@@ -2968,7 +2892,7 @@ function startCatalog() {
         const hint = folderMedia(c) ? t('Поиск по системам', 'Search systems') : t('Поиск по играм', 'Search games');
         app.innerHTML = `<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники', 'My collections')}</button>${canSwitch ? `<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему', 'Switch system')}</button>` : ''}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c, games.length)}</span><small class="provider">${icon(local ? 'folder-open' : 'cloud')}${local ? t('ZIP с устройства', 'Local ZIP') : source(c.url)}</small>
- <div class="tools">${mediaOnly(c) ? '' : btn('attach-mu', 'image', t('Добавить медиа muOS', 'Add muOS media'))}${local ? '' : shareButton('book')}${btn('refresh', 'refresh-cw', t('Обновить', 'Refresh'))}${local ? '' : btn('save', 'bookmark', book ? t('Редактировать', 'Edit bookmark') : t('Сохранить сборник', 'Save collection'), book ? 'active savedFlag' : '')}</div></div>
+ <div class="tools">${local ? '' : shareButton('book')}${btn('refresh', 'refresh-cw', t('Обновить', 'Refresh'))}${local ? '' : btn('save', 'bookmark', book ? t('Редактировать', 'Edit bookmark') : t('Сохранить сборник', 'Save collection'), book ? 'active savedFlag' : '')}</div></div>
  ${news || removed ? `<div class="actions">${removed ? `<span>${t('Удалено', 'Removed')}: ${removed}</span>` : ''}${news ? `<button data-a="new" class="${onlyNew ? 'active' : ''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button>` : ''}<button data-a="seen">${t('Сбросить отметки', 'Mark seen')}</button></div>` : ''}
  <div class="filters game-filters">
  <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${hint}" value="${h(search)}" placeholder="${hint}"></div>
@@ -4516,10 +4440,6 @@ function startCatalog() {
                 break;
             case 'close':
                 cancel();
-                break;
-            case 'attach-mu':
-                if (c)
-                    attachMedia(c);
                 break;
             case 'local-zip':
                 el('#local-zip').click();

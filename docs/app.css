@@ -438,14 +438,7 @@ dialog:has(#export-media){width:min(96vw,660px)}
  .filter-search input{font-size:14px}
 }
 
-/* Keep the media action clear of the title on narrow screens. */
-.heading .tools:has([data-a="attach-mu"]){flex-basis:186px}
-@container catalog-tools (min-width:24em) and (max-width:39em){
- .tools [data-a="attach-mu"]::after{content:none}
-}
-#attach-form{gap:10px;display:flex;flex-direction:column}
-#attach-form .input{width:100%}
-.heading .tools:has([data-a="save"]):not(:has([data-a="attach-mu"])){flex-basis:136px}
+.heading .tools:has([data-a="save"]){flex-basis:136px}
 .catalog-nav{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 6px}
 .catalog-nav .back{margin:0}
 .system-choice span{flex:1;text-align:left;min-width:0}
