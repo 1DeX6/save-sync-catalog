@@ -259,6 +259,11 @@ class RemoteZip{
   return new Response(stream,{headers:{'Content-Length':String(item.size),'Content-Type':zipMime(item.name)}})
  }
 }
+class ArchiveLoginRequired extends Error {
+ constructor(readonly item:string){
+  super(t('Internet Archive требует входа. Каталог открывает только общедоступные файлы.','Internet Archive requires sign-in. The catalog can only open public files.'))
+ }
+}
 class Source {
  private groups?:ReturnType<typeof mediaFolders>
  systems(){return this.groups??=mediaFolders(this.files.keys())}
@@ -316,7 +321,11 @@ class Source {
    }
   }else{
    const meta=await this.json('https://archive.org/metadata/'+this.key)
-   if(!meta.files||meta.metadata?.['access-restricted-item']==='true')fail(t('Нет открытых файлов','No public files'))
+   if(String(meta.metadata?.['access-restricted-item'])==='true'){
+    if([meta.metadata.collection].flat().includes('loggedin'))throw new ArchiveLoginRequired(this.key)
+    fail(t('Internet Archive ограничил доступ к файлам сборника.','Internet Archive restricts access to this item.'))
+   }
+   if(!meta.files)fail(t('Нет открытых файлов','No public files'))
    for(const f of meta.files)if(f.source==='original'&&path(f.name))this.files.set(f.name,{name:leaf(f.name),type:'file',size:Number(f.size),path:f.name,md5:f.md5})
   }
  }
@@ -2124,7 +2133,14 @@ modal.addEventListener('click',e=>{
  startedOnBackdrop=false
  if(e.detail>0&&startedOutside&&outsideGameDialog(e))cancel()
 })
-function errorPopup(e:unknown){popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
+function errorPopup(e:unknown){
+ if(e instanceof ArchiveLoginRequired){
+  popup(t('Нужен вход в Internet Archive','Sign in to Internet Archive'),`<p>${t('Файлы доступны только после входа на сайте Internet Archive. Каталог не использует вашу авторизацию на этом сайте.','The files require sign-in on the Internet Archive website. The catalog does not use your sign-in session.')}</p>
+   <button class="primary full" id="archive-page">${icon('external-link')}${t('Открыть в Internet Archive','Open in Internet Archive')}</button>`)
+  el('#archive-page').onclick=()=>window.open('https://archive.org/details/'+encodeURIComponent(e.item),'_blank','noopener,noreferrer')
+  return
+ }
+ popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
 async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:RemoteZip){
  choices=[];choiceSource=undefined
  const sig=busy(localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
