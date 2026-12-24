@@ -1004,23 +1004,49 @@ function valuesFor(g:Game,k:Extra){
  const raw=k==='players'?g.players:field(g.node,k)||(k==='lang'?field(g.node,'language')||field(g.node,'languages'):'')
  return fields[k]=raw.split(/[,;|/]+/).map(x=>norm(x.trim())).filter(Boolean)
 }
-function filterDialog(){
- if(!cur)return
- const games=cur.games
+function gameFilters(games:Game[],genres:string[]){
  const labels={players:t('Игроки','Players'),lang:t('Язык','Language'),region:t('Регион','Region')}
- const fields=extraKeys.map(k=>{
+ const fields:string[]=[]
+ if(!genres.includes(genre))genre=''
+ if(genres.length)fields.push('<select id="genre" aria-label="'+t('Жанр','Genre')+'"><option value="">'+t('Все жанры','All genres')+'</option>'+
+  genres.map(v=>'<option value="'+h(v)+'" '+(v===genre?'selected':'')+'>'+h(v)+'</option>').join('')+'</select>')
+ const secondary:string[]=[]
+ for(const k of extraKeys){
   const values=[...new Set(games.flatMap(g=>valuesFor(g,k)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))
-  if(!values.length)return ''
-  return '<label>'+labels[k]+'<select class="full" data-extra="'+k+'"><option value="">'+t('Все','All')+'</option>'+
-   values.map(v=>'<option value="'+h(v)+'" '+(extra[k]===v?'selected':'')+'>'+h(k==='region'?displayRegion(v):v.toUpperCase())+'</option>').join('')+'</select></label>'
- }).join('')
- popup(t('Фильтры','Filters'),fields+'<div class="actions"><button id="reset-extra">'+t('Сброс','Reset')+'</button><button class="primary" id="apply-extra">'+t('Применить','Apply')+'</button></div>')
- el('#apply-extra').onclick=()=>{
-  extra={}
-  for(const f of modal.querySelectorAll<HTMLSelectElement>('[data-extra]'))if(f.value)extra[f.dataset.extra as Extra]=f.value
-  cancel();catalog()
+  if(!values.includes(extra[k]||''))delete extra[k]
+  if(!values.length)continue
+  const target=k==='players'?fields:secondary
+  target.push('<select aria-label="'+labels[k]+'" data-extra="'+k+'"><option value="">'+labels[k]+'</option>'+
+   values.map(v=>'<option value="'+h(v)+'" '+(extra[k]===v?'selected':'')+'>'+h(k==='region'?displayRegion(v):v.toUpperCase())+'</option>').join('')+'</select>')
  }
- el('#reset-extra').onclick=()=>{extra={};cancel();catalog()}
+ fields.push(`<select id="sort" aria-label="${t('Сортировка','Sort')}"><option value="name">${t('По названию','Name')}</option><option value="year">${t('По году','Year')}</option><option value="orig">${t('Как в сборнике','Original order')}</option></select>`)
+ const controls=fields.concat(secondary)
+ const split=controls.length===5?3:controls.length>2?2:0
+ return {options:split?'<div class="filter-options">'+controls.slice(0,split).join('')+'</div>':'',last:controls.slice(split).join('')}
+}
+function bindFilters(){
+ const panel=el('.game-filters'),input=el<HTMLInputElement>('#q'),reset=el<HTMLButtonElement>('#clear-filters')
+ const controls=[...panel.querySelectorAll<HTMLSelectElement>('#genre,[data-extra]')]
+ function update(){
+  for(const select of controls)select.classList.toggle('filtered',!!select.value)
+  reset.hidden=!(genre||Object.keys(extra).length||onlyNew)
+ }
+ input.oninput=()=>{search=input.value;render()}
+ for(const select of controls)select.onchange=()=>{
+  const key=select.dataset.extra as Extra|undefined
+  if(!key)genre=select.value
+  else if(select.value)extra[key]=select.value
+  else delete extra[key]
+  update();render()
+ }
+ reset.onclick=()=>{
+  genre='';extra={};onlyNew=false
+  for(const select of controls)select.value=''
+  const changed=app.querySelector('[data-a="new"]')
+  changed?.classList.remove('active');changed?.setAttribute('aria-pressed','false')
+  update();render()
+ }
+ update()
 }
 
 type Pick=Candidate & {title:string,name:string,path:string,bytes?:number}
@@ -1505,26 +1531,24 @@ function catalog(){
  if(!cur)return
  chrome();app.className='container catalog';document.body.classList.add('inCatalog')
  const {c,title,games}=cur,book=findSaved(c),local=!!c.localFile
- const hasFilters=extraKeys.some(k=>games.some(g=>valuesFor(g,k).length))
- for(const k of extraKeys)if(extra[k]&&!games.some(g=>valuesFor(g,k).includes(extra[k]!)))delete extra[k]
  const genres=[...new Set(games.flatMap(g=>g.genre.split(',').map(v=>v.trim()).filter(Boolean)))].sort()
  const added=games.filter(g=>g.mark==='new').length,changed=games.filter(g=>g.mark==='changed').length
  const news=added+changed,removed=book?.removed||0
  const changeLabel=added&&changed?t('Изменения','Changes'):added?t('Новое','New'):t('Изменено','Changed')
- if(!genres.includes(genre))genre=''
  if(!news)onlyNew=false
- if(genre&&!genres.includes(genre))genre=''
+ const filters=gameFilters(games,genres)
  app.innerHTML=`<button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>
  <div class="heading"><h2>${h(title)}</h2><span>${count(games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
  ${news||removed?`<div class="actions">${removed?`<span>${t('Удалено','Removed')}: ${removed}</span>`:''}${news?`<button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button>`:''}<button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
- <div class="filters"><div class="input">${icon('search')}<input id="q" type="search" value="${h(search)}" placeholder="${t('Поиск по играм','Search games')}">${hasFilters?btn('filters','settings-2',t('Фильтры','Filters'),Object.keys(extra).length?'active':''):''}</div>
- <select id="genre" aria-label="${t('Жанр','Genre')}"><option value="">${t('Все жанры','All genres')}</option>${genres.map(g=>`<option ${g===genre?'selected':''}>${h(g)}</option>`).join('')}</select>
- <select id="sort" aria-label="${t('Сортировка','Sort')}"><option value="name">${t('По названию','Name')}</option><option value="year">${t('По году','Year')}</option><option value="orig">${t('Как в сборнике','Original order')}</option></select>
+ <div class="filters game-filters">
+ <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${t('Поиск по играм','Search games')}" value="${h(search)}" placeholder="${t('Поиск по играм','Search games')}"></div>
+ <button type="button" id="clear-filters" hidden>${icon('x')}${t('Сброс','Reset')}</button></div>
+ ${filters.options}
+ <div class="filter-order">${filters.last}
  <div class="views">${btn('list','list',t('Список','List'),!grid?'active':'')}${btn('grid','layout-grid',t('Плитка','Grid'),grid?'active':'')}</div></div>
- <div id="games"></div><div id="bar"></div>`
- el<HTMLInputElement>('#q').oninput=e=>{search=(e.target as HTMLInputElement).value;render()}
- el<HTMLSelectElement>('#genre').onchange=e=>{genre=(e.target as HTMLSelectElement).value;render()}
+ </div><div id="games"></div><div id="bar"></div>`
+ bindFilters()
  el<HTMLSelectElement>('#sort').value=sort
  el<HTMLSelectElement>('#sort').onchange=e=>{sort=(e.target as HTMLSelectElement).value;if(cur)write('order.'+id(cur.c),sort);render()}
  render()
@@ -2535,7 +2559,6 @@ document.onclick=async e=>{
   case 'saved':{const k=saved[+arg];openURL(k.url,k);break}
   case 'find-books':void searchBooks();break
   case 'backup':backup();break
-  case 'filters':filterDialog();break
   case 'watch':watch();break
   case 'home':
    if(e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)break
