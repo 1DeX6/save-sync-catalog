@@ -1,6 +1,6 @@
 // The same Source, hashText and compareList run in both contexts.
 // Service workers have no DOMParser, so use SAX for gamelist text and paths.
-importScripts('./app.js?v=d3b7f28a0130','./sax.js')
+importScripts('./app.js?v=1bec7b3fa318','./sax.js')
 const tag='ssc-collections',day=86400000
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open('ssc-watch-'+self.registration.scope,1)
@@ -18,7 +18,7 @@ async function store(action){
  })
 }
 const all=()=>store(s=>s.getAll())
-function extract(raw,source,book){
+function extract(raw,source,baseDir){
  if(/<!DOCTYPE/i.test(raw))throw Error('DTD')
  const parser=sax.parser(true,{strictEntities:true}),hidden=new Set(),rows=new Map(),titles=new Map()
  const files=source.ia||source.remote?new Set([...source.files.keys()].map(norm)):null
@@ -39,7 +39,7 @@ function extract(raw,source,book){
   if(depth===2&&game){
    const p=path(game.path.trim())
    if(/^(1|true)$/i.test(game.hidden.trim()))hidden.add(p)
-   if(p&&!rows.has(p)&&(!files||files.has(norm(folder(book.xml)+p)))){
+   if(p&&!rows.has(p)&&(!files||files.has(norm(baseDir+p)))){
     rows.set(p,hashText(game.text))
     titles.set(p,game.name.trim()||leaf(p).replace(/\.[^.]+$/,''))
    }
@@ -105,7 +105,7 @@ async function periodicCheck(){
   try{
    const source=new Source(book.url,job.signal,book.zip)
    await source.loadKnown(book)
-   const games=fromFiles(book)?await filesAsGames(source,book):extract(await source.read(book.xml),source,book)
+   const games=fromFiles(book)?await filesAsGames(source,book):extract(await readGameXML(source,book.xml),source,await catalogBase(source,book))
    const current=games.map(row=>[row.path,row.signature])
    await serialize(async()=>{
     const latest=await store(s=>s.get(book.token))
