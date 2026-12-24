@@ -77,7 +77,7 @@ async function megaZip(u:URL,signal:AbortSignal){
 const source=(url:string)=>isMega(url)?'MEGA':isIA(url)?'Internet Archive':isYD(url)?t('Яндекс Диск','Yandex Disk'):t('Прямая ссылка','Direct link')
 
 type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
-type Item={name:string,path:string,type:string,size?:number,md5?:string}
+type Item={archiveZip?:string,name:string,path:string,type:string,size?:number,md5?:string}
 type Game={description?:string,sourcePath?:string,parts?:Map<string,number>,signature?:number,size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
 type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
 let saved=read<Saved[]>('saved',[]), controller=new AbortController()
@@ -371,8 +371,48 @@ class Source {
   const zip=new RemoteZip(size,endpoint)
   await zip.index(this.signal);this.remote=zip;this.files=zip.entries
  }
+ // Some IA collections keep the game list in media.zip and the ROMs in sibling ZIPs.
+ private async archiveParts(zips:string[]){
+  const parts=new Map<string,Map<string,Item>>()
+  let cursor=0
+  const worker=async()=>{
+   while(cursor<zips.length){
+    const zip=zips[cursor++],part=new Source(this.url,this.signal,zip)
+    try{
+     await part.archive()
+     if(part.files.size)parts.set(zip,part.files)
+    }catch{this.signal.throwIfAborted()}
+   }
+  }
+  await Promise.all(Array.from({length:Math.min(4,zips.length)},worker))
+  return parts
+ }
+ private joinParts(zips:string[],parts:Map<string,Map<string,Item>>){
+  if(!/^_?media\.zip$/i.test(leaf(this.zip))||[...this.files.keys()].some(playable))return
+  const unique=new Map<string,Item|null>()
+  for(const zip of zips){
+   if(zip===this.zip||folder(zip)!==folder(this.zip))continue
+   const files=parts.get(zip)
+   if(!files)return fail(t('Не удалось прочитать список файлов архива: ','Could not read the file list for ')+zip)
+   if([...files.keys()].some(isList))continue
+   for(const [name,item] of files){
+    if(!playable(name))continue
+    const key=norm(name)
+    unique.set(key,unique.has(key)?null:{...item,archiveZip:zip})
+   }
+  }
+  for(const item of unique.values())if(item&&!this.files.has(item.path))this.files.set(item.path,item)
+ }
  async loadKnown(c:Candidate){
-  if(this.ia)await this.archive()
+  if(this.ia){
+   await this.archive()
+   if(/^_?media\.zip$/i.test(leaf(this.zip))&&isList(c.xml)&&![...this.files.keys()].some(playable)){
+    const outer=new Source(this.url,this.signal)
+    await outer.archive()
+    const zips=[...outer.files.keys()].filter(p=>folder(p)===folder(this.zip)&&!isList(p)&&/\.zip$/i.test(p))
+    if(zips.length<=12)this.joinParts(zips,await this.archiveParts(zips.filter(z=>z!==this.zip)))
+   }
+  }
   else if(c.remoteZip||!this.yd)await this.mountZip()
  }
  async read(p:string,signal=this.signal,max=64*MiB){
@@ -416,16 +456,22 @@ class Source {
    const zips=all.filter(p=>!isList(p)&&/\.zip$/i.test(p))
    const outer=new Map(this.files)
    if(!all.some(isList)&&zips.length&&zips.length<=12){
+    const parts=await this.archiveParts(zips)
     for(const z of zips){
-     this.zip=z
-     try{
-      await this.archive()
-      const members=[...this.files.keys()]
-      if(members.some(isList)||(zips.length===1&&members.filter(playable).length>1))
-       fileLists(members).forEach(record)
-     }catch{this.signal.throwIfAborted()}
+     const entries=parts.get(z)
+     if(!entries)continue
+     const members=[...entries.keys()]
+     if(members.some(isList)||(zips.length===1&&members.filter(playable).length>1)){
+      this.zip=z
+      fileLists(members).forEach(record)
+     }
     }
-    if(result.length)return result
+    if(result.length){
+     this.zip=result[0].zip
+     this.files=parts.get(this.zip)!
+     if(result.length===1)this.joinParts(zips,parts)
+     return result
+    }
     this.zip='';this.files=outer
    }
    fileLists(all).forEach(record)
@@ -464,7 +510,10 @@ class Source {
    this.mediaUrls.set(p,get)
    return get
   }
-  if(this.ia)return this.archiveBase()+(this.zip?enc(this.zip)+'/':'')+enc(p)
+  if(this.ia){
+   const zip=this.files.get(p)?.archiveZip||this.zip
+   return this.archiveBase()+(zip?enc(zip)+'/':'')+enc(p)
+  }
   const old=this.links.get(p);if(old&&old.until>Date.now())return old.url
   const obj=await this.json(api+'/download?'+new URLSearchParams({public_key:this.key,path:'/'+p}))
   if(!obj.href?.startsWith('https://'))fail(t('Нет ссылки на файл','File link unavailable'))
@@ -916,7 +965,7 @@ function parse(raw:string){
  }
  return {xml,games}
 }
-const titleMap:Record<string,string>={switch:'Nintendo Switch',psx:'PlayStation',gb:'Game Boy',gbc:'Game Boy Color',nes:'NES',snes:'SNES',megadrive:'Mega Drive',n64:'Nintendo 64',psp:'PSP',sega32x:'Sega 32X',mastersystem:'Master System',gamegear:'Game Gear',segacd:'Sega CD',pcengine:'PC Engine',saturn:'Sega Saturn'}
+const titleMap:Record<string,string>={ps2:'PlayStation 2',switch:'Nintendo Switch',psx:'PlayStation',gb:'Game Boy',gbc:'Game Boy Color',nes:'NES',snes:'SNES',megadrive:'Mega Drive',n64:'Nintendo 64',psp:'PSP',sega32x:'Sega 32X',mastersystem:'Master System',gamegear:'Game Gear',segacd:'Sega CD',pcengine:'PC Engine',saturn:'Sega Saturn'}
 const titleOf=(c:Candidate)=>folder(c.xml).split('/').at(-2)||c.zip.replace(/\.zip$/i,'')||(c.url&&isIA(c.url)?new URL(c.url).pathname.split('/')[2]:'Catalog') 
 const findSaved=(c:Candidate)=>c.localFile?undefined:saved.find(s=>id(s)===id(c))
 function count(n:number){return n+' '+t(n%100>=11&&n%100<=14?'игр':n%10===1?'игра':[2,3,4].includes(n%10)?'игры':'игр',n===1?'game':'games')}
