@@ -1310,6 +1310,39 @@ function startCatalog() {
     }
     let lists = read('picks', []);
     const pickKey = (p) => JSON.stringify([p.url, p.xml, p.zip, p.bytes, p.path]);
+    const playlistKeys = () => new Set(lists.flatMap(l => l.games.map(pickKey)));
+    let pickedGames = playlistKeys();
+    function inPlaylist(c, g) {
+        return pickedGames.has(pickKey({ url: c.url, xml: c.xml, zip: c.zip, bytes: c.localFile?.size, path: g.path }));
+    }
+    function markPlaylist(title, c, g) {
+        const mark = title.querySelector('.playlist-star');
+        if (!inPlaylist(c, g)) {
+            mark?.remove();
+            return;
+        }
+        if (mark)
+            return;
+        const star = document.createElement('span');
+        star.className = 'playlist-star';
+        star.title = t('В подборке', 'In a playlist');
+        star.setAttribute('role', 'img');
+        star.setAttribute('aria-label', star.title);
+        star.innerHTML = icon('star');
+        title.prepend(star);
+    }
+    function updatePlaylistMarks() {
+        pickedGames = playlistKeys();
+        const cat = cur;
+        if (!cat)
+            return;
+        for (const box of app.querySelectorAll('#games [data-index]')) {
+            const g = shown[Number(box.dataset.index)];
+            const title = box.closest('.game')?.querySelector('.caption b');
+            if (g && title)
+                markPlaylist(title, cat.c, g);
+        }
+    }
     const localArchives = new Map();
     const listTitle = () => t('Мои подборки', 'My playlists');
     const addTitle = () => t('В подборку', 'Add to playlist');
@@ -1337,6 +1370,7 @@ function startCatalog() {
             return false;
         }
         lists = next;
+        updatePlaylistMarks();
         if (shelf)
             shelf.dirty = true;
         else if (!cur)
@@ -2101,6 +2135,8 @@ function startCatalog() {
             const img = row.querySelector('img');
             if (img)
                 observer.observe(img);
+            if (cur)
+                markPlaylist(row.querySelector('.caption b'), cur.c, g);
             if (cur && needsSize(g))
                 sizeObserver.observe(row.querySelector('[data-rom]'));
             frag.append(row);
@@ -2466,7 +2502,7 @@ function startCatalog() {
             button.textContent = t('Убрать из подборки', 'Remove from playlist');
         }
         if (cur) {
-            const key = pickKey(toPick(cur, g)), picked = lists.some(l => l.games.some(x => pickKey(x) === key));
+            const picked = inPlaylist(cur.c, g);
             el('#modal-title').insertAdjacentHTML('afterend', btn('pick-one', 'star', addTitle(), picked ? 'active' : ''));
         }
         if (tags.length && !['video', 'magazine'].includes(tags[0]))

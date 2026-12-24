@@ -186,7 +186,7 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
 @media(max-width:650px){.grid{--tile-min:clamp(110px,240px - 20vw,144px)}}
 body:has(#bar:not(:empty)) #toast{bottom:calc(104px + env(safe-area-inset-bottom))}
 
-body:has(#bar:not(:empty)) footer{margin-bottom:80px}
+body:has(#bar:not(:empty)) footer{margin-bottom:80px;z-index:0}
 
 .game-dialog[open]{display:flex;flex-direction:column;overflow:hidden;padding:0;width:min(calc(100% - 24px),1050px);max-height:calc(100dvh - 26px);font-size:14px}
 .game-dialog .modal-head,.game-dialog .game-actions{flex:none;padding:10px 16px;margin:0}
@@ -396,3 +396,4 @@ dialog:has(#export-media){width:min(96vw,660px)}
 .rows .pick-meta span:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pick-meta span:first-child{overflow:hidden;text-overflow:ellipsis}
 .pick-size{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+#app .playlist-star .icon{width:1em;height:1em;vertical-align:-.1em;margin-inline-end:.28em;color:#ffda35;fill:currentColor}
