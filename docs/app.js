@@ -1824,7 +1824,10 @@ function startCatalog() {
             return;
         if (!/\.jpe?g$/i.test(file) && !await opaqueCover(img))
             return;
-        if (Math.abs(4 * w - 3 * h) <= Math.max(4 * w, 3 * h) * 0.01)
+        // A centered 3:4 crop removes at most 1.5% per edge on near-matching covers.
+        const fill = Math.abs(4 * w - 3 * h) <= Math.max(4 * w, 3 * h) * 0.03;
+        img.classList.toggle('fill-cover', fill);
+        if (fill)
             return;
         const bg = document.createElement('canvas');
         bg.width = 12;
