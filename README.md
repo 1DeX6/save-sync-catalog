@@ -28,7 +28,9 @@
 - **Сборник** — источник игр, например папка на Яндекс Диске или ZIP. Сохраните ссылку в закладках, чтобы следить за обновлениями.
 - **Подборка** — ваш список игр из одного или нескольких сборников. Добавляйте игры звёздочкой и делитесь списком по ссылке или через JSON.
 
-Для начала достаточно ссылки или ZIP. Устанавливать приложение и создавать учётную запись в каталоге не нужно. Каталог работает с вашими источниками. Для синхронизации сохранений есть отдельный проект [Save Sync](https://github.com/1DeX6/save-sync).
+Вставьте публичную ссылку на сборник или откройте ZIP-архив с устройства. Каталог работает прямо в браузере без установки и регистрации.
+
+Для синхронизации игровых сохранений между устройствами используйте [Save Sync](https://github.com/1DeX6/save-sync).
 
 <a name="ru-screenshots"></a>
 
@@ -133,8 +135,21 @@
 
 - **Сборник и игра.** Каталог передаёт уже опубликованный адрес и сведения для открытия выбранного списка. Права доступа на Диске не меняются. Получателю будет виден адрес источника.
 - **Небольшая подборка.** Если сжатые данные помещаются в ссылку до 2000 символов, можно сразу скопировать её. Получатель подтверждает сохранение отдельной копии. Одноимённая подборка остаётся на месте.
-- **Большая подборка.** Скачайте JSON и отправьте его для импорта либо самостоятельно опубликуйте на Яндекс Диске. В окне «Поделиться» вставьте публичную ссылку **на файл** и нажмите «Создать ссылку». Подойдёт и прямой HTTPS-адрес, если сервер разрешает чтение из браузера (CORS). Лимит файла — 8 МБ. При повторном открытии ссылки читается опубликованный файл, ранее сохранённая копия автоматически не меняется.
+- **Большая подборка.** Если список игр не помещается в ссылку, в окне «Поделиться» нажмите **«Скачать JSON»** и отправьте файл получателю, например в мессенджере. Получатель сможет открыть каталог, нажать значок книг рядом с «Мои сборники» и выбрать **«Импорт»**. В файле хранятся ссылки на сборники и пути к играм. Сами игры скачиваются отдельно. Если файл больше 8 МБ, разделите подборку на несколько частей.
 - **ZIP с устройства.** Каталог не публикует локальные файлы. Подборку с локальными играми можно передать в JSON. Получателю понадобится такой же ZIP.
+
+<details>
+<summary>Как передать большую подборку по ссылке вместо файла</summary>
+
+Если все игры в подборке взяты из онлайн-сборников, можно разместить на Яндекс Диске только скачанный JSON. Загружать игры не нужно.
+
+1. Загрузите JSON на Яндекс Диск и скопируйте публичную ссылку на этот файл.
+2. В окне «Поделиться» откройте раздел «Ссылка на опубликованный JSON», вставьте ссылку и нажмите **«Создать ссылку»**.
+3. Отправьте получателю ссылку, которую создал каталог.
+
+По этой ссылке каталог прочитает список игр из JSON. Если вы обновите файл на Диске, получателю нужно будет снова открыть ссылку. Сохранённая копия сама не обновится.
+
+</details>
 
 <a name="ru-download"></a>
 
@@ -255,7 +270,9 @@ Save Sync Catalog работает в браузере без регистрац
 - A **collection** is a source of games, such as a Yandex Disk folder or a ZIP. Bookmark its link to track changes.
 - A **playlist** is your own selection of games from one or more collections. Use the star to add games and share the list by link or JSON.
 
-Start with a link or a ZIP. No installation or catalog account is required. The catalog works with sources you provide. For game save synchronization, see [Save Sync](https://github.com/1DeX6/save-sync).
+Paste a public collection link or open a ZIP from your device. The catalog runs in your browser without installation or registration.
+
+To sync game saves across devices, use [Save Sync](https://github.com/1DeX6/save-sync).
 
 <a name="en-screenshots"></a>
 
@@ -360,8 +377,21 @@ Use the link icon in a collection, game or playlist. Open the link in a browser 
 
 - **Collections and games.** Recipients can see the existing public source address. Sharing a link does not change permissions or publish files.
 - **Small playlists.** Copy a link if the compressed playlist fits within 2,000 characters. Recipients can save a separate copy. Existing playlists with the same name are preserved.
-- **Large playlists.** Download the JSON and send it for import, or publish it on Yandex Disk yourself. In Share, paste the public **file** link and choose **Create link**. Direct HTTPS URLs also work when the server allows cross-origin reads (CORS). The limit is 8 MB. Reopening the link reads the published file. Saved copies do not sync automatically.
+- **Large playlists.** If the game list is too long for a link, click **Download JSON** in the **Share** dialog and send the file directly to the recipient, for example in a chat. They can open the catalog, click the books icon beside **My collections** and choose **Import**. The file contains collection links and game paths. Games are downloaded separately. If the file exceeds 8 MB, split the playlist into smaller ones.
 - **Local ZIPs.** Playlists with local games can be transferred as JSON. The recipient needs the same ZIP. The catalog does not upload local files.
+
+<details>
+<summary>How to share a large playlist by link instead of sending a file</summary>
+
+If all games in the playlist come from online collections, you can put just the downloaded JSON file on Yandex Disk. You do not need to upload the games.
+
+1. Upload the JSON to Yandex Disk and copy the public link to that file.
+2. In **Share**, expand **Link to published JSON**, paste the link and click **Create link**.
+3. Send the link generated by the catalog to the recipient.
+
+The catalog reads the game list from the JSON when the recipient opens the link. If you update the file, the recipient must reopen the link. Saved copies do not update automatically.
+
+</details>
 
 <a name="en-download"></a>
 
