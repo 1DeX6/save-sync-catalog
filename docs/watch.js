@@ -1,6 +1,6 @@
 // The same Source, hashText and compareList run in both contexts.
 // Service workers have no DOMParser, so use SAX for gamelist text and paths.
-importScripts('./app.js?v=60dadc51e0c4','./sax.js')
+importScripts('./app.js?v=7cdc746d89e6','./sax.js')
 const tag='ssc-collections',day=86400000
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open('ssc-watch-'+self.registration.scope,1)
@@ -68,6 +68,7 @@ async function schedule(){
 }
 async function save(record,alert){
  const {book,ru}=record,key=book.token
+ normalizeCounts(book)
  const old=await store(s=>s.get(key))
  if(!book.days)await store(s=>s.delete(key))
  else{
@@ -129,4 +130,17 @@ self.addEventListener('notificationclick',e=>{
  const key=e.notification.data?.key
  if(/^[0-9-]+$/.test(key))e.waitUntil(self.clients.openWindow(self.registration.scope+'#bookmark='+key))
 })
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
+self.addEventListener('activate',e=>e.waitUntil(serialize(async()=>{
+ try{
+  for(const record of await all()){
+   if(record.book.removed===undefined)continue
+   if(record.book.removed){
+    const tag='ssc-'+record.book.token
+    for(const n of await self.registration.getNotifications({tag}).catch(()=>[]))n.close()
+   }
+   normalizeCounts(record.book)
+   await store(s=>s.put(record,record.book.token))
+  }
+ }catch{/* Old counts are also normalized by the page on read. */}
+ await self.clients.claim()
+})))
