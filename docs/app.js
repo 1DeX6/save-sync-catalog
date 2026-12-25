@@ -368,6 +368,7 @@ class Source {
         this.signal = signal;
         this.zip = zip;
         this.localFile = localFile;
+        this.archiveTitle = "";
         this.extraMedia = new Map();
         this.aliases = new Map();
         this.folderItems = new Map();
@@ -449,6 +450,8 @@ class Source {
         }
         else {
             const meta = await this.json('https://archive.org/metadata/' + this.key);
+            if (typeof meta.metadata?.title === 'string')
+                this.archiveTitle = meta.metadata.title;
             if (String(meta.metadata?.['access-restricted-item']) === 'true') {
                 if ([meta.metadata.collection].flat().includes('loggedin'))
                     throw new ArchiveLoginRequired(this.key);
@@ -542,6 +545,36 @@ class Source {
         };
         await Promise.all(Array.from({ length: Math.min(4, zips.length) }, worker));
         return parts;
+    }
+    // A list can reference loose disc images while IA stores each in its own ZIP.
+    async indexDiscZips(base, paths) {
+        if (!this.ia || this.zip)
+            return;
+        const files = new Map();
+        for (const name of this.files.keys()) {
+            const key = norm(name);
+            files.set(key, files.has(key) ? '' : name);
+        }
+        const wanted = new Map();
+        for (const p of paths) {
+            const full = base + p;
+            if (!/\.iso$/i.test(p) || files.has(norm(full)))
+                continue;
+            const zip = files.get(norm(full.replace(/\.iso$/i, '.zip')));
+            if (zip && !isList(zip))
+                wanted.set(zip, full);
+        }
+        if (!wanted.size)
+            return;
+        const parts = await this.archiveParts([...wanted.keys()]);
+        for (const [zip, full] of wanted) {
+            const part = parts.get(zip);
+            if (!part)
+                throw Error(t('Не удалось прочитать список файлов архива: ', 'Could not read the file list for ') + zip);
+            const matches = [...part.values()].filter(item => norm(leaf(item.path)) === norm(leaf(full)));
+            if (matches.length === 1)
+                this.files.set(full, { ...matches[0], path: full, archiveZip: zip, member: matches[0].path });
+        }
     }
     joinParts(zips, parts) {
         if (!/^_?media\.zip$/i.test(leaf(this.zip)) || [...this.files.keys()].some(playable))
@@ -697,8 +730,8 @@ class Source {
             return get;
         }
         if (this.ia) {
-            const zip = this.files.get(p)?.archiveZip || this.zip;
-            return this.archiveBase() + (zip ? enc(zip) + '/' : '') + enc(p);
+            const item = this.files.get(p), zip = item?.archiveZip || this.zip;
+            return this.archiveBase() + (zip ? enc(zip) + '/' : '') + enc(item?.member || p);
         }
         const old = this.links.get(p);
         if (old && old.until > Date.now())
@@ -785,7 +818,13 @@ async function readGameData(s, p) {
     if (!/gamelist\.zip$/i.test(p))
         return s.read(p);
     const limit = 32 * MiB;
-    const file = new File([await boundedData(await s.retrieve(p, s.signal, limit), limit)], 'gamelist.zip');
+    const response = s.ia && !s.zip && path(p) === p
+        ? await request('https://archive.org/cors/' + s.key + '/' + enc(p), s.signal).catch(() => {
+            s.signal.throwIfAborted();
+            return s.retrieve(p, s.signal, limit);
+        })
+        : await s.retrieve(p, s.signal, limit);
+    const file = new File([await boundedData(response, limit)], 'gamelist.zip');
     const z = new RemoteZip(file.size, undefined, file);
     await z.index(s.signal);
     const member = z.lookup('gamelist.xml');
@@ -2783,6 +2822,7 @@ function startCatalog() {
                 archives.set(norm(p.slice(base.length, -4)), p);
         if (!archives.size)
             return;
+        const missing = new Set();
         const pending = new Map();
         for (const g of games)
             for (const child of g.node.children) {
@@ -2817,8 +2857,24 @@ function startCatalog() {
                 const match = direct || unique.get(norm(leaf(p)));
                 if (match)
                     s.extraMedia.set(base + p, { source: companion, path: match });
+                else if (companion.files.size)
+                    missing.add(p);
             }
         }
+        // Keep the original XML signature and cache intact when media entries are absent.
+        if (missing.size)
+            for (const g of games) {
+                const unavailable = [...g.node.children].filter(e => media.includes(e.tagName) && missing.has(mediaPath(g.node, e.tagName)));
+                if (!unavailable.length)
+                    continue;
+                g.signature = hashText(g.node.textContent || '');
+                const node = g.node.cloneNode(true);
+                for (const e of unavailable)
+                    node.querySelector(e.tagName)?.remove();
+                g.node = node;
+                if (missing.has(g.cover))
+                    g.cover = ['thumbnail', 'boxart', 'box', 'image', 'screenshot', 'mix', 'titleshot', 'marquee'].map(k => mediaPath(node, k)).find(Boolean) || '';
+            }
     }
     async function scan(s, c) {
         const base = await catalogBase(s, c);
@@ -2826,7 +2882,7 @@ function startCatalog() {
         let data = rows ? parse('<gameList>' + rows.map(r => '<game><path>' + h(r.path) + '</path><name>' + h(r.name) + '</name>' +
             Object.entries(r.assets).map(([k, v]) => '<' + k + '>' + h(v) + '</' + k + '>').join('') + '</game>').join('') + '</gameList>') : await readList(s, c);
         if (!rows && (s.ia || s.remote)) {
-            await archiveArtwork(s, base, data.games);
+            await Promise.all([s.indexDiscZips(base, data.games.map(g => g.path)), archiveArtwork(s, base, data.games)]);
             // Keep the XML as the authority for membership and change detection.
             const paths = [...s.files.keys()].filter(p => p.startsWith(base)).map(p => p.slice(base.length));
             const nested = paths.filter(isList).map(folder).filter(Boolean);
@@ -2843,7 +2899,7 @@ function startCatalog() {
                         tag.textContent = './' + value;
                         node.append(tag);
                     }
-                    return { ...g, node, signature: hashText(g.node.textContent || ''), cover: g.cover || assets.image || assets.boxart || assets.thumbnail || assets.screenshot || '' };
+                    return { ...g, node, signature: g.signature ?? hashText(g.node.textContent || ''), cover: g.cover || assets.image || assets.boxart || assets.thumbnail || assets.screenshot || '' };
                 }) };
         }
         if (rows)
@@ -2874,7 +2930,7 @@ function startCatalog() {
         el('#status').textContent = fromFiles(c) ? t('Собираем список игр…', 'Building game list…') : t('Читаем список игр…', 'Reading game list…');
         const data = await scan(s, c);
         sig.throwIfAborted();
-        const old = findSaved(c), name = folderMedia(c) ? t('Системы', 'Systems') : field(data.xml.documentElement, "provider > system") || titleOf(c);
+        const old = findSaved(c), name = folderMedia(c) ? t('Системы', 'Systems') : field(data.xml.documentElement, "provider > system") || (s.ia && !s.zip && norm(c.xml) === 'gamelist.zip' && s.archiveTitle) || titleOf(c);
         if (old) {
             await snapshot(old, data.games);
             sig.throwIfAborted();

@@ -1,6 +1,6 @@
 // The same Source, hashText and compareList run in both contexts.
 // Service workers have no DOMParser, so use SAX for gamelist text and paths.
-importScripts('./app.js?v=e59140fe490c','./sax.js')
+importScripts('./app.js?v=28e26c92ff2a','./sax.js')
 const tag='ssc-collections',day=86400000
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open('ssc-watch-'+self.registration.scope,1)
@@ -18,10 +18,10 @@ async function store(action){
  })
 }
 const all=()=>store(s=>s.getAll())
-function extract(raw,source,baseDir){
+async function extract(raw,source,baseDir){
  if(/<!DOCTYPE/i.test(raw))throw Error('DTD')
  const parser=sax.parser(true,{strictEntities:true}),hidden=new Set(),rows=new Map(),titles=new Map()
- const files=source.ia||source.remote?new Set([...source.files.keys()].map(norm)):null
+
  let depth=0,game,field=''
  parser.onopentag=({name})=>{
   depth++
@@ -39,7 +39,7 @@ function extract(raw,source,baseDir){
   if(depth===2&&game){
    const p=path(game.path.trim())
    if(/^(1|true)$/i.test(game.hidden.trim()))hidden.add(p)
-   if(p&&!rows.has(p)&&(!files||files.has(norm(baseDir+p)))){
+   if(p&&!rows.has(p)){
     rows.set(p,hashText(game.text))
     titles.set(p,game.name.trim()||leaf(p).replace(/\.[^.]+$/,''))
    }
@@ -49,6 +49,11 @@ function extract(raw,source,baseDir){
  }
  parser.write(raw.replace(/\r\n?/g,'\n').replace(/&(?!#\d+;|#x[\da-f]+;|\w+;)/gi,'&amp;').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'')).close()
  for(const p of hidden)rows.delete(p)
+ if(source.ia||source.remote){
+  await source.indexDiscZips(baseDir,rows.keys())
+  const files=new Set([...source.files.keys()].map(norm))
+  for(const p of rows.keys())if(!files.has(norm(baseDir+p)))rows.delete(p)
+ }
  if(!rows.size)throw Error('Empty list')
  return [...rows].map(([path,signature])=>({path,signature,name:titles.get(path)}))
 }
@@ -105,7 +110,7 @@ async function periodicCheck(){
   try{
    const source=new Source(book.url,job.signal,book.zip)
    await source.loadKnown(book)
-   const games=mediaOnly(book)?mediaRows(source,folder(book.xml)):fromFiles(book)?await filesAsGames(source,book):extract(await readGameXML(source,book.xml),source,await catalogBase(source,book))
+   const games=mediaOnly(book)?mediaRows(source,folder(book.xml)):fromFiles(book)?await filesAsGames(source,book):await extract(await readGameXML(source,book.xml),source,await catalogBase(source,book))
    const current=games.map(row=>[row.path,row.signature])
    await serialize(async()=>{
     const latest=await store(s=>s.get(book.token))
