@@ -1545,7 +1545,7 @@ function bindFilters(){
  const controls=[...panel.querySelectorAll<HTMLSelectElement>('#genre,[data-extra]')]
  function update(){
   for(const select of controls)select.classList.toggle('filtered',!!select.value)
-  reset.hidden=!(genre||Object.keys(extra).length||onlyNew)
+  reset.hidden=!(genre||Object.keys(extra).length)
  }
  input.oninput=()=>{search=input.value;render()}
  for(const select of controls)select.onchange=()=>{
