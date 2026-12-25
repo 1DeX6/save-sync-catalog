@@ -1307,6 +1307,21 @@ function systemMenu(key:string,entries:Item[]):YdMenu|undefined{
  if(archives.length<2||archives.some(f=>! /\.zip$/i.test(f.name)||!Object.hasOwnProperty.call(titleMap,systemCode(f))))return
  return {key,items}
 }
+const systemsButton=()=>`<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему','Switch system')}</button>`
+// A bookmark points to one child ZIP or directory. Rebuild the sibling menu
+// independently so a slow or unavailable parent never blocks that child.
+async function restoreYdMenu(s:Source){
+ const parent=folder(s.start)
+ const items=await s.list(parent).catch(()=>undefined)
+ if(!items||s.signal.aborted)return
+ const group=systemMenu(s.key,items)
+ if(!group?.items.some(item=>item.path===s.start))return
+ s.ydMenu=group
+ if(cur?.s===s){
+  const nav=app.querySelector('.catalog-nav')
+  if(nav&&!nav.querySelector('[data-a="systems"]'))nav.insertAdjacentHTML('beforeend',systemsButton())
+ }
+}
 function showYdMenu(menu:YdMenu){
  popup(t('Выберите систему','Choose system'),menu.items.map(item=>{
   const code=systemCode(item),name=Object.hasOwnProperty.call(titleMap,code)?titleMap[code]:item.name
@@ -2358,6 +2373,7 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
   }else if(!/^https:\/\//i.test(url))fail(t('Вставьте публичную HTTPS-ссылку','Paste a public HTTPS link'))
   const s=new Source(url,sig,known?.zip,localFile)
   s.ydMenu=menu||indexed?.ydMenu
+  if(known&&s.yd&&s.start&&!s.ydMenu)void restoreYdMenu(s)
   // Older bookmarks and shared links may describe a system folder as one flat ROM list.
   const flatFolder=known&&fromFiles(known)&&!known.remoteZip&&!known.zip&&folder(known.xml)===(s.start?s.start+'/':'')
   if(s.yd&&(!known||flatFolder)){
@@ -2519,7 +2535,7 @@ function catalog(){
  const filters=gameFilters(games,genres)
  const canSwitch=cur.s.ydMenu?true:cur.s.github?cur.s.githubChoices().length>1:mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
  const hint=folderMedia(c)?t('Поиск по системам','Search systems'):t('Поиск по играм','Search games')
- app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?`<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему','Switch system')}</button>`:''}</div>
+ app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?systemsButton():''}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${local?'':shareButton('book')}${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
  ${news?`<div class="actions"><button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button><button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
