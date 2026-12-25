@@ -2423,18 +2423,20 @@ function startCatalog() {
         }
         if (page.cache.size >= 8)
             page.cache.delete(page.cache.keys().next().value);
-        const localFile = g.url ? undefined : localArchives.get(archiveKey(g));
-        const c = { url: g.url, xml: g.xml, zip: g.zip, remoteZip: g.remoteZip, localFile };
-        const load = async () => {
-            const s = new Source(c.url, page.signal, c.zip, localFile);
-            await s.loadKnown(c);
-            const data = await scan(s, c);
-            page.signal.throwIfAborted();
-            return { ...data, title: sourceTitle(g) };
-        };
-        const job = load();
+        const job = readPickSource(g, page.signal);
         page.cache.set(key, job);
         return job;
+    }
+    async function readPickSource(g, signal) {
+        const localFile = g.url ? undefined : localArchives.get(archiveKey(g));
+        if (!g.url && !localFile)
+            fail(t('Выберите исходный ZIP', 'Choose the original ZIP'));
+        const c = { url: g.url, xml: g.xml, zip: g.zip, remoteZip: g.remoteZip, localFile };
+        const s = new Source(c.url, signal, c.zip, localFile);
+        await s.loadKnown(c);
+        const data = await scan(s, c);
+        signal.throwIfAborted();
+        return { ...data, title: sourceTitle(g) };
     }
     function showPickSize(label, game) {
         const size = romSize(game.size);
@@ -2525,26 +2527,98 @@ function startCatalog() {
         const dir = folder(xml);
         return /(?:^|\/)roms\/(.+)\/$/i.exec(dir)?.[1] || leaf(dir.slice(0, -1));
     }
-    function exportNext(l) {
+    function nextZipDialog(l) {
         const sources = new Map(l.games.map(g => [sourceKey(g), g]));
-        popup('NextUI · ' + l.name, '<p>' + t('Проверьте папки внутри Roms на карте памяти. Поместите скачанный TXT в Collections.', 'Check folder names under Roms on the SD card. Place the TXT in Collections.') + '</p><form class="book-picker" id="next-folders">' + [...sources.values()].map(g => '<label>' + h(sourceTitle(g)) + '<input class="full" required value="' + h(nextFolder(g.xml) || sourceTitle(g)) + '"></label>').join('') + '<button class="primary">' + t('Скачать TXT', 'Download TXT') + '</button></form>');
-        el('#next-folders').onsubmit = e => {
+        const unsupported = l.games.find(mediaOnly);
+        if (unsupported)
+            return errorPopup(Error(t('В подборке есть медиа без ROM. Для скачивания нужна сама игра — ', 'Media without a ROM. The game is required for ') + unsupported.name));
+        const missing = new Map(l.games.filter(g => !g.url && !localArchives.has(archiveKey(g))).map(g => [archiveKey(g), g]));
+        popup('NextUI · ' + l.name, '<p>' + count(l.games.length) + ' · ' + t('В ZIP войдёт вся подборка. Укажите названия папок систем внутри Roms на карте памяти. Список игр появится в Collections.', 'The ZIP includes the entire playlist. Enter your system folder names under Roms on the SD card. The game list goes in Collections.') + '</p>' +
+            '<form class="book-picker" id="next-folders">' + [...sources.values()].map(g => '<label>' + h(sourceTitle(g)) + '<input class="full" type="text" required value="' + h(nextFolder(g.xml) || sourceTitle(g)) + '"></label>').join('') +
+            [...missing.values()].map(g => '<label>' + t('Исходный ZIP', 'Original ZIP') + ' · ' + h(g.zip) + '<input type="file" class="full" required accept=".zip"></label>').join('') +
+            '<label class="book-row"><input type="checkbox" checked id="next-art">' + t('Добавить обложки', 'Include covers') + '</label>' +
+            '<button class="primary">' + icon('download') + t('Скачать ZIP', 'Download ZIP') + '</button></form>');
+        const form = el('#next-folders');
+        form.onsubmit = e => {
             e.preventDefault();
-            const dirs = new Map([...sources.keys()].map((key, i) => [key, modal.querySelectorAll('input')[i].value.trim()]));
-            const lines = l.games.map(g => {
-                const dir = dirs.get(sourceKey(g));
-                if (!dir || path(dir) !== dir || path(g.path) !== g.path)
-                    return '';
-                const disc = /\.m3u$/i.test(g.path) && leaf(folder(g.path).slice(0, -1)) !== fileStem(g.path);
-                return '/Roms/' + dir + '/' + (disc ? folder(g.path) + fileStem(g.path) + '/' + leaf(g.path) : g.path);
-            });
-            if (lines.includes('') || new Set(lines.map(norm)).size !== lines.length) {
-                listWarning(t('Проверьте папки и совпадающие пути к играм.', 'Check folder names and duplicate game paths.'));
+            const fields = form.querySelectorAll('input[type=text]');
+            const dirs = new Map([...sources.keys()].map((key, i) => [key, fields[i].value.trim()]));
+            for (const [i, dir] of [...dirs.values()].entries()) {
+                if (!safeCatalogue(dir) || path(dir) !== dir) {
+                    fields[i].focus();
+                    listWarning(t('Проверьте имя папки системы', 'Check the system folder name'));
+                    return;
+                }
+            }
+            const inputs = form.querySelectorAll('input[type=file]');
+            for (const [i, [key, g]] of [...missing].entries()) {
+                const file = inputs[i].files?.[0];
+                if (!file || file.name !== g.zip || file.size !== g.bytes) {
+                    listWarning(t('Проверьте исходный ZIP — ', 'Check the original ZIP — ') + g.zip);
+                    return;
+                }
+                localArchives.set(key, file);
+            }
+            void nextZip(l, dirs, el('#next-art').checked);
+        };
+    }
+    async function nextZip(l, dirs, covers) {
+        const clean = l.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+        const title = safeCatalogue(clean) ? clean : '_' + clean;
+        const name = title + '.zip', signal = busy(t('Проверка файлов', 'Checking files'), true);
+        let writer;
+        try {
+            if (typeof window.showSaveFilePicker === 'function') {
+                const handle = await window.showSaveFilePicker({ suggestedName: name });
+                signal.throwIfAborted();
+                writer = await handle.createWritable();
+            }
+            const files = [], names = new Set(), lines = new Map();
+            const groups = new Map();
+            for (const pick of l.games) {
+                const key = sourceKey(pick);
+                if (!groups.has(key))
+                    groups.set(key, []);
+                groups.get(key).push(pick);
+            }
+            for (const [key, picks] of groups) {
+                signal.throwIfAborted();
+                const first = picks[0], prefix = 'Roms/' + dirs.get(key) + '/';
+                el('#status').textContent = sourceTitle(first);
+                const cat = await readPickSource(first, signal);
+                const byPath = new Map(cat.games.map(g => [g.path, g]));
+                const games = picks.map(p => byPath.get(p.path) ?? fail(t('Игра не найдена — ', 'Game not found — ') + p.name));
+                const result = await plan(cat, games, { profile: 'NextUI', art: 'boxart', kinds: covers ? ['image'] : [] }, signal, false, true);
+                for (const file of result.files) {
+                    const dest = prefix + file.name;
+                    if (path(dest) !== dest || names.has(norm(dest)))
+                        fail(t('Проверьте совпадающие пути — ', 'Check conflicting paths — ') + dest);
+                    names.add(norm(dest));
+                    files.push({ ...file, name: dest });
+                }
+                for (const [i, pick] of picks.entries())
+                    lines.set(pick, '/' + prefix + result.destinations[i]);
+            }
+            if (new Set(lines.values()).size !== l.games.length)
+                fail(t('В подборке повторяются пути к играм', 'Duplicate game paths in playlist'));
+            const text = l.games.map(g => lines.get(g)).join('\n') + '\n';
+            files.push({ name: 'Collections/' + title + '.txt', text, size: new TextEncoder().encode(text).length, url: '' });
+            signal.throwIfAborted();
+            el('#modal-title').textContent = t('Создание ZIP', 'Creating ZIP');
+            await pack(files, new Uint8Array(), '', name, signal, writer, true);
+            cancel();
+            say(t('ZIP сформирован', 'ZIP prepared'));
+        }
+        catch (e) {
+            await writer?.abort().catch(() => { });
+            if (signal.aborted)
+                return;
+            if (e.name === 'AbortError') {
+                cancel();
                 return;
             }
-            saveBlob(new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }), l.name.replace(/[\\/:*?"<>|]/g, '_') + '.txt');
-            cancel();
-        };
+            errorPopup(e);
+        }
     }
     function nextPaths(text) {
         const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
@@ -2715,7 +2789,7 @@ function startCatalog() {
         app.className = 'container catalog shelf';
         document.body.classList.add('inCatalog');
         app.innerHTML = '<button class="back" data-a="back">' + icon('arrow-left') + listTitle() + '</button>' +
-            '<div class="heading"><h2>' + h(lists[i].name) + '</h2><span></span><div class="tools">' + (lists[i].games.length ? shareButton('list') : '') + btn('reload-list', 'refresh-cw', t('Обновить', 'Refresh')) + btn('edit-list:' + i, 'settings-2', t('Редактировать', 'Edit')) + '</div></div>' +
+            '<div class="heading"><h2>' + h(lists[i].name) + '</h2><span></span><div class="tools">' + (lists[i].games.length ? btn('next-zip', 'download', t('Скачать для NextUI', 'Download for NextUI')) + shareButton('list') : '') + btn('reload-list', 'refresh-cw', t('Обновить', 'Refresh')) + btn('edit-list:' + i, 'settings-2', t('Редактировать', 'Edit')) + '</div></div>' +
             '<div class="filters"><div class="input">' + icon('search') + '<input type="search" id="q" placeholder="' + t('Поиск по играм', 'Search games') + '"></div>' +
             '<select id="origin" aria-label="' + t('Сборник', 'Collection') + '"></select>' +
             '<select id="sort" aria-label="' + t('Сортировка', 'Sort') + '"><option value="orig">' + t('По порядку', 'Date added') + '</option><option value="name">' + t('По названию', 'Name') + '</option></select>' +
@@ -3074,26 +3148,7 @@ function startCatalog() {
         const boxes = [...modal.querySelectorAll('#book-list input')];
         const button = el('#commit-lists');
         const selectedLists = () => data.filter((_, i) => boxes[i].checked);
-        let txt;
-        if (!incoming && data.some(l => l.games.length)) {
-            button.insertAdjacentHTML('afterend', '<button type="button" id="next-export" aria-describedby="next-hint">' + icon('download') + 'NextUI Collections · TXT</button><small id="next-hint">' + t('Для NextUI выберите одну непустую подборку.', 'For NextUI, select one non-empty playlist.') + '</small>');
-            txt = el('#next-export');
-            txt.onclick = () => {
-                const chosen = selectedLists();
-                if (chosen.length === 1 && chosen[0].games.length)
-                    exportNext(chosen[0]);
-            };
-        }
-        const updateActions = () => {
-            const chosen = selectedLists();
-            button.disabled = !chosen.length;
-            if (txt) {
-                txt.disabled = chosen.length !== 1 || !chosen[0].games.length;
-                el('#next-hint').hidden = !txt.disabled;
-            }
-        };
-        el('#book-list').onchange = updateActions;
-        updateActions();
+        el('#book-list').onchange = () => button.disabled = !boxes.some(b => b.checked);
         button.onclick = () => {
             const chosen = selectedLists();
             if (incoming) {
@@ -4641,7 +4696,7 @@ function startCatalog() {
         doc.documentElement.append(node);
         return paths;
     }
-    function filePlanner(cat, profile, signal, estimate) {
+    function filePlanner(cat, profile, signal, estimate, playlist = false) {
         const miyoo = usesMiyooList(profile), outputName = listName(profile);
         const origins = new Map(), files = new Map(), visiting = new Set();
         const s = estimate ? cat.s : new Source(cat.c.url, signal, cat.c.zip, cat.c.localFile);
@@ -4668,7 +4723,8 @@ function startCatalog() {
             if (!info || info.type !== 'file')
                 throw Error(t('Не найден файл: ', 'Missing file: ') + p);
             const attached = s.extraMedia.has(cat.base + p), actual = attached ? cat.base + p : info.path;
-            const url = attached || s.remote || estimate ? '' : await s.link(info.path);
+            const deferred = attached || s.remote || playlist && s.yd;
+            const url = deferred || estimate ? '' : await s.link(info.path);
             if (isDescriptor(p)) {
                 for (const name of await discRefs(s, info.path)) {
                     const rel = path(name);
@@ -4683,18 +4739,19 @@ function startCatalog() {
                 }
             }
             visiting.delete(p);
-            files.set(dest, { name: dest, sourcePath: info.path, size: info.size || 0, url, png, open: attached || s.remote ? (signal, max) => s.retrieve(actual, signal, max) : undefined, renamed: miyoo && dest !== p });
+            files.set(dest, { name: dest, sourcePath: info.path, size: info.size || 0, url, png, open: deferred ? (signal, max) => s.retrieve(actual, signal, max) : undefined, renamed: miyoo && dest !== p });
         }
         return { add, files, origins };
     }
-    async function plan(cat, games, options, signal, estimate = false) {
+    async function plan(cat, games, options, signal, estimate = false, playlist = false) {
         const doc = document.implementation.createDocument('', 'gameList');
         const { profile, art, kinds } = options, outputName = listName(profile), miyoo = usesMiyooList(profile);
         const next = profile === 'NextUI', muos = profile === 'muOS', catalogue = options.catalogue || '';
         if (muos && !safeCatalogue(catalogue))
             fail(t('Укажи папку каталога muOS', 'Choose a muOS catalogue folder'));
         const muRoot = 'MUOS/info/catalogue/' + catalogue + '/';
-        const { add, files, origins } = filePlanner(cat, profile, signal, estimate);
+        const { add, files, origins } = filePlanner(cat, profile, signal, estimate, playlist);
+        const destinations = [];
         for (const [index, game] of games.entries()) {
             const stem = fileStem(game.path), relative = folder(game.path);
             const multi = next && /\.m3u$/i.test(game.path);
@@ -4703,6 +4760,7 @@ function startCatalog() {
             const destination = muos ? 'ROMS/' + catalogue + '/' + game.path :
                 multi && !inside ? relative + stem + '/' + leaf(game.path) : game.path;
             await add(game.path, destination);
+            destinations.push(destination);
             if (!estimate && game.description && (muos ? kinds.includes('description') : !next && !miyoo))
                 await readDescription(cat, game, signal);
             if (next || muos) {
@@ -4740,7 +4798,7 @@ function startCatalog() {
             }
         }
         signal.throwIfAborted();
-        return { files: [...files.values()], outputName, xml: outputName && !estimate ? new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc)) : new Uint8Array() };
+        return { destinations, files: [...files.values()], outputName, xml: outputName && !estimate ? new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc)) : new Uint8Array() };
     }
     const makeBlob = (chunks, type) => new Blob(chunks, { type });
     function saveBlob(blob, name) {
@@ -4804,9 +4862,9 @@ function startCatalog() {
             bitmap.close();
         }
     }
-    async function pack(files, xml, outputName, name, signal, writer) {
+    async function pack(files, xml, outputName, name, signal, writer, playlist = false) {
         const chunks = [], max = writer ? 3900 * 1048576 : 180 * 1048576;
-        const tooBig = () => fail(t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».', 'Collection too large for this browser. Choose individual files.'));
+        const tooBig = () => fail(playlist ? t('Подборка слишком велика для одного ZIP в этом браузере. Уменьшите подборку или скачайте игры отдельно.', 'Playlist too large for one ZIP in this browser. Use a smaller playlist or download games separately.') : t('Сборник слишком большой для ZIP в этом браузере. Выберите «По файлам».', 'Collection too large for this browser. Choose individual files.'));
         if (files.length > 60000 || files.reduce((sum, f) => sum + (f.png ? 0 : f.size), 0) + xml.length > max)
             tooBig();
         let size = 0, flush = Promise.resolve();
@@ -4977,6 +5035,10 @@ function startCatalog() {
             case 'share-game':
                 if (detail && currentCatalog())
                     shareDialog(currentCatalog().c, detail);
+                break;
+            case 'next-zip':
+                if (shelf)
+                    nextZipDialog(lists[shelf.index]);
                 break;
             case 'share-list':
                 if (shelf)

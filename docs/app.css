@@ -460,3 +460,7 @@ dialog:has(#export-media){width:min(96vw,660px)}
  .catalog-nav:has([data-a="systems"]) .back{flex:1;padding:6px 4px;gap:4px;font-size:13px}
 }
 .index-warning{font-size:14px;color:var(--muted);overflow-wrap:anywhere;margin:8px 0 12px}
+.shelf .heading .tools:has([data-a="next-zip"]){flex-basis:204px;flex-wrap:wrap}
+@container catalog-tools (max-width:48em){
+ .shelf .tools:has([data-a="next-zip"]) .square::after{content:none}
+}
