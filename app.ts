@@ -1215,6 +1215,30 @@ async function picture(cat:Catalog,p:string):Promise<Picture>{
  pending.set(p,job)
  return job
 }
+// Sample the whole illustration, weighting each color by its visible area.
+function tintCover(img:HTMLImageElement,ctx:CanvasRenderingContext2D){
+ const art=img.parentElement
+ if(!art)return
+ const n=32
+ ctx.canvas.width=ctx.canvas.height=n
+ ctx.drawImage(img,0,0,n,n)
+ const data=ctx.getImageData(0,0,n,n).data
+ function tone(bottom:boolean){
+  let r=0,g=0,b=0,total=0
+  for(let i=0;i<data.length;i+=4){
+   const y=(Math.floor(i/(4*n))+.5)/n
+   const weight=data[i+3]*(.1+(bottom?y:1-y)**2)
+   r+=data[i]*weight;g+=data[i+1]*weight;b+=data[i+2]*weight;total+=weight
+  }
+  if(!total)return ''
+  return 'rgb('+[r,g,b].map(v=>Math.round(v/total)).join(' ')+')'
+ }
+ const top=tone(false)
+ if(!top)return
+ art.style.setProperty('--art-top',top)
+ art.style.setProperty('--art-bottom',tone(true))
+ art.classList.add('tinted')
+}
 // Inspect native pixels in bounded tiles so transparent edges survive the check.
 async function opaqueCover(img:HTMLImageElement){
  const tile=document.createElement('canvas'),w=img.naturalWidth,h=img.naturalHeight
@@ -1228,7 +1252,7 @@ async function opaqueCover(img:HTMLImageElement){
    const dx=Math.min(w-x,tile.width),dy=Math.min(h-y,tile.height)
    ctx.drawImage(img,x,y,dx,dy,0,0,dx,dy)
    const pixels=ctx.getImageData(0,0,dx,dy).data
-   for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255)return false
+   for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255){tintCover(img,ctx);return false}
    if(performance.now()-started>8){
     await new Promise(resolve=>setTimeout(resolve,0))
     if(!img.isConnected)return false
@@ -1246,9 +1270,9 @@ async function revealCover(img:HTMLImageElement,file:string){
  if(!img.isConnected)return
  img.classList.add('loaded')
  const w=img.naturalWidth,h=img.naturalHeight
- // Skip covers that already fill the 3:4 frame. Reuse decoded pixels, even for revoked blob URLs.
- if(!w||!h||Math.abs(4*w-3*h)<=Math.max(4*w,3*h)*0.01)return
+ if(!w||!h)return
  if(!/\.jpe?g$/i.test(file)&&!await opaqueCover(img))return
+ if(Math.abs(4*w-3*h)<=Math.max(4*w,3*h)*0.01)return
  const bg=document.createElement('canvas')
  bg.width=12;bg.height=16;bg.setAttribute('aria-hidden','true')
  const ctx=bg.getContext('2d')
