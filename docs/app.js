@@ -3149,8 +3149,12 @@ function startCatalog() {
         d.innerHTML = `<div class="section"><h3 id="share-heading">${shareLabel()}</h3><button class="square" aria-label="${t('Закрыть', 'Close')}">${icon('x')}</button></div>
  <p>${h(l?.name || g?.name || c?.title || cur?.title)}</p>
  <div class="book-picker">
- <small>${local ? t('Для локальных игр получателю понадобится тот же ZIP. Передайте подборку файлом.', 'Local games require the same ZIP. Send the playlist file.') : t('Получатель увидит адреса источников. Передавайте только публичные ссылки.', 'Recipients can see source URLs. Only share public links.')}</small>
- <div id="share-output" ${link ? '' : 'hidden'}><input class="full" readonly aria-label="${shareLabel()}"><div class="actions"><button id="copy-share" class="primary">${t('Копировать ссылку', 'Copy link')}</button>${typeof navigator.share === 'function' ? '<button id="native-share">' + shareLabel() + '</button>' : ''}</div></div>
+ ${local ? `<small>${t('Для локальных игр получателю понадобится тот же ZIP. Передайте подборку файлом.', 'Local games require the same ZIP. Send the playlist file.')}</small>` : ''}
+ <div id="share-output" ${link ? '' : 'hidden'}>
+ <small>${l ? t('По ссылке откроется подборка игр.', 'The link opens the playlist.') :
+            g ? t('По ссылке откроется карточка игры.', 'The link opens the game details.') :
+                t('По ссылке откроется сборник в режиме каталога.', 'The link opens the collection in catalog view.')}</small>
+ <input class="full" readonly aria-label="${shareLabel()}"><div class="actions"><button id="copy-share" class="primary">${t('Копировать ссылку', 'Copy link')}</button>${typeof navigator.share === 'function' ? '<button id="native-share">' + shareLabel() + '</button>' : ''}</div></div>
  ${file && file.size <= 8 * MiB ? '<button id="share-file">' + icon('download') + t('Скачать JSON', 'Download JSON') + '</button>' : ''}
  ${file && file.size > 8 * MiB ? t('Подборка больше 8 МБ. Разделите её на части.', 'Playlist exceeds 8 MB. Split it into parts.') : ''}
  ${publish ? `<details ${link ? '' : 'open'}><summary>${t('Ссылка на опубликованный JSON', 'Link to published JSON')}</summary>
