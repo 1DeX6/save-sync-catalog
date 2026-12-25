@@ -77,7 +77,7 @@ async function megaZip(u:URL,signal:AbortSignal){
 const source=(url:string)=>isMega(url)?'MEGA':isIA(url)?'Internet Archive':isYD(url)?t('Яндекс Диск','Yandex Disk'):t('Прямая ссылка','Direct link')
 
 type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
-type Item={archiveZip?:string,name:string,path:string,type:string,size?:number,md5?:string}
+type Item={member?:string,archiveZip?:string,name:string,path:string,type:string,size?:number,md5?:string}
 type Game={description?:string,sourcePath?:string,parts?:Map<string,number>,signature?:number,size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
 type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
 let saved=read<Saved[]>('saved',[]), controller=new AbortController()
@@ -265,6 +265,7 @@ class ArchiveLoginRequired extends Error {
  }
 }
 class Source {
+ archiveTitle=""
  private groups?:ReturnType<typeof mediaFolders>
  systems(){return this.groups??=mediaFolders(this.files.keys())}
  extraMedia=new Map<string,{source:Source,path:string}>()
@@ -321,6 +322,7 @@ class Source {
    }
   }else{
    const meta=await this.json('https://archive.org/metadata/'+this.key)
+   if(typeof meta.metadata?.title==='string')this.archiveTitle=meta.metadata.title
    if(String(meta.metadata?.['access-restricted-item'])==='true'){
     if([meta.metadata.collection].flat().includes('loggedin'))throw new ArchiveLoginRequired(this.key)
     fail(t('Internet Archive ограничил доступ к файлам сборника.','Internet Archive restricts access to this item.'))
@@ -386,6 +388,30 @@ class Source {
   }
   await Promise.all(Array.from({length:Math.min(4,zips.length)},worker))
   return parts
+ }
+ // A list can reference loose disc images while IA stores each in its own ZIP.
+ async indexDiscZips(base:string,paths:Iterable<string>){
+  if(!this.ia||this.zip)return
+  const files=new Map<string,string>()
+  for(const name of this.files.keys()){
+   const key=norm(name)
+   files.set(key,files.has(key)?'':name)
+  }
+  const wanted=new Map<string,string>()
+  for(const p of paths){
+   const full=base+p
+   if(!/\.iso$/i.test(p)||files.has(norm(full)))continue
+   const zip=files.get(norm(full.replace(/\.iso$/i,'.zip')))
+   if(zip&&!isList(zip))wanted.set(zip,full)
+  }
+  if(!wanted.size)return
+  const parts=await this.archiveParts([...wanted.keys()])
+  for(const [zip,full] of wanted){
+   const part=parts.get(zip)
+   if(!part)throw Error(t('Не удалось прочитать список файлов архива: ','Could not read the file list for ')+zip)
+   const matches=[...part.values()].filter(item=>norm(leaf(item.path))===norm(leaf(full)))
+   if(matches.length===1)this.files.set(full,{...matches[0],path:full,archiveZip:zip,member:matches[0].path})
+  }
  }
  private joinParts(zips:string[],parts:Map<string,Map<string,Item>>){
   if(!/^_?media\.zip$/i.test(leaf(this.zip))||[...this.files.keys()].some(playable))return
@@ -511,8 +537,8 @@ class Source {
    return get
   }
   if(this.ia){
-   const zip=this.files.get(p)?.archiveZip||this.zip
-   return this.archiveBase()+(zip?enc(zip)+'/':'')+enc(p)
+   const item=this.files.get(p),zip=item?.archiveZip||this.zip
+   return this.archiveBase()+(zip?enc(zip)+'/':'')+enc(item?.member||p)
   }
   const old=this.links.get(p);if(old&&old.until>Date.now())return old.url
   const obj=await this.json(api+'/download?'+new URLSearchParams({public_key:this.key,path:'/'+p}))
@@ -580,7 +606,13 @@ async function readGameXML(s:Source,p:string){
 async function readGameData(s:Source,p:string){
  if(!/gamelist\.zip$/i.test(p))return s.read(p)
  const limit=32*MiB
- const file=new File([await boundedData(await s.retrieve(p,s.signal,limit),limit)],'gamelist.zip')
+ const response=s.ia&&!s.zip&&path(p)===p
+  ?await request('https://archive.org/cors/'+s.key+'/'+enc(p),s.signal).catch(()=>{
+    s.signal.throwIfAborted()
+    return s.retrieve(p,s.signal,limit)
+   })
+  :await s.retrieve(p,s.signal,limit)
+ const file=new File([await boundedData(response,limit)],'gamelist.zip')
  const z=new RemoteZip(file.size,undefined,file)
  await z.index(s.signal)
  const member=z.lookup('gamelist.xml')
@@ -2174,6 +2206,7 @@ async function archiveArtwork(s:Source,base:string,games:Game[]){
  for(const p of s.files.keys())if(p.startsWith(base)&&/^(?:_?media|images|boxart|videos|screenshots)\.zip$/i.test(p.slice(base.length)))
   archives.set(norm(p.slice(base.length,-4)),p)
  if(!archives.size)return
+ const missing=new Set<string>()
  const pending=new Map<string,Set<string>>()
  for(const g of games)for(const child of g.node.children){
   if(!media.includes(child.tagName))continue
@@ -2196,7 +2229,18 @@ async function archiveArtwork(s:Source,base:string,games:Game[]){
    const direct=[p,p.slice(p.indexOf('/')+1)].find(name=>companion.files.has(name))
    const match=direct||unique.get(norm(leaf(p)))
    if(match)s.extraMedia.set(base+p,{source:companion,path:match})
+   else if(companion.files.size)missing.add(p)
   }
+ }
+ // Keep the original XML signature and cache intact when media entries are absent.
+ if(missing.size)for(const g of games){
+  const unavailable=[...g.node.children].filter(e=>media.includes(e.tagName)&&missing.has(mediaPath(g.node,e.tagName)))
+  if(!unavailable.length)continue
+  g.signature=hashText(g.node.textContent||'')
+  const node=g.node.cloneNode(true) as Element
+  for(const e of unavailable)node.querySelector(e.tagName)?.remove()
+  g.node=node
+  if(missing.has(g.cover))g.cover=['thumbnail','boxart','box','image','screenshot','mix','titleshot','marquee'].map(k=>mediaPath(node,k)).find(Boolean)||''
  }
 }
 async function scan(s:Source,c:Candidate){
@@ -2205,7 +2249,7 @@ async function scan(s:Source,c:Candidate){
  let data=rows?parse('<gameList>'+rows.map(r=>'<game><path>'+h(r.path)+'</path><name>'+h(r.name)+'</name>'+
   Object.entries(r.assets).map(([k,v])=>'<'+k+'>'+h(v)+'</'+k+'>').join('')+'</game>').join('')+'</gameList>'):await readList(s,c)
  if(!rows&&(s.ia||s.remote)){
-  await archiveArtwork(s,base,data.games)
+  await Promise.all([s.indexDiscZips(base,data.games.map(g=>g.path)),archiveArtwork(s,base,data.games)])
   // Keep the XML as the authority for membership and change detection.
   const paths=[...s.files.keys()].filter(p=>p.startsWith(base)).map(p=>p.slice(base.length))
   const nested=paths.filter(isList).map(folder).filter(Boolean)
@@ -2218,7 +2262,7 @@ async function scan(s:Source,c:Candidate){
     if(node.querySelector(kind))continue
     const tag=node.ownerDocument.createElement(kind);tag.textContent='./'+value;node.append(tag)
    }
-   return {...g,node,signature:hashText(g.node.textContent||''),cover:g.cover||assets.image||assets.boxart||assets.thumbnail||assets.screenshot||''}
+   return {...g,node,signature:g.signature??hashText(g.node.textContent||''),cover:g.cover||assets.image||assets.boxart||assets.thumbnail||assets.screenshot||''}
   })}
  }
  if(rows)for(const [i,g] of data.games.entries()){
@@ -2243,7 +2287,7 @@ function indexedSwitch(previous:Catalog,s:Source,c:Candidate){
 async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  el('#status').textContent=fromFiles(c)?t('Собираем список игр…','Building game list…'):t('Читаем список игр…','Reading game list…')
  const data=await scan(s,c);sig.throwIfAborted()
- const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||titleOf(c)
+ const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||(s.ia&&!s.zip&&norm(c.xml)==='gamelist.zip'&&s.archiveTitle)||titleOf(c)
  if(old){await snapshot(old,data.games);sig.throwIfAborted()}
  const refresh=cur&&id(cur.c)===id(c)
  if(cur)captureView()
