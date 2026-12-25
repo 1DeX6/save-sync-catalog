@@ -1,7 +1,7 @@
 <a name="top"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Просматривайте сборники ретроигр, отслеживайте обновления и скачивайте выбранные игры</p>
+<p align="center">Создавайте собственные сборники ретроигр из публичных источников, делитесь подборками и отслеживайте обновления.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/%D0%98%D1%81%D1%82%D0%BE%D1%87%D0%BD%D0%B8%D0%BA%D0%B8-%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81%20%D0%94%D0%B8%D1%81%D0%BA%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Источники: Яндекс Диск и Internet Archive, MEGA, GitHub">
@@ -23,12 +23,16 @@
 
 ## Возможности
 
-**Save Sync Catalog** открывает сборники ретроигр в браузере на телефоне, планшете или компьютере. Можно посмотреть, что внутри, и скачать только выбранные игры с обложками, описаниями и руководствами.
+**Save Sync Catalog** — веб-сервис для создания собственной библиотеки ретроигр из готовых сборников.
+
+Откройте сборник по публичной ссылке или выберите ZIP-архив на устройстве. Отметьте нужные игры, выберите медиафайлы и укажите свою систему.
+
+**При скачивании ZIP сервис разложит ROM и медиафайлы по папкам для выбранной системы. Если система использует игровой список, сервис создаст его только для выбранных игр и укажет пути к файлам.**
+
+В исходном сборнике `gamelist.xml` необязателен. Каталог работает в браузере на компьютере, телефоне и планшете без установки и регистрации.
 
 - **Сборник** — источник игр, например папка на Яндекс Диске или ZIP. Сохраните ссылку в закладках, чтобы следить за обновлениями.
 - **Подборка** — ваш список игр из одного или нескольких сборников. Добавляйте игры звёздочкой и делитесь списком по ссылке или через JSON.
-
-Вставьте публичную ссылку на сборник или откройте ZIP-архив с устройства. Каталог работает прямо в браузере без установки и регистрации.
 
 Для синхронизации игровых сохранений между устройствами используйте [Save Sync](https://github.com/1DeX6/save-sync).
 
@@ -243,7 +247,7 @@ Save Sync Catalog работает в браузере без регистрац
 <a name="english"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Browse retro game collections, track updates and download selected games</p>
+<p align="center">Build your own retro game collections from public sources, share playlists and track updates.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Sources-Yandex%20Disk%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive, MEGA, GitHub">
@@ -265,12 +269,16 @@ Save Sync Catalog работает в браузере без регистрац
 
 ## Features
 
-**Save Sync Catalog** lets you browse retro game collections on a phone, tablet or computer. Preview the contents and download just the games you want, along with artwork, descriptions and manuals.
+**Save Sync Catalog** is a web app for building your own retro game library from existing collections.
+
+Open a public collection link or choose a ZIP file on your device. Select the games and media you want, then choose your target system.
+
+**When you download a ZIP, the catalog organizes ROMs and media into the folders your system expects. If your system uses a game list, the catalog creates one with just the selected games and the paths to their files.**
+
+The source collection doesn’t need a `gamelist.xml` file. The catalog runs in your browser on a computer, phone or tablet without installation or registration.
 
 - A **collection** is a source of games, such as a Yandex Disk folder or a ZIP. Bookmark its link to track changes.
 - A **playlist** is your own selection of games from one or more collections. Use the star to add games and share the list by link or JSON.
-
-Paste a public collection link or open a ZIP from your device. The catalog runs in your browser without installation or registration.
 
 To sync game saves across devices, use [Save Sync](https://github.com/1DeX6/save-sync).
 
