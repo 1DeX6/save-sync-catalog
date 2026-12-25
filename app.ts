@@ -88,7 +88,16 @@ type Item={member?:string,archiveZip?:string,name:string,path:string,type:string
 type YdMenu={key:string,items:Item[]}
 type Game={description?:string,sourcePath?:string,parts?:Map<string,number>,signature?:number,size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
 type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
-let saved=read<Saved[]>('saved',[]), controller=new AbortController()
+// Older bookmarks included removed paths in the total. Convert once per stored record.
+function normalizeCounts(book:Saved){
+ if(book.removed!==undefined){
+  book.changes=Math.max(0,book.changes-book.removed)
+  if(!book.changes)book.revision=''
+  delete book.removed
+ }
+ return book
+}
+let saved=read<Saved[]>('saved',[]).map(normalizeCounts), controller=new AbortController()
 function fresh(){controller.abort();controller=new AbortController();return controller.signal}
 // Retry one interrupted or transient GET before any bytes enter the ZIP writer.
 async function fetchSource(url:string,signal:AbortSignal,options:RequestInit={}){
@@ -962,11 +971,9 @@ function compareList(book:Saved,prev:Pairs,current:Pairs,mark?:(i:number,state:G
   if(state==='new')added++
   if(state)delta.push(JSON.stringify([p,hash]))
   mark?.(i,state)
-  old.delete(p)
  })
- for(const p of old.keys())delta.push(JSON.stringify([p]))
  book.added=added
- book.removed=old.size
+ delete book.removed
  book.changes=delta.length
  book.revision=delta.length?String(hashText(JSON.stringify(delta.sort()))):''
  book.count=current.length
@@ -1459,7 +1466,7 @@ function chooseBookmarks(books:Saved[],importing:boolean){
     return
    }
    // Another tab may have added bookmarks while the picker was open.
-   const current=JSON.parse(localStorage.getItem('ssc.saved')||'[]') as Saved[]
+   const current=(JSON.parse(localStorage.getItem('ssc.saved')||'[]') as Saved[]).map(normalizeCounts)
    const keys=new Set(current.map(id)),added=selected.filter(s=>!keys.has(id(s)))
    if(!added.length){saved=current;chooseBookmarks(books,true);return}
    for(const s of added)if(s.days)s.token=bookmarkToken()
@@ -1771,28 +1778,65 @@ function exportNext(l:Playlist){
   cancel()
  }
 }
+function nextPaths(text:string){
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+ const paths=lines.map(line=>path(line.replace(/^\/Roms\//i,'')))
+ if(!lines.length||lines.length>20000||lines.some((line,i)=>!/^\/Roms\//i.test(line)||!paths[i]))throw Error()
+ return paths
+}
+function nextPrefix(cat:Catalog){
+ const s=cat.s
+  const root=cat.base.match(/^((?:.*\/)?)roms\//i)?.[1]??(s.start?s.start+'/':'')
+  const publicBase=s.yd&&!s.remote&&s.start?s.start+'/':''
+ return root.startsWith(publicBase)?root:publicBase
+}
+const availableNext=new WeakMap<Catalog,Promise<boolean>>()
+async function hasNext(cat:Catalog){
+ const s=cat.s,prefix=nextPrefix(cat)
+ let entries:Item[]
+ if(s.yd&&!s.remote){
+  const dir=(await s.list(prefix)).find(f=>f.type==='dir'&&norm(f.name)==='collections')
+  if(!dir)return false
+  entries=await s.list(dir.path)
+ }else entries=[...s.files.values()]
+ const txt=entries.filter(f=>f.type==='file'&&f.path.startsWith(prefix)&&/^collections\/[^/.][^/]*\.txt$/i.test(f.path.slice(prefix.length))&&path(f.path)&&f.size!==0&&(f.size??0)<=2*MiB)
+ const map=txt.find(f=>norm(f.name)==='map.txt')
+ if(!txt.some(f=>f!==map))return false
+ const names=map?await readNames(s,map.path):new Map<string,string>()
+ for(const f of txt){
+  if(f===map||(names.get(norm(f.name))||fileStem(f.path)).startsWith('.'))continue
+  try{
+   nextPaths(await readSmall(s,f.path,2*MiB))
+   return true
+  }catch{s.signal.throwIfAborted()}
+ }
+ return false
+}
+async function showNextImport(cat:Catalog,bar:HTMLElement){
+ let check=availableNext.get(cat)
+ if(!check)availableNext.set(cat,check=hasNext(cat).catch(()=>false))
+ if(!await check||cur!==cat||!bar.isConnected)return
+  bar.insertAdjacentHTML('beforebegin','<details><summary>NextUI Collections</summary><button id="next-import">'+t('Импорт подборки','Import playlist')+'</button></details>')
+  el('#next-import').onclick=()=>{if(cur)void nextCollections(cur)}
+ }
 async function nextCollections(cat:Catalog){
  const sig=busy(t('Ищем подборки','Looking for collections'))
  try{
   const c=cat.c,s=new Source(c.url,sig,c.zip,c.localFile)
   s.remote=cat.s.remote;s.files=cat.s.files;s.extraMedia=cat.s.extraMedia
-  const root=cat.base.match(/^((?:.*\/)?)roms\//i)?.[1]??(s.start?s.start+'/':'')
-  const publicBase=s.yd&&!s.remote&&s.start?s.start+'/':''
-  const prefix=root.startsWith(publicBase)?root:publicBase
+  const prefix=nextPrefix(cat)
   const files=s.yd&&!s.remote?await collectFolder(s,prefix,false):[...s.files.keys()].filter(p=>p.startsWith(prefix))
   const txt=files.filter(p=>/^collections\/[^/]+\.txt$/i.test(p.slice(prefix.length))&&norm(leaf(p))!=='map.txt'&&!!path(p))
   const map=files.find(p=>norm(p.slice(prefix.length))==='collections/map.txt'&&!!path(p))
   const names=map?await readNames(s,map):new Map<string,string>()
   const title=(p:string)=>names.get(norm(leaf(p)))||fileStem(p)
-  const choices=txt.filter(p=>!title(p).startsWith('.'))
+  const choices=txt.filter(p=>!leaf(p).startsWith('.')&&!title(p).startsWith('.'))
   sig.throwIfAborted()
   popup('NextUI Collections','<p>'+t('Выберите подборку из сборника или TXT с устройства. Игры сопоставляются по путям внутри Roms.','Choose a collection or a local TXT. Games are matched by path under Roms.')+'</p><div class="book-picker">'+choices.map((p,i)=>'<button data-next="'+i+'">'+h(title(p))+'</button>').join('')+'<input class="full" type="file" accept=".txt" id="next-file"></div>')
   async function load(name:string,read:()=>Promise<string>){
    try{
     modal.querySelector('.book-picker')!.innerHTML=icon('loader-circle')
-    const lines=(await read()).replace(/^\uFEFF/,'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
-    const paths=lines.map(line=>path(line.replace(/^\/Roms\//i,'')))
-    if(!lines.length||lines.length>20000||lines.some((line,i)=>!/^\/Roms\//i.test(line)||!paths[i]))throw Error()
+    const paths=nextPaths(await read())
     const lookup=new Map<string,Pick|null>(),wanted=new Set(paths.map(norm))
     const directories=new Set<string>()
     for(const p of paths){
@@ -1816,7 +1860,7 @@ async function nextCollections(cat:Catalog){
     if(!games.length){errorPopup(Error(t('Пути не совпали с играми сборника.','No paths matched the collection.')));return}
     const l={name:name.trim().slice(0,80)||'NextUI',games:mergeGames([],games)}
     transferLists([l],true)
-    if(games.length<lines.length)listWarning(t('Пропущено путей без точного совпадения: ','Unmatched paths skipped: ')+(lines.length-games.length))
+    if(games.length<paths.length)listWarning(t('Пропущено путей без точного совпадения: ','Unmatched paths skipped: ')+(paths.length-games.length))
    }catch{if(!sig.aborted)errorPopup(Error(t('Проверьте формат TXT и доступность исходных игр.','Check TXT format and source availability.')))}
   }
   modal.querySelectorAll<HTMLButtonElement>('[data-next]').forEach((b,i)=>b.onclick=()=>load(title(choices[i]),()=>readSmall(s,choices[i],2*MiB)))
@@ -2408,7 +2452,7 @@ function catalog(){
  const {c,title,games}=cur,book=findSaved(c),local=!!c.localFile
  const genres=[...new Set(games.flatMap(g=>g.genre.split(',').map(v=>v.trim()).filter(Boolean)))].sort()
  const added=games.filter(g=>g.mark==='new').length,changed=games.filter(g=>g.mark==='changed').length
- const news=added+changed,removed=book?.removed||0
+ const news=added+changed
  const changeLabel=added&&changed?t('Изменения','Changes'):added?t('Новое','New'):t('Изменено','Changed')
  if(!news)onlyNew=false
  const filters=gameFilters(games,genres)
@@ -2417,7 +2461,7 @@ function catalog(){
  app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?`<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему','Switch system')}</button>`:''}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${local?'':shareButton('book')}${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
- ${news||removed?`<div class="actions">${removed?`<span>${t('Удалено','Removed')}: ${removed}</span>`:''}${news?`<button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button>`:''}<button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
+ ${news?`<div class="actions"><button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button><button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
  <div class="filters game-filters">
  <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${hint}" value="${h(search)}" placeholder="${hint}"></div>
  <button type="button" id="clear-filters" hidden>${icon('x')}${t('Сброс','Reset')}</button></div>
@@ -2426,8 +2470,7 @@ function catalog(){
  <div class="views">${btn('list','list',t('Список','List'),!grid?'active':'')}${btn('grid','layout-grid',t('Плитка','Grid'),grid?'active':'')}</div></div>
  </div><div id="games"></div><div id="bar"></div>`
  if(/(?:^|\/)roms\//i.test(cur.base)||fromFiles(c)){
-  el('#bar').insertAdjacentHTML('beforebegin','<details><summary>NextUI Collections</summary><button id="next-import">'+t('Импорт подборки','Import playlist')+'</button></details>')
-  el('#next-import').onclick=()=>{if(cur)void nextCollections(cur)}
+  void showNextImport(cur,el('#bar'))
  }
  bindFilters()
  el<HTMLSelectElement>('#sort').value=sort
@@ -2605,11 +2648,10 @@ function paintBookmarkCheck(s:Saved){
  const summary=el('#bookmark-changes')
  if(!summary||saved[editing]!==s)return
  el('#last').textContent=checkedAt(s)
- const removed=s.removed||0
  summary.hidden=!s.changes
  summary.textContent=!s.changes?'':s.added===undefined
   ?t('Изменений: ','Changes: ')+s.changes
-  :t('Новое: ','New: ')+s.added+' · '+t('Изменено: ','Changed: ')+(s.changes-s.added-removed)+' · '+t('Удалено: ','Removed: ')+removed
+  :t('Новое: ','New: ')+s.added+' · '+t('Изменено: ','Changed: ')+(s.changes-s.added)
 }
 const permission=()=> 'Notification' in window&&Notification.permission==='granted'
 let single:AbortController|undefined
@@ -2659,7 +2701,7 @@ function edit(i:number){
    if(!test.isConnected||!modal.open||!saved.includes(s))return
    // Only the bookmark identifier is needed for notification clicks, even before Save.
    if(!s.token){
-    const books=read<Saved[]>('saved',[]),book=books.find(b=>id(b)===id(s))
+    const books=read<Saved[]>('saved',[]).map(normalizeCounts),book=books.find(b=>id(b)===id(s))
     if(!book)throw Error()
     book.token??=bookmarkToken()
     localStorage.setItem('ssc.saved',JSON.stringify(books))
@@ -2732,7 +2774,7 @@ async function autoCheck(){
 function startWatch(){
  window.addEventListener('storage',e=>{
   if(e.key!=='ssc.saved')return
-  const next=read<Saved[]>('saved',[])
+  const next=read<Saved[]>('saved',[]).map(normalizeCounts)
   if(cur&&findSaved(cur.c)&&!next.some(s=>id(s)===id(cur!.c)))cur.versions.clear()
   const active=saved[editing]
   saved=next.map(v=>{const old=findSaved(v);return old?Object.assign(old,v):v})
@@ -2754,7 +2796,8 @@ function startWatch(){
   for(const b of msg.books as Saved[]){
    const s=saved.find(v=>v.token===b.token)
    if(s?.days&&b.stamp>s.stamp){
-    Object.assign(s,{stamp:b.stamp,count:b.count,changes:b.changes,added:b.added,removed:b.removed,revision:b.revision})
+    normalizeCounts(b)
+    Object.assign(s,{stamp:b.stamp,count:b.count,changes:b.changes,added:b.added,revision:b.revision})
     write('saved',saved);paintBooks();paintBookmarkCheck(s)
    }
   }
