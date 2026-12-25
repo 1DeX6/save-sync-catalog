@@ -2121,10 +2121,6 @@ async function nextCollections(cat:Catalog){
 function editPlaylist(i:number){
  const l=lists[i]
  popup(t('Настройки подборки','Playlist settings'),'<form class="book-picker" id="rename-list"><label>'+t('Название','Name')+'<input class="full" maxlength="80" required value="'+h(l.name)+'"></label><small>'+count(l.games.length)+'</small><div class="actions"><button type="button" id="remove-list">'+icon('trash-2')+t('Удалить','Delete')+'</button><button class="primary">'+t('Сохранить','Save')+'</button></div></form>')
- if(l.games.length){
-  el('#rename-list').insertAdjacentHTML('beforeend','<button type="button" id="next-export">'+icon('download')+'NextUI Collections · TXT</button>')
-  el('#next-export').onclick=()=>exportNext(l)
- }
  el('#rename-list').onsubmit=e=>{
   e.preventDefault()
   const name=el<HTMLInputElement>('#rename-list input').value.trim()
@@ -2417,14 +2413,33 @@ function receiveLink(raw:string){
 }
 
 function transferLists(data:Playlist[],incoming=false){
- const action=incoming?t('Импортировать','Import'):t('Экспортировать','Export')
- popup(listTitle(),'<div class="book-picker"><small>'+ (incoming?t('Одноимённые подборки объединятся.','Matching playlists will be merged.'):t('В файл попадут ссылки на сборники и пути к играм.','The file includes collection URLs and game paths.'))+
+ const action=incoming?t('Импортировать','Import'):t('Экспортировать JSON','Export JSON')
+ popup(incoming?listTitle():t('Экспорт подборок','Export playlists'),'<div class="book-picker"><small>'+ (incoming?t('Одноимённые подборки объединятся.','Matching playlists will be merged.'):t('В JSON сохранятся ссылки на сборники и пути к играм.','JSON includes collection URLs and game paths.'))+
  '</small><div id="book-list">'+data.map(l=>'<label class="book-row"><input type="checkbox" checked><span>'+h(l.name)+'<small>'+count(l.games.length)+'</small></span></label>').join('')+'</div><button class="primary" id="commit-lists">'+action+'</button></div>')
  const boxes=[...modal.querySelectorAll<HTMLInputElement>('#book-list input')]
  const button=el<HTMLButtonElement>('#commit-lists')
- el('#book-list').onchange=()=>button.disabled=!boxes.some(b=>b.checked)
+ const selectedLists=()=>data.filter((_,i)=>boxes[i].checked)
+ let txt:HTMLButtonElement|undefined
+ if(!incoming&&data.some(l=>l.games.length)){
+  button.insertAdjacentHTML('afterend','<button type="button" id="next-export" aria-describedby="next-hint">'+icon('download')+'NextUI Collections · TXT</button><small id="next-hint">'+t('Для NextUI выберите одну непустую подборку.','For NextUI, select one non-empty playlist.')+'</small>')
+  txt=el<HTMLButtonElement>('#next-export')
+  txt.onclick=()=>{
+   const chosen=selectedLists()
+   if(chosen.length===1&&chosen[0].games.length)exportNext(chosen[0])
+  }
+ }
+ const updateActions=()=>{
+  const chosen=selectedLists()
+  button.disabled=!chosen.length
+  if(txt){
+   txt.disabled=chosen.length!==1||!chosen[0].games.length
+   el('#next-hint').hidden=!txt.disabled
+  }
+ }
+ el('#book-list').onchange=updateActions
+ updateActions()
  button.onclick=()=>{
-  const chosen=data.filter((_,i)=>boxes[i].checked)
+  const chosen=selectedLists()
   if(incoming){
    const next=lists.slice()
    for(const l of chosen){
