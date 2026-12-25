@@ -426,6 +426,15 @@ class ArchiveLoginRequired extends Error {
     }
 }
 const discKey = (p) => norm(p).replace(/ +/g, ' ').replace(/ +(?=\.[^./]+$)/, '');
+function zipName(url) {
+    const name = leaf(new URL(url).pathname) || 'ZIP';
+    try {
+        return decodeURIComponent(name);
+    }
+    catch {
+        return name;
+    }
+}
 class Source {
     get incomplete() { return !!(this.unavailable.size || this.conflicts.size); }
     warning() {
@@ -651,11 +660,7 @@ class Source {
         else {
             size = await directSize(this.url, this.signal);
             endpoint = async () => this.url;
-            this.zip = leaf(u.pathname) || 'ZIP';
-            try {
-                this.zip = decodeURIComponent(this.zip);
-            }
-            catch { }
+            this.zip = zipName(this.url);
         }
         if (!Number.isSafeInteger(size) || size <= 0)
             zipSize();
@@ -2886,28 +2891,148 @@ function startCatalog() {
         const bytes = fflate.deflateSync(new TextEncoder().encode(JSON.stringify(data)));
         if (bytes.length > 1470)
             return '';
-        return shareRoot() + 's/' + btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+        return shareRoot() + 'playlist/' + btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    }
+    // Keep the public source distinct from the folder containing its game list.
+    // A root link with psx/gamelist.xml must still match the original bookmark.
+    const gameSuffix = /\/game\/([a-z0-9]+-[a-z0-9]+)$/;
+    // Compact only exact muOS folder names. Other layouts keep the original list path.
+    const muShareNames = new Map([
+        ['psx', 'Sony PlayStation'], ['gba', 'Nintendo Game Boy Advance'], ['gbc', 'Nintendo Game Boy Color'],
+        ['gb', 'Nintendo Game Boy'], ['nes', 'Nintendo NES - Famicom'], ['snes', 'Nintendo SNES - SFC'],
+        ['megadrive', 'Sega Mega Drive - Genesis'], ['atari2600', 'Atari 2600'], ['nds', 'Nintendo DS'],
+        ['n64', 'Nintendo N64'], ['saturn', 'Sega Saturn'], ['psp', 'Sony PlayStation Portable']
+    ]);
+    const muSharePath = (name) => 'MUOS/info/catalogue/' + name + '/@muos';
+    // Escape each segment once, preserving the original spelling of signed URLs.
+    function shareAddress(url) {
+        const address = enc(url.replace(/^https:\/\//i, ''));
+        return address.replace(gameSuffix, '/%67ame/$1');
+    }
+    function externalRoute(c, q) {
+        const mega = /^https:\/\/(www\.)?mega\.nz\/file\/([\w-]{8})(\/?)#([\w-]{43})$/.exec(c.url);
+        const git = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/archive\/refs\/(heads|tags)\/([^?#]+)\.zip$/.exec(c.url);
+        let route, zip, xml = 'gamelist.xml';
+        if (mega) {
+            route = 'mega/' + mega[2] + '/' + mega[4];
+            zip = mega[2] + '.zip';
+            if (mega[1])
+                q.set('www', '1');
+            if (mega[3])
+                q.set('slash', '1');
+            for (const [code, name] of muShareNames) {
+                if (c.xml === muSharePath(name)) {
+                    route += '/' + code;
+                    xml = c.xml;
+                    break;
+                }
+            }
+        }
+        else if (git) {
+            route = 'github/' + git[1] + '/' + encodeURIComponent(git[3]);
+            zip = '';
+            if (git[2] === 'heads')
+                q.set('branch', '1');
+        }
+        else {
+            route = 'zip/' + shareAddress(c.url);
+            zip = zipName(c.url);
+        }
+        if (c.xml !== xml) {
+            if (fromFiles(c))
+                q.set('files', folder(c.xml).slice(0, -1) || '.');
+            else
+                q.set('list', c.xml);
+        }
+        if (c.zip !== zip)
+            q.set('zip', c.zip);
+        return route;
+    }
+    function readExternalLink(route, q) {
+        const [kind, ...parts] = route.split('/');
+        const token = kind === 'github' && parts.length === 3 ? undefined : gameSuffix.exec(route)?.[1];
+        if (token)
+            parts.splice(-2);
+        let url, zip, xml = 'gamelist.xml';
+        if (kind === 'mega') {
+            const [id, key, code] = parts;
+            if (parts.length < 2 || parts.length > 3 || !/^[\w-]{8}$/.test(id) || !/^[\w-]{43}$/.test(key))
+                throw Error();
+            url = 'https://' + (q.has('www') ? 'www.' : '') + 'mega.nz/file/' + id + (q.has('slash') ? '/' : '') + '#' + key;
+            zip = id + '.zip';
+            if (parts.length === 3) {
+                const name = muShareNames.get(code);
+                if (!name || q.has('list') || q.has('files'))
+                    throw Error();
+                xml = muSharePath(name);
+            }
+        }
+        else if (kind === 'github') {
+            const [owner, repo, value] = parts;
+            if (parts.length !== 3 || !value || ![owner, repo].every(x => /^[\w.-]+$/.test(x) && path(x) === x))
+                throw Error();
+            const ref = decodeURIComponent(value);
+            if (!ref || /[?#]/.test(ref) || path(decodeURIComponent(ref)) !== decodeURIComponent(ref))
+                throw Error();
+            url = 'https://github.com/' + owner + '/' + repo + '/archive/refs/' + (q.has('branch') ? 'heads/' : 'tags/') + ref + '.zip';
+            zip = '';
+        }
+        else {
+            if (!parts[0] || !parts[0].trim())
+                throw Error();
+            url = 'https://' + decodeURIComponent(parts.join('/'));
+            zip = zipName(url);
+        }
+        const files = q.get('files');
+        if (files !== null) {
+            if (!files || q.has('list'))
+                throw Error();
+            xml = (files === '.' ? '' : files + '/') + virtualList;
+        }
+        if (token && q.has('game'))
+            throw Error();
+        return { url, xml: q.get('list') ?? xml, zip: q.get('zip') ?? zip, remoteZip: true, path: q.get('game') ?? undefined, token };
     }
     function shortLink(c, g) {
         const q = new URLSearchParams();
-        const key = /^https:\/\/disk\.yandex\.ru\/d\/([\w-]+(?:\/[^?#]*)?)$/.exec(c.url)?.[1];
+        const disk = /^https:\/\/disk\.yandex\.ru\/d\/([\w-]+)(\/[^?#]*)?$/.exec(c.url);
         const item = /^https:\/\/archive\.org\/details\/([\w.-]+)$/.exec(c.url)?.[1];
-        const route = key ? 'y/' + key : item ? 'a/' + item : 'z/' + encodeURIComponent(c.url);
-        const start = new Source(c.url, new AbortController().signal).start;
-        const usual = (start && !c.remoteZip ? start + '/' : '') + 'gamelist.xml';
-        if (c.xml !== usual)
-            q.set('l', c.xml);
-        if (c.zip)
-            q.set('z', c.zip);
-        if (c.remoteZip)
-            q.set('r', '1');
+        let route = '';
+        if (disk || item) {
+            route = disk ? 'yandex/' + disk[1] : 'archive/' + item;
+            const dir = folder(c.xml).slice(0, -1);
+            const list = leaf(c.xml);
+            if (gameSuffix.test('/' + dir))
+                q.set('list', c.xml);
+            else {
+                if (dir)
+                    route += '/' + enc(dir);
+                if (list !== 'gamelist.xml')
+                    q.set('list', list);
+            }
+            const child = disk?.[2]?.slice(1);
+            if (child && c.remoteZip && decodeURIComponent(child) === c.zip && enc(c.zip) === child) {
+                q.set('file', c.zip);
+            }
+            else {
+                if (child)
+                    q.set('source', child);
+                if (c.zip)
+                    q.set('zip', c.zip);
+                if (c.remoteZip)
+                    q.set('remote', '1');
+            }
+        }
+        else {
+            route = externalRoute(c, q);
+        }
         if (g) {
             const token = gameToken(g.path);
-            const unique = encodeURIComponent(g.path).length > 24 && currentCatalog()?.games.filter(other => gameToken(other.path) === token).length === 1;
+            const unique = currentCatalog()?.games.filter(other => gameToken(other.path) === token).length === 1;
             if (unique)
-                q.set('i', token);
+                route += '/game/' + token;
             else
-                q.set('g', g.path);
+                q.set('game', g.path);
         }
         const args = q.toString();
         return shareRoot() + route + (args ? '?' + args : '');
@@ -2922,13 +3047,51 @@ function startCatalog() {
     }
     function publishedLink(url) {
         const key = /^https:\/\/disk\.yandex\.ru\/d\/([\w-]+)$/.exec(url)?.[1];
-        return shareRoot() + (key ? 'p/' + key : 'j/' + encodeURIComponent(url));
+        return shareRoot() + 'playlist/' + (key ? 'yandex/' + key : 'json/' + shareAddress(url));
+    }
+    function readCatalogLink(route, q) {
+        const [kind, key, ...dirs] = route.split('/');
+        const token = gameSuffix.exec('/' + dirs.join('/'))?.[1];
+        if (token)
+            dirs.splice(-2);
+        const disk = kind === 'yandex';
+        if (!key || !(disk ? /^[\w-]+$/ : /^[\w.-]+$/).test(key) || key === '.' || key === '..')
+            throw Error();
+        const file = q.get('file');
+        if (file !== null && (!disk || !file || path(file) !== file || q.has('source') || q.has('zip') || q.has('remote')))
+            throw Error();
+        const source = file ? enc(file) : q.get('source') || '';
+        if (source && (!disk || /[?#]/.test(source) || path(decodeURIComponent(source)) !== decodeURIComponent(source)))
+            throw Error();
+        const url = disk ? 'https://disk.yandex.ru/d/' + key + (source ? '/' + source : '') : 'https://archive.org/details/' + key;
+        const list = q.get('list') ?? 'gamelist.xml';
+        const xml = [...dirs.map(d => decodeURIComponent(d)), list].join('/');
+        if (token && q.has('game'))
+            throw Error();
+        return { url, xml, zip: file || q.get('zip') || '', remoteZip: !!file || q.get('remote') === '1', path: q.get('game') ?? undefined, token };
     }
     function decodeShare(raw) {
         if (raw.startsWith('ssc1='))
             return JSON.parse(decodeURIComponent(raw.slice(5)));
+        if (raw.startsWith('playlist/')) {
+            const value = raw.slice('playlist/'.length);
+            if (value.startsWith('json/'))
+                return { published: 'https://' + decodeURIComponent(value.slice(5)) };
+            if (/^yandex\/[\w-]+$/.test(value))
+                return { published: 'https://disk.yandex.ru/d/' + value.slice(7) };
+            if (!/^[\w-]+$/.test(value))
+                throw Error();
+            raw = 's/' + value;
+        }
         const [route, args] = raw.split('?'), kind = route.slice(0, 1), key = route.slice(2);
-        if (!key || route[1] !== '/' || raw.split('?').length > 2)
+        if (raw.split('?').length > 2)
+            throw Error();
+        if (/^(mega|github|zip)\//.test(route))
+            return readExternalLink(route, new URLSearchParams(args));
+        if (/^(yandex|archive)\//.test(route)) {
+            return readCatalogLink(route, new URLSearchParams(args));
+        }
+        if (!key || route[1] !== '/')
             throw Error();
         if (kind === 's') {
             if (key.length > 2000 || !/^[\w-]+$/.test(key))
@@ -3106,7 +3269,7 @@ function startCatalog() {
         }
     }
     function sharedRoute() {
-        if (!/^#(?:ssc1=|[yazpsj]\/)/.test(location.hash))
+        if (!/^#(?:ssc1=|(?:yandex|archive|mega|github|zip|playlist|[yazpsj])\/)/.test(location.hash))
             return;
         const raw = location.hash.slice(1);
         history.replaceState(history.state, '', location.pathname + location.search);
