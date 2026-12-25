@@ -165,9 +165,40 @@ async function directSize(url:string,signal:AbortSignal){
  return totalOf(r)||zipSize()
 }
 // Read only the ZIP index and requested members; never fall back to a full GET.
+// Exact paths win. A folded key is usable only if it identifies one file.
+function addPath<T>(index:Map<string,T|null>,key:string,value:T){
+ index.set(key,index.has(key)?null:value)
+}
+function pathIndex<T extends Item>(items:Iterable<T>){
+ const index=new Map<string,T|null>()
+ for(const item of items)addPath(index,norm(item.path),item)
+ return index
+}
+// Per-tab metadata only. Never retain signed URLs, responses or game content.
+function indexCache<T extends Item>(){
+ const entries=new Map<string,Map<string,T>>()
+ let count=0
+ return {
+  get(key:string){const value=entries.get(key);return value&&new Map(value)},
+  put(key:string,files:Map<string,T>){
+   if(!key||!files.size||files.size>30000)return
+   count+=files.size-(entries.get(key)?.size||0)
+   entries.set(key,new Map(files))
+   while(count>30000||entries.size>64){
+    const first=entries.keys().next().value!
+    count-=entries.get(first)!.size;entries.delete(first)
+   }
+  },
+  clear(){entries.clear();count=0}
+ }
+}
+const iaIndexes=indexCache<Item>(),ydIndexes=indexCache<ZipMember>()
+function indexKey(source:string,name:string,item?:Item){
+ return item?.md5&&/^[a-f0-9]{32}$/i.test(item.md5)?JSON.stringify([source,name,item.md5,item.size]):''
+}
 class RemoteZip{
  entries=new Map<string,ZipMember>()
- private normalized=new Map<string,ZipMember>()
+ private normalized=new Map<string,ZipMember|null>()
  constructor(readonly size:number,private endpoint?:((signal:AbortSignal)=>Promise<string>)|undefined,private localFile?:File,private range?:(offset:number,length:number,signal:AbortSignal)=>ReadableStream<Uint8Array>){}
  private async span(offset:number,length:number,signal:AbortSignal){
   if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(length)||offset<0||length<1||length>this.size-offset)zipBad()
@@ -189,7 +220,18 @@ class RemoteZip{
   const bytes=new Uint8Array(await new Response(await this.span(start,length,signal)).arrayBuffer())
   signal.throwIfAborted();return bytes
  }
- async index(signal:AbortSignal){
+ async index(signal:AbortSignal,key=''){
+  signal.throwIfAborted()
+  const prior=ydIndexes.get(key)
+  if(prior){
+   this.entries=prior
+   for(const [p,item] of prior)addPath(this.normalized,norm(p),item)
+   return
+  }
+  await this.readIndex(signal)
+  ydIndexes.put(key,this.entries)
+ }
+ private async readIndex(signal:AbortSignal){
   if(this.size<22)zipBad()
   // Common ZIPs have no lengthy comment. Probe a small tail before requesting the full EOCD window.
   let length=Math.min(this.size,4096), start=this.size-length, tail=dv(await this.bytes(start,length,signal))
@@ -247,12 +289,12 @@ class RemoteZip{
     const member={name:leaf(p),path:p,type:'file',size,packed,offset:local,method,flags,crc:u32(cd,pos+16)}
     this.entries.set(p,member)
     const key=norm(p)
-    if(!this.normalized.has(key))this.normalized.set(key,member)
+    addPath(this.normalized,key,member)
    }
    pos=next
   }
  }
- lookup(p:string){return this.entries.get(p)||this.normalized.get(norm(p))}
+ lookup(p:string){return this.entries.get(p)??this.normalized.get(norm(p))??undefined}
  async response(p:string,signal:AbortSignal,max=Number.MAX_SAFE_INTEGER){
   const item=this.lookup(p)
   if(!item)throw Error(t('Не найден файл: ','Missing file: ')+p)
@@ -283,6 +325,36 @@ class ArchiveLoginRequired extends Error {
 }
 const discKey=(p:string)=>norm(p).replace(/ +/g,' ').replace(/ +(?=\.[^./]+$)/,'')
 class Source {
+ readonly unavailable=new Set<string>()
+ readonly conflicts=new Set<string>()
+ get incomplete(){return !!(this.unavailable.size||this.conflicts.size)}
+ warning(){
+  const notes:string[]=[]
+  if(this.unavailable.size){
+   const names=[...this.unavailable].slice(0,2).map(leaf).join(', ')
+   notes.push(t('Не удалось проверить','Could not check')+' '+names+(this.unavailable.size>2?'…':'.'))
+  }
+  if(this.conflicts.size)notes.push(t('Неоднозначные пути','Ambiguous paths')+' ('+this.conflicts.size+').')
+  return notes.join(' ')
+ }
+ requireComplete(){if(this.incomplete)fail(this.warning())}
+ // Rebuild after indexing, then reuse the same mapping for scan and download.
+ private folded?:Map<string,Item|null>
+ private indexedFiles?:Map<string,Item>
+ private indexedCount=-1
+ match(p:string,record=false){
+  const exact=this.files.get(p)
+  if(exact)return exact
+  if(this.conflicts.has(p))return
+  if(!this.folded||this.indexedFiles!==this.files||this.indexedCount!==this.files.size){
+   this.folded=pathIndex(this.files.values())
+   this.indexedFiles=this.files
+   this.indexedCount=this.files.size
+  }
+  const item=this.folded.get(norm(p))
+  if(record&&item===null)this.conflicts.add(p)
+  return item??undefined
+ }
  github?:string
  githubChoices():Candidate[]{
   const lists=fileLists([...this.files.keys()])
@@ -296,7 +368,7 @@ class Source {
   if(!res.ok)fail('GitHub · HTTP '+res.status)
   const data=await res.json()
   if(data.truncated||!Array.isArray(data.tree))fail(t('GitHub вернул неполный список. Откройте ZIP с устройства.','Incomplete GitHub file list. Open a local ZIP.'))
-  this.files.clear()
+  this.folded=undefined;this.files.clear()
   for(const entry of data.tree){
    const p=entry.path
    if(entry.type!=='blob'||entry.mode==='120000'||typeof p!=='string'||!p||path(p)!==p)continue
@@ -304,6 +376,7 @@ class Source {
    this.files.set(p,{name:leaf(p),path:p,size:entry.size,type:'file',md5:entry.sha})
   }
  }
+ remoteLists?:Candidate[]
  ydMenu?:YdMenu
  archiveTitle=""
  private groups?:ReturnType<typeof mediaFolders>
@@ -333,10 +406,10 @@ class Source {
  async loadFolder(dir:string){
   const out:Item[]=[]
   for(;;){
-   const q=new URLSearchParams({public_key:this.key,limit:'1000',offset:String(out.length),fields:'name,type,path,size,_embedded.total,_embedded.items.name,_embedded.items.type,_embedded.items.path,_embedded.items.size,_embedded.items.md5'})
+   const q=new URLSearchParams({public_key:this.key,limit:'1000',offset:String(out.length),fields:'name,type,path,size,md5,_embedded.total,_embedded.items.name,_embedded.items.type,_embedded.items.path,_embedded.items.size,_embedded.items.md5'})
    if(dir)q.set('path','/'+dir)
    const obj=await this.json(api+'?'+q)
-   if(obj.type==='file')return [{name:obj.name,path:dir,type:'file',size:obj.size}]
+   if(obj.type==='file')return [{name:obj.name,path:dir,type:'file',size:obj.size,md5:obj.md5}]
    const page=obj._embedded
    if(!page?.items)fail(noGames())
    for(const v of page.items)out.push({...v,path:(dir?dir+'/':'')+v.name})
@@ -346,9 +419,13 @@ class Source {
   return out
  }
  archiveBase(){return 'https://archive.org/download/'+this.key+'/'}
- async archive(){
-  this.files.clear()
+ async archive(version?:Item){
+  this.signal.throwIfAborted()
+  this.folded=undefined;this.files.clear()
   if(this.zip){
+   const key=indexKey(this.key,this.zip,version)
+   const prior=iaIndexes.get(key)
+   if(prior){this.files=prior;return}
    const html=await textFile(this.archiveBase()+enc(this.zip)+'/',this.signal)
    // View Archive rows contain relative member names. Never insert remote markup into the page.
    const rows=html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)||[]
@@ -360,6 +437,7 @@ class Source {
     const p=path(decoded.slice(prefix.length))
     if(p)this.files.set(p,{path:p,name:leaf(p),type:'file',size:Number(row.match(/id="size">([0-9]+)/)?.[1])||undefined})
    }
+   iaIndexes.put(key,this.files)
   }else{
    const meta=await this.json('https://archive.org/metadata/'+this.key)
    if(typeof meta.metadata?.title==='string')this.archiveTitle=meta.metadata.title
@@ -384,6 +462,7 @@ class Source {
    this.zip=u.pathname.split('/')[2]+'.zip'
    await zip.index(this.signal);this.remote=zip;this.files=zip.entries;return
   }
+  let cacheKey=''
   let endpoint:(signal:AbortSignal)=>Promise<string>, size:number
   if(this.yd){
    const q=new URLSearchParams({public_key:this.key})
@@ -391,6 +470,7 @@ class Source {
    const item=file||await this.json(api+'?'+q)
    if(item.type!=='file'||!/\.zip$/i.test(item.name))fail(t('Укажите публичную ссылку на один ZIP-файл','Use a public link to one ZIP file'))
    size=Number(item.size)
+   cacheKey=indexKey(this.key,this.start,item)
    let link:{url:string,expires:number}|undefined, pending:Promise<string>|undefined
    endpoint=async signal=>{
     if(link&&link.expires>Date.now())return link.url
@@ -411,7 +491,7 @@ class Source {
   }
   if(!Number.isSafeInteger(size)||size<=0)zipSize()
   const zip=new RemoteZip(size,endpoint)
-  await zip.index(this.signal);this.remote=zip;this.files=zip.entries
+  await zip.index(this.signal,cacheKey);this.remote=zip;this.files=zip.entries
  }
  // Some IA collections keep the game list in media.zip and the ROMs in sibling ZIPs.
  private async archiveParts(zips:string[]){
@@ -421,7 +501,7 @@ class Source {
    while(cursor<zips.length){
     const zip=zips[cursor++],part=new Source(this.url,this.signal,zip)
     try{
-     await part.archive()
+     await part.archive(this.files.get(zip))
      if(part.files.size)parts.set(zip,part.files)
     }catch{this.signal.throwIfAborted()}
    }
@@ -435,11 +515,11 @@ class Source {
   let pending:Promise<Item|undefined>|undefined
   const resolve=async()=>{
    const part=new Source(this.url,this.signal,zip)
-   await part.archive()
-   const matches=[...part.files.values()].filter(f=>discKey(leaf(f.path))===discKey(leaf(full)))
+   await part.archive(this.files.get(zip))
+   const matches=part.files.has(full)?[part.files.get(full)!]:[...part.files.values()].filter(f=>discKey(leaf(f.path))===discKey(leaf(full)))
    if(matches.length!==1)return
    const item={...matches[0],path:full,archiveZip:zip,member:matches[0].path}
-   this.files.set(full,item)
+   this.files.set(full,item);this.folded=undefined
    this.pendingDiscs.delete(full)
    return item
   }
@@ -458,7 +538,9 @@ class Source {
   for(const p of paths){
    const full=base+p
    if(!/\.(iso|cdi|chd|m3u)$/i.test(p)||files.has(norm(full)))continue
-   const zip=files.get(norm(full.replace(/\.[^.]+$/,'.zip')))
+   const target=full.replace(/\.[^.]+$/,'.zip')
+   const zip=this.files.has(target)?target:files.get(norm(target))
+   if(zip===''){this.conflicts.add(target);continue}
    if(zip&&!isList(zip)){
     if(/\.(cdi|chd)$/i.test(p)&&this.files.get(zip)?.fileCount===1)this.deferDisc(full,zip)
     else wanted.set(zip,full)
@@ -478,26 +560,41 @@ class Source {
    const rest=other.filter(z=>!used.has(z)&&this.files.get(z)?.fileCount===1)
    if(rest.length<=4)for(const z of rest)groups.add(z)
   }
-  if(groups.size>24)groups.clear()
+  if(groups.size>24){
+   for(const zip of [...groups].sort().slice(24)){groups.delete(zip);this.unavailable.add(zip)}
+  }
   if(!wanted.size&&!groups.size)return
-  const parts=await this.archiveParts([...wanted.keys(),...groups])
+  const requested=[...wanted.keys(),...groups]
+  const parts=await this.archiveParts(requested)
+  for(const zip of requested)if(!parts.has(zip))this.unavailable.add(zip)
   const indexed=new Map<string,Item|null>()
   for(const [zip,part] of parts){
    const full=wanted.get(zip)
    for(const item of part.values()){
-    const rel=full&&discKey(leaf(item.path))===discKey(leaf(full))?full:base+item.path
-    if(!/\.(iso|cdi|chd|m3u)$/i.test(rel))continue
-    const key=discKey(rel)
-    indexed.set(key,indexed.has(key)?null:{...item,archiveZip:zip,member:item.path,path:rel})
+    const rel=full&&!part.has(full)&&discKey(leaf(item.path))===discKey(leaf(full))?full:base+item.path
+    if(!/\.(iso|cdi|chd|m3u)$/i.test(rel)||this.files.has(rel))continue
+    addPath(indexed,rel,{...item,archiveZip:zip,member:item.path,path:rel})
    }
   }
-  for(const zip of wanted.keys())if(!parts.has(zip))
-   fail(t('Не удалось прочитать список файлов архива: ','Could not read the file list for ')+zip)
-  for(const [key,item] of indexed)if(item&&!files.has(norm(item.path)))this.files.set(item.path,item)
-  for(const full of missing){
-   const item=indexed.get(discKey(full))
-   if(item)this.files.set(full,{...item,path:full})
+  const relaxed=new Map<string,Item|null>()
+  for(const [key,item] of indexed){
+   if(!item){this.conflicts.add(key);relaxed.set(discKey(key),null);continue}
+   this.files.set(key,item)
+   addPath(relaxed,discKey(key),item)
   }
+  for(const full of missing){
+   if(indexed.has(full))continue
+   const item=relaxed.get(discKey(full))
+   if(item===null)this.conflicts.add(full)
+   else if(item)this.files.set(full,{...item,path:full})
+  }
+ }
+ private async completeMedia(outer:Source,zips:string[],parts=new Map<string,Map<string,Item>>()){
+  if(!/^_?media\.zip$/i.test(leaf(this.zip))||[...this.files.keys()].some(playable))return
+  const siblings=zips.filter(z=>z!==this.zip&&folder(z)===folder(this.zip)).sort()
+  const needed=siblings.slice(0,24).filter(z=>!parts.has(z))
+  if(needed.length)for(const [z,files] of await outer.archiveParts(needed))parts.set(z,files)
+  this.joinParts(siblings,parts)
  }
  private joinParts(zips:string[],parts:Map<string,Map<string,Item>>){
   if(!/^_?media\.zip$/i.test(leaf(this.zip))||[...this.files.keys()].some(playable))return
@@ -505,15 +602,18 @@ class Source {
   for(const zip of zips){
    if(zip===this.zip||folder(zip)!==folder(this.zip))continue
    const files=parts.get(zip)
-   if(!files)return fail(t('Не удалось прочитать список файлов архива: ','Could not read the file list for ')+zip)
+   if(!files){this.unavailable.add(zip);continue}
    if([...files.keys()].some(isList))continue
    for(const [name,item] of files){
     if(!playable(name))continue
-    const key=norm(name)
-    unique.set(key,unique.has(key)?null:{...item,archiveZip:zip})
+    addPath(unique,name,{...item,archiveZip:zip})
    }
   }
-  for(const item of unique.values())if(item&&!this.files.has(item.path))this.files.set(item.path,item)
+  for(const [name,item] of unique){
+   if(this.files.has(name))continue
+   if(item)this.files.set(name,item)
+   else this.conflicts.add(name)
+  }
  }
  async loadKnown(c:Candidate){
   if(this.github)return this.loadGitHub()
@@ -523,7 +623,7 @@ class Source {
     const outer=new Source(this.url,this.signal)
     await outer.archive()
     const zips=[...outer.files.keys()].filter(p=>folder(p)===folder(this.zip)&&!isList(p)&&/\.zip$/i.test(p))
-    if(zips.length<=12)this.joinParts(zips,await this.archiveParts(zips.filter(z=>z!==this.zip)))
+    await this.completeMedia(outer,zips)
    }
   }
   else if(c.remoteZip||!this.yd)await this.mountZip()
@@ -540,6 +640,7 @@ class Source {
   return (await this.remote.response(p,signal,max)).text()
  }
  async retrieve(p:string,signal:AbortSignal,max=Number.MAX_SAFE_INTEGER):Promise<Response>{
+  await this.deferredMedia.get(p)?.()
   const ext=this.extraMedia.get(p)
   if(ext)return ext.source.retrieve(ext.path,signal,max)
 
@@ -574,9 +675,10 @@ class Source {
    const all=[...this.files.keys()].filter(p=>!this.start||p===this.start||p.startsWith(this.start+'/')||this.start.startsWith(p+'/'))
    const zips=all.filter(p=>!isList(p)&&/\.zip$/i.test(p))
    const outer=new Map(this.files)
-   if(!all.some(isList)&&zips.length&&zips.length<=12){
-    const parts=await this.archiveParts(zips)
-    for(const z of zips){
+   const targets=zips.length<=12?zips:zips.filter(z=>/^_?media\.zip$/i.test(leaf(z))).sort().slice(0,24)
+   if(!all.some(isList)&&targets.length){
+    const parts=await this.archiveParts(targets)
+    for(const z of targets){
      const entries=parts.get(z)
      if(!entries)continue
      const members=[...entries.keys()]
@@ -587,8 +689,10 @@ class Source {
     }
     if(result.length){
      this.zip=result[0].zip
+     const parent=new Source(this.url,this.signal)
+     parent.files=outer
      this.files=parts.get(this.zip)!
-     if(result.length===1)this.joinParts(zips,parts)
+     if(result.length===1)await this.completeMedia(parent,zips,parts)
      return result
     }
     this.zip='';this.files=outer
@@ -601,7 +705,9 @@ class Source {
   if(!result.length)fail(noGames())
   return result
  }
+ deferredMedia=new Map<string,()=>Promise<void>>()
  async link(p:string):Promise<string>{
+  await this.deferredMedia.get(p)?.()
   const ext=this.extraMedia.get(p)
   if(ext)return ext.source.link(ext.path)
 
@@ -645,16 +751,19 @@ class Source {
   this.links.set(p,{url:obj.href,until:Date.now()+240000});return String(obj.href)
  }
  async lookup(p:string):Promise<Item|undefined>{
+  await this.deferredMedia.get(p)?.()
   const ext=this.extraMedia.get(p)
   if(ext)return ext.source.lookup(ext.path)
 
   p=this.aliases.get(p)||p
   if(this.remote)return this.remote.lookup(p)
-  const pending=this.pendingDiscs.get(p)
-  if(pending)return pending()
-  if(this.ia||this.github)return this.files.get(p)||[...this.files.values()].find(i=>norm(i.path)===norm(p))
+  if(this.ia||this.github){
+   const item=this.match(p)
+   const pending=item&&this.pendingDiscs.get(item.path)
+   return pending?pending():item
+  }
   const files=await this.list(folder(p))
-  return this.folderItems.get(p)||files.find(i=>norm(i.path)===norm(p))
+  return this.folderItems.get(p)??pathIndex(files).get(norm(p))??undefined
  }
 }
 
@@ -1004,7 +1113,8 @@ function indexArtwork(paths:string[],candidates:string[]){
   if(!names.has(name))continue
   const key=names.get(name)===1?name:[...dirs.filter(d=>!artworkDir.test(d)).map(norm),name].join('/')
   if(!art.has(key))art.set(key,{})
-  art.get(key)![k]??=p
+  const roles=art.get(key)!
+  if(!roles[k]||p<roles[k])roles[k]=p
  }
  return {names,art,stem}
 }
@@ -1354,9 +1464,9 @@ function systemMenu(key:string,entries:Item[]):YdMenu|undefined{
  if(entries.some(f=>isList(f.name)))return
  const items=entries.filter(f=>f.type==='dir'? !skipDir.test(f.name)&&!artworkDir.test(f.name)&&!f.name.startsWith('.'):
   playable(f.name)&&!/^(?:batocera[-_])?bios(?:[-_]pack)?(?:[-_]v?[\d.]+)?\.zip$/i.test(f.name))
- const archives=items.filter(f=>f.type==='file')
- if(archives.length<2||archives.some(f=>! /\.zip$/i.test(f.name)||!Object.hasOwnProperty.call(titleMap,systemCode(f))))return
- return {key,items}
+ const systems=new Set(items.filter(f=>f.type==='file'&&/\.zip$/i.test(f.name)&&Object.hasOwnProperty.call(titleMap,systemCode(f))))
+ if(systems.size<2)return
+ return {key,items:items.filter(f=>f.type==='dir'||systems.has(f))}
 }
 const systemsButton=()=>`<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему','Switch system')}</button>`
 // A bookmark points to one child ZIP or directory. Rebuild the sibling menu
@@ -1950,7 +2060,7 @@ async function nextCollections(cat:Catalog){
  const sig=busy(t('Ищем подборки','Looking for collections'))
  try{
   const c=cat.c,s=new Source(c.url,sig,c.zip,c.localFile)
-  s.remote=cat.s.remote;s.files=cat.s.files;s.extraMedia=cat.s.extraMedia
+  s.remote=cat.s.remote;s.files=cat.s.files;s.extraMedia=cat.s.extraMedia;s.deferredMedia=cat.s.deferredMedia
   const prefix=nextPrefix(cat)
   const files=s.yd&&!s.remote?await collectFolder(s,prefix,false):[...s.files.keys()].filter(p=>p.startsWith(prefix))
   const txt=files.filter(p=>/^collections\/[^/]+\.txt$/i.test(p.slice(prefix.length))&&norm(leaf(p))!=='map.txt'&&!!path(p))
@@ -2435,6 +2545,7 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
   if(indexed&&indexed.url===url){s.remote=indexed.remote;s.files=indexed.files}
   else if(known)await s.loadKnown(known)
   const candidates=known?[known]:await s.discover()
+  if(s.remote&&!mediaOnly(candidates[0]))s.remoteLists=indexed?.remoteLists||(!known?candidates:undefined)
   sig.throwIfAborted()
   if(candidates.length>1)return showChoices(s,candidates)
   await enter(s,candidates[0],sig,focusPath||token)
@@ -2479,9 +2590,9 @@ async function archiveArtwork(s:Source,base:string,games:Game[]){
   if(!pending.has(zip))pending.set(zip,new Set())
   pending.get(zip)!.add(p)
  }
- for(const [zip,paths] of pending){
+ async function attach(zip:string,paths:Set<string>){
   const companion=new Source(s.url,s.signal,zip)
-  try{await companion.archive()}catch{s.signal.throwIfAborted();continue}
+  await companion.archive(s.files.get(zip))
   const unique=new Map<string,string>()
   for(const name of companion.files.keys()){
    const key=norm(leaf(name))
@@ -2493,6 +2604,13 @@ async function archiveArtwork(s:Source,base:string,games:Game[]){
    if(match)s.extraMedia.set(base+p,{source:companion,path:match})
    else if(companion.files.size)missing.add(p)
   }
+ }
+ for(const [zip,paths] of pending){
+  if(/^(?:videos|zzz_video)\.zip$/i.test(leaf(zip))){
+   let loading:Promise<void>|undefined
+   const load=()=>loading??=attach(zip,paths).catch(e=>{loading=undefined;throw e})
+   for(const p of paths)s.deferredMedia.set(base+p,load)
+  }else try{await attach(zip,paths)}catch{s.signal.throwIfAborted()}
  }
  // Keep the original XML signature and cache intact when media entries are absent.
  if(missing.size)for(const g of games){
@@ -2532,25 +2650,25 @@ async function scan(s:Source,c:Candidate){
   if(!isDescriptor(g.path))g.size=rows[i].size
  }
  if(!mediaOnly(c)&&(s.ia||s.github||s.remote)){
-  const paths=new Map([...s.files.values()].map(item=>[norm(item.path),item]))
   data.games=data.games.filter(g=>{
-   const item=s.files.get(base+g.path)||paths.get(norm(base+g.path))
+   const item=s.match(base+g.path,true)
    g.sourcePath=item?.path
    if(!isDescriptor(g.path))g.size=item?.size
    return !!item
   })
  }
+ if(!data.games.length)s.requireComplete()
  if(!data.games.length)fail(t('Нет видимых игр в списке','No visible games in the list'))
  return {...data,base,s,c,versions:pictureVersions(s,c,data.games,base)}
 }
 function indexedSwitch(previous:Catalog,s:Source,c:Candidate){
- return !!s.ydMenu&&s.ydMenu===previous.s.ydMenu||!!s.github&&previous.s.files===s.files||mediaOnly(c)&&!!s.remote&&previous.s.remote===s.remote
+ return !!s.ydMenu&&s.ydMenu===previous.s.ydMenu||!!s.github&&previous.s.files===s.files||!!s.remote&&previous.s.remote===s.remote
 }
 async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  el('#status').textContent=fromFiles(c)?t('Собираем список игр…','Building game list…'):t('Читаем список игр…','Reading game list…')
  const data=await scan(s,c);sig.throwIfAborted()
  const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||(s.ia&&!s.zip&&norm(c.xml)==='gamelist.zip'&&s.archiveTitle)||(s.ydMenu?leaf(s.start).replace(/\.zip$/i,''):titleOf(c))
- if(old){await snapshot(old,data.games);sig.throwIfAborted()}
+ if(old&&!s.incomplete){await snapshot(old,data.games);sig.throwIfAborted()}
  const refresh=cur&&id(cur.c)===id(c)
  if(!cur)homeY=scrollY
  const view=refresh&&!focusPath?captureView():undefined
@@ -2569,7 +2687,7 @@ async function watch(){
   if(sig.aborted)return
   el('#status').textContent=c.title
   try{const s=new Source(c.url,sig,c.zip);await s.loadKnown(c)
-   const data=await scan(s,c);sig.throwIfAborted();await snapshot(c,data.games,false,true)
+   const data=await scan(s,c);sig.throwIfAborted();s.requireComplete();await snapshot(c,data.games,false,true)
   }catch{errors.push(c.title)}
  }
  if(!sig.aborted){cancel();home();say(errors.length?t('Не проверены: ','Check failed: ')+errors.join(', '):t('Изменений: ','Changes: ')+saved.reduce((n,s)=>n+s.changes,0))}
@@ -2584,11 +2702,15 @@ function catalog(){
  const changeLabel=added&&changed?t('Изменения','Changes'):added?t('Новое','New'):t('Изменено','Changed')
  if(!news)onlyNew=false
  const filters=gameFilters(games,genres)
- const canSwitch=cur.s.ydMenu?true:cur.s.github?cur.s.githubChoices().length>1:mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
+ if(cur.s.remote&&!mediaOnly(c)&&!cur.s.ydMenu){
+  cur.s.remoteLists??=fileLists([...cur.s.files.keys()]).map(xml=>({url:c.url,zip:c.zip,xml,localFile:c.localFile,remoteZip:c.remoteZip}))
+ }
+ const canSwitch=cur.s.ydMenu||(cur.s.remoteLists?.length||0)>1?true:cur.s.github?cur.s.githubChoices().length>1:mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
  const hint=folderMedia(c)?t('Поиск по системам','Search systems'):t('Поиск по играм','Search games')
  app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?systemsButton():''}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${local?'':shareButton('book')}${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
+ ${cur.s.incomplete?`<p role="status" class="index-warning">${h(cur.s.warning())} ${t('Показана только часть сборника. Повторите обновление позже.','Only part of this collection is shown. Try refreshing later.')}</p>`:''}
  ${news?`<div class="actions"><button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button><button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
  <div class="filters game-filters">
  <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${hint}" value="${h(search)}" placeholder="${hint}"></div>
@@ -2856,7 +2978,7 @@ function edit(i:number){
    await snapshot(s,data.games,false,true)
    if(job.signal.aborted||!saved.includes(s)||!modal.open)return
    if(cur&&id(cur.c)===id(s)){
-    data.s.signal=fresh();cur={...data,title:s.title}
+    data.s.ydMenu=cur.s.ydMenu;data.s.signal=fresh();cur={...data,title:s.title}
     selected=new Set(data.games.filter(g=>selected.has(g.path)).map(g=>g.path));catalog()
    }else paintBooks()
    paintBookmarkCheck(s)
@@ -2869,7 +2991,7 @@ async function probe(c:Saved,signal:AbortSignal){
  const source=new Source(c.url,signal,c.zip)
  await source.loadKnown(c)
  const data=await scan(source,c)
- signal.throwIfAborted()
+ signal.throwIfAborted();source.requireComplete()
  return data
 }
 let registration:Promise<ServiceWorkerRegistration|undefined>
@@ -3409,7 +3531,7 @@ function filePlanner(cat:Catalog,profile:string,signal:AbortSignal,estimate:bool
  const miyoo=usesMiyooList(profile),outputName=listName(profile)
  const origins=new Map<string,string>(),files=new Map<string,Planned>(),visiting=new Set<string>()
  const s=estimate?cat.s:new Source(cat.c.url,signal,cat.c.zip,cat.c.localFile)
- s.files=cat.s.files;s.remote=cat.s.remote;s.aliases=cat.s.aliases;s.extraMedia=cat.s.extraMedia
+ s.files=cat.s.files;s.remote=cat.s.remote;s.aliases=cat.s.aliases;s.extraMedia=cat.s.extraMedia;s.deferredMedia=cat.s.deferredMedia
  async function add(p:string,dest=p,png?:Planned['png']){
   signal.throwIfAborted()
   if(!path(p)||!path(dest)||visiting.has(p)||visiting.size>32||norm(p)==='gamelist.xml'||norm(dest)===outputName)fail(t('Некорректная ссылка: ','Invalid reference: ')+p)
@@ -3647,6 +3769,7 @@ document.onclick=async e=>{
   case 'local-zip':el<HTMLInputElement>('#local-zip').click();break
   case 'systems':
    if(c?.s.ydMenu)showYdMenu(c.s.ydMenu)
+   else if(c?.s.remoteLists?.length)showChoices(c.s,c.s.remoteLists)
    else if(c?.s.github)showChoices(c.s,c.s.githubChoices())
    else if(c&&mediaOnly(c.c)&&c.s.remote){
     showChoices(c.s,[...c.s.systems().keys()].map(base=>({url:c.c.url,xml:base+'@muos',zip:c.c.zip,localFile:c.c.localFile,remoteZip:true})))
@@ -3670,13 +3793,19 @@ document.onclick=async e=>{
    else scrollTo(0,0)
    break
   case 'back':history.back();break
-  case 'refresh':if(c)openURL(c.c.url,c.c,undefined,undefined,undefined,undefined,c.s.ydMenu);break
+  case 'refresh':
+   if(c){
+    iaIndexes.clear();ydIndexes.clear();parsedLists.delete(id(c.c))
+    openURL(c.c.url,c.c,undefined,undefined,undefined,undefined,c.s.ydMenu)
+   }
+   break
   case 'edit':edit(+arg);break
   case 'save':if(c&&!c.c.localFile){
    const old=findSaved(c.c);if(old){edit(saved.indexOf(old));break}
-   const book={...c.c,title:c.title,count:c.games.length,stamp:Date.now(),changes:0}
+   const book={...c.c,title:c.title,count:c.s.incomplete?0:c.games.length,stamp:c.s.incomplete?0:Date.now(),changes:0}
    saved.push(book)
-   await snapshot(book,c.games)
+   if(c.s.incomplete)write('saved',saved)
+   else await snapshot(book,c.games)
    if(cur!==c||!saved.includes(book))break
    catalog();say(t('Добавлено в «Мои сборники»','Collection saved'))
   }break
@@ -3706,7 +3835,7 @@ document.onclick=async e=>{
     if(title&&title.textContent!==s.title)title.textContent=s.title
    }
    break}
-  case 'seen':if(c){const s=findSaved(c.c);if(s)snapshot(s,c.games,true);catalog()}break
+  case 'seen':if(c&&!c.s.incomplete){const s=findSaved(c.c);if(s)snapshot(s,c.games,true);catalog()}break
   case 'new':onlyNew=!onlyNew;catalog();break
   case 'grid':case 'list':grid=action==='grid';write('grid',grid);if(shelf)drawShelf(true);else catalog();break
   case 'more':if(shelf)morePicks();else more();break
