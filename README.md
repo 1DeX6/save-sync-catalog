@@ -110,7 +110,7 @@
 
 В сборнике по ссылке нажмите **«Сохранить сборник»**. На главной странице появится закладка. Лупа рядом с «Мои сборники» ищет игры по сохранённым спискам. Если поиск ещё не находит игры, нажмите **«Проверить все сборники»**, чтобы заполнить индекс.
 
-**Колокольчик учитывает только новые и изменённые игры.** Удалённые записи не увеличивают счётчик. Нажмите на счётчик в сборнике, чтобы отфильтровать игры. Нажатие **«Сбросить отметки»** подтверждает текущий список для следующих сравнений.
+**Колокольчик показывает количество новых и изменённых игр.** Нажмите на счётчик в сборнике, чтобы отфильтровать игры. Нажатие **«Сбросить отметки»** подтверждает текущий список для следующих сравнений.
 
 - В настройках закладки можно переименовать сборник, посмотреть время последней успешной проверки или нажать **«Проверить сейчас»**.
 - Автопроверка по умолчанию отключена. Доступны интервалы в 1, 7 и 30 дней. Для системных уведомлений включите **«Уведомления браузера»** и дайте разрешение. Колокольчик работает и без него.
@@ -358,7 +358,7 @@ Reopening a collection starts at the top. The catalog remembers the sort order f
 
 Open a collection by link and click **Save collection**. It appears on the home page. The magnifying glass beside **My collections** searches saved game lists. If games are missing from search results, run **Check all collections** to populate the index.
 
-**The bell counts new and changed games only.** Removed entries do not increase the count. Click a change count in the collection to filter the games. **Mark seen** accepts the current list as the baseline for future checks.
+**The bell shows the number of new and changed games.** Click a change count in the collection to filter the games. **Mark seen** accepts the current list as the baseline for future checks.
 
 - In bookmark settings, rename the collection, view the last successful check or click **Check now**.
 - Automatic checks are off by default. Choose daily, every 7 days or every 30 days. To receive system alerts, turn on **Browser notifications** and grant permission. The bell works without permission.
