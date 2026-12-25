@@ -380,6 +380,7 @@ class ArchiveLoginRequired extends Error {
         this.item = item;
     }
 }
+const discKey = (p) => norm(p).replace(/ +/g, ' ').replace(/ +(?=\.[^./]+$)/, '');
 class Source {
     githubChoices() {
         const lists = fileLists([...this.files.keys()]);
@@ -423,6 +424,8 @@ class Source {
         this.lists = new Map();
         this.files = new Map();
         this.links = new Map();
+        // Resolve single-image ZIPs on demand, without fetching a listing for every game at startup.
+        this.pendingDiscs = new Map();
         if (localFile) {
             this.ia = false;
             this.yd = false;
@@ -506,7 +509,7 @@ class Source {
                 fail(t('Нет открытых файлов', 'No public files'));
             for (const f of meta.files)
                 if (f.source === 'original' && path(f.name))
-                    this.files.set(f.name, { name: leaf(f.name), type: 'file', size: Number(f.size), path: f.name, md5: f.md5 });
+                    this.files.set(f.name, { name: leaf(f.name), type: 'file', size: Number(f.size), fileCount: Number(f.filecount), path: f.name, md5: f.md5 });
         }
     }
     async mountZip(file) {
@@ -591,7 +594,22 @@ class Source {
         await Promise.all(Array.from({ length: Math.min(4, zips.length) }, worker));
         return parts;
     }
-    // A list can reference loose disc images while IA stores each in its own ZIP.
+    deferDisc(full, zip) {
+        let pending;
+        const resolve = async () => {
+            const part = new Source(this.url, this.signal, zip);
+            await part.archive();
+            const matches = [...part.files.values()].filter(f => discKey(leaf(f.path)) === discKey(leaf(full)));
+            if (matches.length !== 1)
+                return;
+            const item = { ...matches[0], path: full, archiveZip: zip, member: matches[0].path };
+            this.files.set(full, item);
+            this.pendingDiscs.delete(full);
+            return item;
+        };
+        this.files.set(full, { path: full, name: leaf(full), type: 'file', archiveZip: zip });
+        this.pendingDiscs.set(full, () => pending ??= resolve().catch(e => { pending = undefined; throw e; }));
+    }
     async indexDiscZips(base, paths) {
         if (!this.ia || this.zip)
             return;
@@ -600,25 +618,65 @@ class Source {
             const key = norm(name);
             files.set(key, files.has(key) ? '' : name);
         }
-        const wanted = new Map();
+        const wanted = new Map(), groups = new Set(), missing = new Set();
+        const dirs = new Set();
         for (const p of paths) {
             const full = base + p;
-            if (!/\.iso$/i.test(p) || files.has(norm(full)))
+            if (!/\.(iso|cdi|chd|m3u)$/i.test(p) || files.has(norm(full)))
                 continue;
-            const zip = files.get(norm(full.replace(/\.iso$/i, '.zip')));
-            if (zip && !isList(zip))
-                wanted.set(zip, full);
+            const zip = files.get(norm(full.replace(/\.[^.]+$/, '.zip')));
+            if (zip && !isList(zip)) {
+                if (/\.(cdi|chd)$/i.test(p) && this.files.get(zip)?.fileCount === 1)
+                    this.deferDisc(full, zip);
+                else
+                    wanted.set(zip, full);
+            }
+            else if (/\.(cdi|chd)$/i.test(p)) {
+                missing.add(full);
+                if (p.includes('/'))
+                    dirs.add(norm(p.split('/')[0]));
+            }
         }
-        if (!wanted.size)
+        const other = [...this.files.keys()].filter(p => folder(p) === base && /\.zip$/i.test(p) && !isList(p) && !wanted.has(p));
+        for (const zip of other) {
+            const stem = norm(leaf(zip).slice(0, -4));
+            if (dirs.has(stem) || dirs.has(stem.replace(/[-_]\d+$/, '')))
+                groups.add(zip);
+        }
+        // An archive name may have a different spelling. Only accept confirmed member paths.
+        if (missing.size && this.pendingDiscs.size) {
+            const used = new Set([...this.pendingDiscs.keys()].map(p => this.files.get(p)?.archiveZip));
+            const rest = other.filter(z => !used.has(z) && this.files.get(z)?.fileCount === 1);
+            if (rest.length <= 4)
+                for (const z of rest)
+                    groups.add(z);
+        }
+        if (groups.size > 24)
+            groups.clear();
+        if (!wanted.size && !groups.size)
             return;
-        const parts = await this.archiveParts([...wanted.keys()]);
-        for (const [zip, full] of wanted) {
-            const part = parts.get(zip);
-            if (!part)
-                throw Error(t('Не удалось прочитать список файлов архива: ', 'Could not read the file list for ') + zip);
-            const matches = [...part.values()].filter(item => norm(leaf(item.path)) === norm(leaf(full)));
-            if (matches.length === 1)
-                this.files.set(full, { ...matches[0], path: full, archiveZip: zip, member: matches[0].path });
+        const parts = await this.archiveParts([...wanted.keys(), ...groups]);
+        const indexed = new Map();
+        for (const [zip, part] of parts) {
+            const full = wanted.get(zip);
+            for (const item of part.values()) {
+                const rel = full && discKey(leaf(item.path)) === discKey(leaf(full)) ? full : base + item.path;
+                if (!/\.(iso|cdi|chd|m3u)$/i.test(rel))
+                    continue;
+                const key = discKey(rel);
+                indexed.set(key, indexed.has(key) ? null : { ...item, archiveZip: zip, member: item.path, path: rel });
+            }
+        }
+        for (const zip of wanted.keys())
+            if (!parts.has(zip))
+                fail(t('Не удалось прочитать список файлов архива: ', 'Could not read the file list for ') + zip);
+        for (const [key, item] of indexed)
+            if (item && !files.has(norm(item.path)))
+                this.files.set(item.path, item);
+        for (const full of missing) {
+            const item = indexed.get(discKey(full));
+            if (item)
+                this.files.set(full, { ...item, path: full });
         }
     }
     joinParts(zips, parts) {
@@ -789,7 +847,10 @@ class Source {
             return get;
         }
         if (this.ia) {
-            const item = this.files.get(p), zip = item?.archiveZip || this.zip;
+            const item = this.pendingDiscs.has(p) ? await this.lookup(p) : this.files.get(p);
+            if (!item && this.pendingDiscs.has(p))
+                fail(t('Не найден файл: ', 'Missing file: ') + p);
+            const zip = item?.archiveZip || this.zip;
             return this.archiveBase() + (zip ? enc(zip) + '/' : '') + enc(item?.member || p);
         }
         const old = this.links.get(p);
@@ -808,6 +869,9 @@ class Source {
         p = this.aliases.get(p) || p;
         if (this.remote)
             return this.remote.lookup(p);
+        const pending = this.pendingDiscs.get(p);
+        if (pending)
+            return pending();
         if (this.ia || this.github)
             return this.files.get(p) || [...this.files.values()].find(i => norm(i.path) === norm(p));
         const files = await this.list(folder(p));
@@ -3077,8 +3141,8 @@ function startCatalog() {
             return;
         const archives = new Map();
         for (const p of s.files.keys())
-            if (p.startsWith(base) && /^(?:_?media|images|boxart|videos|screenshots)\.zip$/i.test(p.slice(base.length)))
-                archives.set(norm(p.slice(base.length, -4)), p);
+            if (p.startsWith(base) && /^(?:_?media|images|boxart|videos|screenshots|zzz_pic|zzz_video)\.zip$/i.test(p.slice(base.length)))
+                archives.set(norm(p.slice(base.length, -4)).replace(/^zzz_pic$/, 'images').replace(/^zzz_video$/, 'videos'), p);
         if (!archives.size)
             return;
         const missing = new Set();
