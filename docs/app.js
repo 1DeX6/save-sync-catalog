@@ -3147,7 +3147,7 @@ function startCatalog() {
         }
         const publish = l && !local && file.size <= 8 * MiB;
         d.innerHTML = `<div class="section"><h3 id="share-heading">${shareLabel()}</h3><button class="square" aria-label="${t('Закрыть', 'Close')}">${icon('x')}</button></div>
- <p>${h(l?.name || g?.name || cur?.title)}</p>
+ <p>${h(l?.name || g?.name || c?.title || cur?.title)}</p>
  <div class="book-picker">
  <small>${local ? t('Для локальных игр получателю понадобится тот же ZIP. Передайте подборку файлом.', 'Local games require the same ZIP. Send the playlist file.') : t('Получатель увидит адреса источников. Передавайте только публичные ссылки.', 'Recipients can see source URLs. Only share public links.')}</small>
  <div id="share-output" ${link ? '' : 'hidden'}><input class="full" readonly aria-label="${shareLabel()}"><div class="actions"><button id="copy-share" class="primary">${t('Копировать ссылку', 'Copy link')}</button>${typeof navigator.share === 'function' ? '<button id="native-share">' + shareLabel() + '</button>' : ''}</div></div>
@@ -3998,6 +3998,7 @@ function startCatalog() {
  <small role="status" id="check-result"></small></div>
  <dl class="bookmark-source"><div><dt>${icon('link-2')}${t('Ссылка', 'Link')}</dt><dd>${h(s.url)}</dd></div><div><dt>${icon('file-text')}${t('Список игр', 'Game list')}</dt><dd>${h(fromFiles(s) ? folder(s.xml) + t("По файлам", "From files") : s.xml)}</dd></div></dl>
  <div class="actions"><button data-a="delete">${icon('trash-2')}${t('Удалить', 'Delete')}</button><button class="primary" data-a="rename">${t('Сохранить', 'Save')}</button></div>`);
+        el('#modal-title').insertAdjacentHTML('afterend', shareButton('bookmark'));
         paintBookmarkCheck(s);
         const days = el('#days'), notify = el('#notify'), notice = el('#notice');
         days.value = String(s.days || 0);
@@ -5191,6 +5192,10 @@ function startCatalog() {
             return;
         const [action, arg] = target.dataset.a.split(':'), c = cur;
         switch (action) {
+            case 'share-bookmark':
+                if (saved[editing])
+                    shareDialog(saved[editing]);
+                break;
             case 'share-book':
                 if (c)
                     shareDialog(c.c);

@@ -393,6 +393,7 @@ dialog:has(#export-media){width:min(96vw,660px)}
 #pick-form strong,#pick-form span{overflow-wrap:anywhere}
 #pick-name,#send-lists{width:100%;margin-top:10px}
 .game-dialog #modal-title{margin-right:auto}
+.modal-head [data-a="share-bookmark"]{margin-left:auto}
 #app #bar [data-a=pick-many]{padding-inline:7px}
 #bar [data-a=clear] .icon{display:none}
 @media(max-width:540px){
