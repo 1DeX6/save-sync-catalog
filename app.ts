@@ -1405,11 +1405,7 @@ function captureView(){
   if(rows[mid].getBoundingClientRect().bottom<=0)lo=mid+1
   else hi=mid
  }
- const view:ViewState={search,genre,extra,onlyNew,anchor:shown[lo]?.path||'',offset:rows[lo]?.getBoundingClientRect().top||0,y:scrollY}
- try{sessionStorage.setItem('ssc.view.'+id(cur.c),JSON.stringify(view))}catch{}
-}
-function viewFor(c:Candidate):ViewState|undefined{
- try{return JSON.parse(sessionStorage.getItem('ssc.view.'+id(c))||'null')}catch{return}
+ return {search,genre,extra,onlyNew,anchor:shown[lo]?.path||'',offset:rows[lo]?.getBoundingClientRect().top||0,y:scrollY}
 }
 function restoreView(view?:ViewState){
  const i=view?.anchor?shown.findIndex(g=>g.path===view.anchor):-1
@@ -1417,7 +1413,6 @@ function restoreView(view?:ViewState){
  if(limit<i+16&&limit<shown.length)more(i+45-limit)
  scrollTo(0,scrollY+el('#games').children[i].getBoundingClientRect().top-view!.offset)
 }
-window.addEventListener('pagehide',captureView)
 // Check the current Archive metadata or compare the complete XML before reuse.
 const parsedLists=new Map<string,{raw:string,revision?:string,data:ReturnType<typeof parse>}>()
 async function readList(s:Source,c:Candidate){
@@ -2269,7 +2264,6 @@ function transferLists(data:Playlist[],incoming=false){
 function home(){
  const returning=!!cur||!!shelf
  shelf=undefined;observer.disconnect();covers=[]
- captureView()
  fresh();cur=null;selected.clear();cancel();app.className='container home';document.body.classList.remove('inCatalog');chrome()
  app.innerHTML=`<section class="hero"><h2>${t('Открыть сборник','Open a collection')}</h2>
  <p>${t('Вставьте публичную ссылку на Яндекс Диск, Internet Archive, MEGA или ZIP','Paste a public Yandex Disk, Internet Archive, MEGA or ZIP link')}</p>
@@ -2489,9 +2483,8 @@ async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||(s.ia&&!s.zip&&norm(c.xml)==='gamelist.zip'&&s.archiveTitle)||(s.ydMenu?leaf(s.start).replace(/\.zip$/i,''):titleOf(c))
  if(old){await snapshot(old,data.games);sig.throwIfAborted()}
  const refresh=cur&&id(cur.c)===id(c)
- if(cur)captureView()
- else homeY=scrollY
- const view=focusPath?undefined:viewFor(c)
+ if(!cur)homeY=scrollY
+ const view=refresh&&!focusPath?captureView():undefined
  extra={}
  for(const key of extraKeys)if(view?.extra?.[key])extra[key]=view.extra[key]
  search=view?.search||'';genre=view?.genre||'';onlyNew=!!view?.onlyNew
