@@ -2358,7 +2358,9 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
   }else if(!/^https:\/\//i.test(url))fail(t('Вставьте публичную HTTPS-ссылку','Paste a public HTTPS link'))
   const s=new Source(url,sig,known?.zip,localFile)
   s.ydMenu=menu||indexed?.ydMenu
-  if(!known&&s.yd){
+  // Older bookmarks and shared links may describe a system folder as one flat ROM list.
+  const flatFolder=known&&fromFiles(known)&&!known.remoteZip&&!known.zip&&folder(known.xml)===(s.start?s.start+'/':'')
+  if(s.yd&&(!known||flatFolder)){
    const group=systemMenu(s.key,await s.list(s.start))
    sig.throwIfAborted()
    if(group)return showYdMenu(group)
