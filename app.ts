@@ -2331,7 +2331,10 @@ function externalRoute(c:Candidate,q:URLSearchParams){
   zip=zipName(c.url)
  }
  if(c.xml!==xml){
-  if(fromFiles(c))q.set('files',folder(c.xml).slice(0,-1)||'.')
+  if(fromFiles(c)){
+   const dir=folder(c.xml).slice(0,-1)
+   if(dir)q.set('files',dir)
+  }
   else q.set('list',c.xml)
  }
  if(c.zip!==zip)q.set('zip',c.zip)
@@ -2370,7 +2373,7 @@ function readExternalLink(route:string,q:URLSearchParams){
   xml=(files==='.'?'':files+'/')+virtualList
  }
  if(token&&q.has('game'))throw Error()
- return {url,xml:q.get('list')??xml,zip:q.get('zip')??zip,remoteZip:true,path:q.get('game')??undefined,token}
+ return {autoList:!q.has('list')&&xml==='gamelist.xml',url,xml:q.get('list')??xml,zip:q.get('zip')??zip,remoteZip:true,path:q.get('game')??undefined,token}
 }
 function shortLink(c:Candidate,g?:Game){
  const q=new URLSearchParams()
@@ -2384,7 +2387,7 @@ function shortLink(c:Candidate,g?:Game){
   if(gameSuffix.test('/'+dir))q.set('list',c.xml)
   else{
    if(dir)route+='/'+enc(dir)
-   if(list!=='gamelist.xml')q.set('list',list)
+   if(list!=='gamelist.xml'&&!fromFiles(c))q.set('list',list)
   }
   const child=disk?.[2]?.slice(1)
   if(child&&c.remoteZip&&decodeURIComponent(child)===c.zip&&enc(c.zip)===child){
@@ -2432,7 +2435,7 @@ function readCatalogLink(route:string,q:URLSearchParams){
  const list=q.get('list')??'gamelist.xml'
  const xml=[...dirs.map(d=>decodeURIComponent(d)),list].join('/')
  if(token&&q.has('game'))throw Error()
- return {url,xml,zip:file||q.get('zip')||'',remoteZip:!!file||q.get('remote')==='1',path:q.get('game')??undefined,token}
+ return {autoList:!q.has('list'),url,xml,zip:file||q.get('zip')||'',remoteZip:!!file||q.get('remote')==='1',path:q.get('game')??undefined,token}
 }
 function decodeShare(raw:string){
  if(raw.startsWith('ssc1='))return JSON.parse(decodeURIComponent(raw.slice(5)))
@@ -2593,7 +2596,7 @@ function receiveLink(raw:string){
   const {url,xml,zip,remoteZip,path:p}=data
   if(!url||p!==undefined&&(!p||typeof p!=='string'))throw Error()
   importLists([{name:'link',games:[{url,xml,zip,remoteZip,path:p??'index',title:'',name:''}]}])
-  const open=()=>void openURL(url,{url,xml,zip,remoteZip},undefined,p,raw.startsWith('ssc1=')?undefined:data.token)
+  const open=()=>void openURL(url,{url,xml,zip,remoteZip},undefined,p,raw.startsWith('ssc1=')?undefined:data.token,undefined,undefined,data.autoList===true)
   if(isIA(url)||isYD(url))open()
   else{
    popup(t('Открыть внешний ZIP?','Open external ZIP?'),'<p>'+h(url)+'</p><button class="full primary" id="read-share">'+t('Открыть','Open')+'</button>')
@@ -2718,7 +2721,7 @@ function errorPopup(e:unknown){
   return
  }
  popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
-async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:Source,menu?:YdMenu){
+async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:Source,menu?:YdMenu,autoList=false){
  choices=[];choiceSource=undefined
  const sig=busy(localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
  try{
@@ -2728,6 +2731,19 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
   const s=new Source(url,sig,known?.zip,localFile)
   s.ydMenu=menu||indexed?.ydMenu
   if(known&&s.yd&&s.start&&!s.ydMenu)void restoreYdMenu(s)
+  // Only short links without a list selector use detection. Keep explicit lists and bookmarks exact.
+  if(known&&autoList){
+   await s.loadKnown(known)
+   const base=folder(known.xml)
+   const entries=s.yd&&!s.remote
+    ?(await s.list(base)).filter(f=>f.type==='file').map(f=>f.path)
+    :s.files.keys()
+   let best=''
+   for(const p of entries){
+    if(folder(p)===base&&isList(p)&&(!best||listRank(p)<listRank(best)))best=p
+   }
+   known={...known,xml:best||base+virtualList}
+  }
   // Older bookmarks and shared links may describe a system folder as one flat ROM list.
   const flatFolder=known&&fromFiles(known)&&!known.remoteZip&&!known.zip&&folder(known.xml)===(s.start?s.start+'/':'')
   if(s.yd&&(!known||flatFolder)){
@@ -2736,7 +2752,7 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
    if(group)return showYdMenu(group)
   }
   if(indexed&&indexed.url===url){s.remote=indexed.remote;s.files=indexed.files}
-  else if(known)await s.loadKnown(known)
+  else if(known&&!autoList)await s.loadKnown(known)
   const candidates=known?[known]:await s.discover()
   if(s.remote&&!mediaOnly(candidates[0]))s.remoteLists=indexed?.remoteLists||(!known?candidates:undefined)
   sig.throwIfAborted()
