@@ -458,3 +458,4 @@ dialog:has(#export-media){width:min(96vw,660px)}
 @media(max-width:420px){
  .catalog-nav:has([data-a="systems"]) .back{flex:1;padding:6px 4px;gap:4px;font-size:13px}
 }
+.index-warning{font-size:14px;color:var(--muted);overflow-wrap:anywhere;margin:8px 0 12px}

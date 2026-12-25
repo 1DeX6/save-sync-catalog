@@ -1,6 +1,6 @@
 // The same Source, hashText and compareList run in both contexts.
 // Service workers have no DOMParser, so use SAX for gamelist text and paths.
-importScripts('./app.js?v=d62a07231b66','./sax.js')
+importScripts('./app.js?v=d30004455f4e','./sax.js')
 const tag='ssc-collections',day=86400000
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open('ssc-watch-'+self.registration.scope,1)
@@ -49,10 +49,10 @@ async function extract(raw,source,baseDir){
  }
  parser.write(raw.replace(/\r\n?/g,'\n').replace(/&(?!#\d+;|#x[\da-f]+;|\w+;)/gi,'&amp;').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'')).close()
  for(const p of hidden)rows.delete(p)
- if(source.ia||source.remote){
+ if(source.ia||source.remote||source.github){
   await source.indexDiscZips(baseDir,rows.keys())
-  const files=new Set([...source.files.keys()].map(norm))
-  for(const p of rows.keys())if(!files.has(norm(baseDir+p)))rows.delete(p)
+  for(const p of rows.keys())if(!source.match(baseDir+p,true))rows.delete(p)
+  source.requireComplete()
  }
  if(!rows.size)throw Error('Empty list')
  return [...rows].map(([path,signature])=>({path,signature,name:titles.get(path)}))
@@ -112,6 +112,7 @@ async function periodicCheck(){
    const source=new Source(book.url,job.signal,book.zip)
    await source.loadKnown(book)
    const games=mediaOnly(book)?mediaRows(source,folder(book.xml)):fromFiles(book)?await filesAsGames(source,book):await extract(await readGameXML(source,book.xml),source,await catalogBase(source,book))
+   source.requireComplete()
    const current=games.map(row=>[row.path,row.signature])
    await serialize(async()=>{
     const latest=await store(s=>s.get(book.token))
