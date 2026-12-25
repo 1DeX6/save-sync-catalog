@@ -132,6 +132,8 @@ em{background:var(--strong);color:var(--btn);font-size:12px;font-style:normal}
 }
 [data-theme=light] .art:not(:has(img.loaded)){color:hsl(var(--art-hue) 56% 40%)}
 #app .art .icon{width:34%;height:auto;max-width:68px;aspect-ratio:1;stroke-width:1.55}
+.art canvas{position:absolute;inset:-15%;width:130%;height:130%;filter:blur(9px);opacity:.66;pointer-events:none}
+.rows .art canvas{filter:blur(5px)}
 .art img{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;opacity:0;transition:opacity .2s}
 .art img.loaded{opacity:1}
 .art:has(img.loaded) .icon{visibility:hidden}
