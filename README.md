@@ -4,7 +4,7 @@
 <p align="center">Просматривайте сборники ретроигр, отслеживайте обновления и скачивайте выбранные игры</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/%D0%98%D1%81%D1%82%D0%BE%D1%87%D0%BD%D0%B8%D0%BA%D0%B8-%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81%20%D0%94%D0%B8%D1%81%D0%BA%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Источники: Яндекс Диск и Internet Archive">
+  <img src="https://img.shields.io/badge/%D0%98%D1%81%D1%82%D0%BE%D1%87%D0%BD%D0%B8%D0%BA%D0%B8-%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81%20%D0%94%D0%B8%D1%81%D0%BA%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Источники: Яндекс Диск и Internet Archive, MEGA, GitHub">
   <img src="https://img.shields.io/badge/ZIP-%D0%9E%D0%BD%D0%BB%D0%B0%D0%B9%D0%BD%20%7C%20%D0%A1%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%B0-orange?style=flat-square" alt="ZIP: по ссылке или с устройства">
 </p>
 
@@ -15,45 +15,20 @@
 <p align="center"><strong>RU</strong> · <a href="#english">English ↓</a></p>
 
 <p align="center">
-  <a href="#ru-features">Возможности</a> · <a href="#ru-screenshots">Скриншоты</a> · <a href="#ru-systems">Поддерживаемые системы</a> · <a href="#ru-usage">Как пользоваться</a> · <a href="#ru-watch">Проверки и уведомления</a> · <a href="#ru-app">Установка приложения</a> · <a href="#ru-gamelist">gamelist.xml</a> · <a href="#ru-faq">FAQ</a>
+  <a href="#ru-features">Возможности</a> · <a href="#ru-screenshots">Скриншоты</a> · <a href="#ru-sources">Источники</a> · <a href="#ru-systems">Системы</a> · <a href="#ru-usage">Как пользоваться</a> · <a href="#ru-watch">Мои сборники</a><br>
+  <a href="#ru-playlists">Подборки</a> · <a href="#ru-share">Поделиться</a> · <a href="#ru-download">Скачивание</a> · <a href="#ru-app">Установка</a> · <a href="#ru-gamelist">Свой сборник</a> · <a href="#ru-faq">Помощь</a>
 </p>
 
 <a name="ru-features"></a>
 
 ## Возможности
 
-**Save Sync Catalog** позволяет просмотреть сборник ретроигр на компьютере, планшете или телефоне и скачать только нужные игры. Вставьте публичную ссылку на Яндекс Диск или Internet Archive, укажите прямую HTTPS-ссылку на ZIP или откройте уже скачанный ZIP-архив с устройства.
+**Save Sync Catalog** открывает сборники ретроигр в браузере на телефоне, планшете или компьютере. Можно посмотреть, что внутри, и скачать только выбранные игры с обложками, описаниями и руководствами.
 
-**Каталог открывает сборники с `gamelist.xml`, `miyoogamelist.xml` и без XML.** Если списка нет, названия берутся из имён ROM.
+- **Сборник** — источник игр, например папка на Яндекс Диске или ZIP. Сохраните ссылку в закладках, чтобы следить за обновлениями.
+- **Подборка** — ваш список игр из одного или нескольких сборников. Добавляйте игры звёздочкой и делитесь списком по ссылке или через JSON.
 
-- Лупа рядом с «Мои сборники» ищет игры по названию и пути в сохранённых сборниках. После обновления нажмите «Проверить все сборники» один раз, чтобы заполнить индекс в этом браузере.
-- Кнопка с книгами переносит закладки через JSON. Файл содержит публичные ссылки, названия, пути и интервалы проверок. При экспорте и импорте отметьте нужные сборники или нажмите «Выбрать всё». Дубли и уже добавленные закладки недоступны для выбора. Уведомления включаются отдельно на каждом устройстве.
-- После поиска расположена сортировка. Фильтры по жанру, числу игроков и языку появляются при наличии данных.
-- Внизу виден известный размер выбранных ROM. В окне скачивания учитываются связанные диски и выбранные медиа. Знак ≥ означает нижнюю границу. Размер готового архива может отличаться.
-
-- Ищите игры по названию, выбирайте жанр и переключайтесь между списком и плитками.
-- Просматривайте обложки, скриншоты и видео. Руководства можно открыть или скачать отдельно.
-- Выберите систему и медиафайлы. Каталог подготовит игровой список или структуру папок для вашего устройства. Для многодисковых игр он проверит и добавит связанные файлы.
-- Сохраняйте ссылки в закладках, настраивайте автоматические проверки и получайте уведомления об изменениях.
-
-### Мои подборки
-
-Нажмите звезду в карточке игры или на нижней панели после выбора нескольких игр. Создайте подборку, например «Хочу пройти», или отметьте несколько существующих. В одной подборке могут быть игры из разных сборников. На главной странице можно переименовать подборку, убрать игру или удалить всю подборку.
-
-Подборка открывается как каталог с обложками. Переключайтесь между списком и плитками, ищите игры по названию или файлу и выбирайте исходный сборник в фильтре. Кнопка настроек рядом с названием позволяет переименовать или удалить подборку.
-
-Нажмите на игру, чтобы посмотреть её описание и медиа или скачать её прямо из подборки. Крестик убирает игру только из этой подборки. Для локального ZIP после перезапуска выберите тот же архив. Подборки хранятся в браузере. Через кнопку с книгами можно экспортировать выбранные подборки в отдельный JSON и импортировать его на другом устройстве. В файле есть ссылки и пути к играм, сами ROM в него не входят. При импорте одноимённые подборки объединяются.
-
-Поиск в сборнике и по закладкам учитывает варианты написания «ё» и «е», дефисы, перестановку слов и номера частей вроде II и 2. Точные совпадения идут первыми. При возврате в сборник в той же вкладке восстанавливаются поиск, фильтры и позиция в списке. Сортировка сохраняется для каждого сборника отдельно.
-
-### Как поделиться
-
-Нажмите значок ссылки в сборнике, карточке игры или подборке. Ссылку можно открыть в браузере или вставить в поле «Публичная ссылка» в установленном приложении. Если игра исчезла или её файл переименовали, откроется сам сборник. Старые ссылки `#ssc1=` продолжают работать.
-
-- **Сборник и игра.** Каталог передаёт уже опубликованный адрес и сведения для открытия выбранного списка. Права доступа на Диске не меняются. Получателю будет виден адрес источника.
-- **Небольшая подборка.** Если сжатые данные помещаются в ссылку до 2000 символов, можно сразу скопировать её. Получатель подтверждает сохранение отдельной копии. Одноимённая подборка остаётся на месте.
-- **Большая подборка.** Скачайте JSON и отправьте его для импорта либо самостоятельно опубликуйте на Яндекс Диске. В окне «Поделиться» вставьте публичную ссылку **на файл** и нажмите «Создать ссылку». Подойдёт и прямой HTTPS-адрес, если сервер разрешает чтение из браузера (CORS). Лимит файла — 8 МБ. При повторном открытии ссылки читается опубликованный файл, ранее сохранённая копия автоматически не меняется.
-- **ZIP с устройства.** Каталог не публикует локальные файлы. Подборку с локальными играми можно передать в JSON. Получателю понадобится такой же ZIP.
+Для начала достаточно ссылки или ZIP. Устанавливать приложение и создавать учётную запись в каталоге не нужно. Каталог работает с вашими источниками. Для синхронизации сохранений есть отдельный проект [Save Sync](https://github.com/1DeX6/save-sync).
 
 <a name="ru-screenshots"></a>
 
@@ -78,6 +53,21 @@
 
 </details>
 
+<a name="ru-sources"></a>
+
+## Поддерживаемые источники
+
+| Источник | Что открыть |
+| --- | --- |
+| Яндекс Диск | Публичную папку, папку отдельной системы или ZIP. Если каталог распознает несколько систем, он предложит выбор. |
+| Internet Archive | Страницу сборника вида `https://archive.org/details/идентификатор`. Игры, списки и медиа могут находиться в разных ZIP. Нужен открытый доступ к файлам. |
+| MEGA | Публичную ссылку на отдельный ZIP вида `https://mega.nz/file/…#…`. Скопируйте её целиком, включая ключ после `#`. |
+| GitHub | Ссылку на ZIP публичной ветки или тега с путём `/archive/refs/heads/…zip` или `/archive/refs/tags/…zip`. |
+| Прямой HTTPS-адрес | Ссылку на ZIP. Сервер должен разрешать браузеру читать файл с другого сайта и запрашивать отдельные части архива (CORS и HTTP Range). |
+| ZIP на устройстве | Нажмите **«Открыть ZIP с устройства»** или перетащите архив на главную страницу. Каталог читает его локально. |
+
+**Можно без `gamelist.xml`.** В этом случае каталог определяет игры по расширениям, берёт названия из имён файлов и ищет подходящие изображения. Описания и фильтры зависят от содержимого сборника.
+
 <a name="ru-systems"></a>
 
 ## Поддерживаемые системы
@@ -89,7 +79,7 @@
 | Recalbox 10.1 | `gamelist.xml` с полями для основного изображения, обложки, логотипа, видео, PDF-руководств, карт и подсказок. |
 | OnionOS | `miyoogamelist.xml`, PNG-обложки в `Imgs/` и PDF-руководства в `Manuals/`. |
 | spruceOS 4.x | `miyoogamelist.xml` и PNG-обложки в `Imgs/`. Раскладка сверена с кодом spruceOS 4.7.0. |
-| NextUI | Игры и PNG-обложки в `.media/`, без XML. Распакуйте в папку консоли с тегом эмулятора, например `Roms/Super Nintendo (SFC)`. |
+| NextUI | Игры в папке системы, PNG-обложки в `.media/`. XML не нужен. Распакуйте в папку консоли с тегом эмулятора, например `Roms/Super Nintendo (SFC)`. |
 | muOS | Игры в `ROMS/`, обложки, скриншоты, описания и TXT-руководства в `MUOS/info/catalogue/`. Выберите папку каталога для своей системы и распакуйте ZIP в корень карты. XML не нужен. |
 | Без привязки к системе | `gamelist.xml` с исходными полями и любые распознанные медиа на выбор. |
 
@@ -99,26 +89,80 @@
 
 ## Как пользоваться
 
-1. Вставьте ссылку на сборник или откройте ZIP-архив с устройства. Если в нём несколько игровых систем, выберите нужную.
-2. Откройте карточку игры для описания и медиа. Изображения можно развернуть и листать свайпом или стрелками. Значок книги ведёт к руководству. PDF и TXT можно открыть или скачать отдельно.
-3. Отметьте нужные игры, нажмите **Скачать**, укажите систему в поле **«Система для скачивания»** и отметьте нужные типы медиа. Можно скачать **ZIP** со всей структурой или выбрать **По файлам** и разложить их по указанным папкам. Формат самих ROM не меняется.
-4. Чтобы следить за обновлениями сборника по ссылке, нажмите **«Сохранить сборник»**. Он появится на главной странице в разделе **«Мои сборники»**.
+1. [Откройте каталог](https://1dex6.github.io/save-sync-catalog/), вставьте ссылку и нажмите **«Открыть»**. Если доступно несколько систем или списков, выберите нужный. Кнопка **«Сменить систему»** возвращает к выбору, когда он доступен.
+2. Найдите игру по названию или файлу. После поиска расположены сортировка и доступные фильтры по жанру, числу игроков и языку. Переключайтесь между списком и плитками.
+3. Откройте карточку игры. Изображения можно развернуть и листать свайпом или стрелками. Значок книги открывает руководство, если оно есть.
+4. Отметьте игры для [скачивания](#ru-download) или нажмите звезду, чтобы добавить их в [подборку](#ru-playlists).
+
+При повторном открытии сборника список начинается сверху. Сортировка сохраняется для каждого сборника. При обновлении открытого списка каталог старается сохранить позицию и фильтры.
 
 <a name="ru-watch"></a>
 
-## Проверки и уведомления
+## Мои сборники и уведомления
 
-При открытии сохранённого сборника каталог сравнивает текущий список игр с последним подтверждённым списком. **Колокольчик рядом с названием** показывает общее количество добавленных, изменённых и удалённых записей.
+В сборнике по ссылке нажмите **«Сохранить сборник»**. На главной странице появится закладка. Лупа рядом с «Мои сборники» ищет игры по сохранённым спискам. Если поиск ещё не находит игры, нажмите **«Проверить все сборники»**, чтобы заполнить индекс.
 
-1. В разделе **«Мои сборники»** нажмите значок настроек справа от названия сборника.
-2. В поле **«Автоматическая проверка»** выберите интервал — раз в сутки, раз в 7 или 30 дней. По умолчанию автопроверка отключена для каждой закладки.
-3. Если хотите получать системные уведомления, включите **«Уведомления браузера»** и разрешите их показ. Нажмите **«Сохранить»**.
+**Колокольчик учитывает только новые и изменённые игры.** Удалённые записи не увеличивают счётчик. Нажмите на счётчик в сборнике, чтобы отфильтровать игры. Нажатие **«Сбросить отметки»** подтверждает текущий список для следующих сравнений.
 
-В окне закладки видна дата последней успешной проверки. Кнопка **«Проверить сейчас»** работает и при отключённой автопроверке. Чтобы проверить все закладки, нажмите значок обновления рядом с заголовком **«Мои сборники»**.
+- В настройках закладки можно переименовать сборник, посмотреть время последней успешной проверки или нажать **«Проверить сейчас»**.
+- Автопроверка по умолчанию отключена. Доступны интервалы в 1, 7 и 30 дней. Для системных уведомлений включите **«Уведомления браузера»** и дайте разрешение. Колокольчик работает и без него.
+- При неполной проверке архивов с играми каталог сохраняет последний подтверждённый список. Если закладка создана при сбое, первая полная проверка станет исходной точкой.
 
-Откройте сборник и нажмите на счётчик новых или изменённых игр, чтобы отфильтровать игры. Количество удалённых записей указано отдельно. Кнопка **«Сбросить отметки»** убирает колокольчик и сохраняет текущий список для следующих сравнений. Колокольчик работает и без разрешения на уведомления.
+<details>
+<summary>Что именно сравнивается</summary>
 
-Проверка отслеживает изменения игрового списка. Если заменить ROM, оставив запись в `gamelist.xml` прежней, каталог этого не обнаружит. ZIP с устройства нужно каждый раз выбирать вручную.
+При наличии XML каталог сравнивает записи списка. Замена ROM без изменения записи может остаться незамеченной. Без XML учитываются путь, размер и доступная контрольная сумма основного файла. ZIP с устройства нужно выбирать вручную.
+
+</details>
+
+<a name="ru-playlists"></a>
+
+## Мои подборки
+
+Нажмите звезду в карточке игры или на нижней панели после выбора нескольких игр. Создайте подборку, например «Хочу пройти», или добавьте игры в существующую. Звезда рядом с названием игры означает, что она уже есть хотя бы в одной подборке.
+
+В подборке можно искать игры, фильтровать их по исходному сборнику и скачивать по одной. Крестик убирает игру только из этой подборки. В настройках можно изменить название или удалить подборку. Если игра была в локальном ZIP, после перезапуска понадобится исходный архив.
+
+**Перенос между браузерами.** На главной странице нажмите значок книг рядом с «Мои сборники». Закладки и подборки экспортируются в отдельные JSON-файлы. Выберите нужные записи. На другом устройстве нажмите **«Импорт»** и укажите файл. При импорте одноимённые подборки объединяются. JSON содержит ссылки и пути, сами игры в него не входят. Разрешение на уведомления выдаётся на каждом устройстве отдельно.
+
+<a name="ru-share"></a>
+
+## Как поделиться
+
+Нажмите значок ссылки в сборнике, карточке игры или подборке. Ссылку можно открыть в браузере или вставить в поле «Публичная ссылка» в установленном приложении. Если игра исчезла или её файл переименовали, откроется сам сборник. Старые ссылки `#ssc1=` продолжают работать.
+
+- **Сборник и игра.** Каталог передаёт уже опубликованный адрес и сведения для открытия выбранного списка. Права доступа на Диске не меняются. Получателю будет виден адрес источника.
+- **Небольшая подборка.** Если сжатые данные помещаются в ссылку до 2000 символов, можно сразу скопировать её. Получатель подтверждает сохранение отдельной копии. Одноимённая подборка остаётся на месте.
+- **Большая подборка.** Скачайте JSON и отправьте его для импорта либо самостоятельно опубликуйте на Яндекс Диске. В окне «Поделиться» вставьте публичную ссылку **на файл** и нажмите «Создать ссылку». Подойдёт и прямой HTTPS-адрес, если сервер разрешает чтение из браузера (CORS). Лимит файла — 8 МБ. При повторном открытии ссылки читается опубликованный файл, ранее сохранённая копия автоматически не меняется.
+- **ZIP с устройства.** Каталог не публикует локальные файлы. Подборку с локальными играми можно передать в JSON. Получателю понадобится такой же ZIP.
+
+<a name="ru-download"></a>
+
+## Скачивание игр и медиа
+
+**Для одной системы** отметьте игры в сборнике, нажмите **«Скачать»**, выберите профиль и нужные медиа. **«Скачать ZIP»** сохраняет структуру папок. В режиме **«По файлам»** разместите файлы вручную. Формат ROM сохраняется.
+
+Нижняя панель показывает известный размер выбранных ROM. Окно скачивания дополнительно учитывает связанные диски и выбранные медиа. Знак ≥ означает, что известна только нижняя граница. Итоговый размер ZIP может отличаться.
+
+### Вся подборка для NextUI
+
+1. Откройте подборку и нажмите **«Скачать для NextUI»**. В ZIP войдёт вся подборка, включая игры из других систем и скрытые фильтром.
+2. Проверьте имена папок внутри `Roms` на карте памяти, включая теги эмуляторов. При необходимости отключите обложки и укажите исходные локальные ZIP.
+3. Нажмите **«Скачать ZIP»**. Проверьте совпадающие имена файлов перед распаковкой в корень карты памяти.
+
+Пример содержимого архива для подборки «Хочу пройти» с одной игрой и обложкой
+
+```
+Roms/Super Nintendo (SFC)/Game.sfc
+Roms/Super Nintendo (SFC)/.media/Game.png
+Collections/Хочу пройти.txt
+```
+
+Строка `/Roms/Super Nintendo (SFC)/Game.sfc` в TXT указывает на игру внутри архива. Каталог формирует этот файл автоматически. Для многодисковой игры с плейлистом в TXT записывается путь к `.m3u`. При обычном скачивании игр из сборника с профилем NextUI архив предназначен для папки одной консоли.
+
+### Отдельные медиа muOS
+
+ZIP с папкой `MUOS/info/catalogue/` можно открыть и без ROM. Выберите систему и скачайте имеющиеся обложки, превью или описания. Такие записи нельзя включить в игровой ZIP для NextUI без самих ROM.
 
 <a name="ru-app"></a>
 
@@ -128,24 +172,11 @@ Save Sync Catalog работает в браузере без регистрац
 
 Если выбранный интервал уже прошёл, каталог проверит закладки при запуске, возвращении на вкладку или во время работы. После установки веб-приложения (PWA) некоторые браузеры позволяют проверять сборники и при закрытом каталоге. **Время фоновой проверки определяет браузер**, поэтому уведомление может прийти позже выбранного срока.
 
-Закладки и настройки хранятся в текущем браузере. При очистке данных сайта они удаляются.
-
-<details>
-<summary><strong>Android · Как убрать полосу внизу установленного приложения?</strong></summary>
-
-Если в обычной вкладке Chrome фон доходит до края экрана, а в установленном каталоге снизу остаётся полоса, попробуйте включить Edge-to-Edge. Этот режим позволяет отображать фон под системной панелью навигации.
-
-1. Вставьте `chrome://flags/#web-app-short-edges-cutout-mode` в адресную строку Chrome на Android и откройте страницу.
-2. В разделе **Web App Short Edges Cutout Mode** выберите **Enabled (Standalone also enabled)**. Обычного **Enabled** для каталога недостаточно.
-3. **Дважды перезапустите Chrome**, затем откройте Save Sync Catalog с главного экрана и проверьте обе темы.
-
-Настройка экспериментальная и может повлиять на другие веб-приложения. Если нужного варианта нет, пропустите этот шаг. Чтобы отменить изменение, выберите **Default** и снова дважды перезапустите Chrome.
-
-</details>
+Закладки, подборки и настройки хранятся в текущем браузере. При очистке данных сайта они удаляются.
 
 <a name="ru-gamelist"></a>
 
-## Как подготовить gamelist.xml
+## Как подготовить свой сборник
 
 Для описаний и дополнительных фильтров подготовьте файл `gamelist.xml` в формате EmulationStation. Сохраните его в UTF-8 в папке системы, в том числе внутри ZIP. Для каждой игры добавьте запись `<game>` внутри `<gameList>`. Обязателен путь к игре (`<path>`). Название (`<name>`), обложка (`<image>`) и описание (`<desc>`) необязательны.
 
@@ -164,26 +195,33 @@ Save Sync Catalog работает в браузере без регистрац
 
 Без XML каталог ищет ROM по расширениям, а медиа — по совпадающим именам, например `Sonic.md` и `images/Sonic.png`. ZIP внутри папки с играми может быть отдельной игрой. Для точных названий, нестандартных файлов и спорных совпадений используйте XML. Проверка без XML учитывает путь, размер и доступную контрольную сумму основного файла.
 
-### Другие варианты структуры сборника
+<details>
+<summary>Другие варианты структуры сборника</summary>
 
 - **Recalbox.** Поддерживается `gamelist.zip` с файлом `gamelist.xml` в корне. Лимиты для списка — 32 МиБ в архиве и 64 МиБ после распаковки. При наличии нескольких вариантов в одной папке приоритет у `gamelist.xml`, затем у `miyoogamelist.xml`, затем у `gamelist.zip`.
 - **Отдельные списки.** Откройте общую папку или ZIP, где рядом с `roms/nes/` есть `gamelists/nes/gamelist.xml` или `.emulationstation/gamelists/nes/gamelist.xml`. Названия папок системы должны совпадать. Если есть XML, состав игр по-прежнему определяет список.
 - **NextUI.** Без XML каталог читает `map.txt` в папке игр. Отделяйте имя файла с расширением от названия игры одним знаком табуляции. Точка в начале названия скрывает запись. Для `Game.sfc` подойдёт обложка `.media/Game.png`.
-- **NextUI Collections.** Откройте корень сборника с `Roms/` и `Collections/`, выберите систему и разверните **NextUI Collections** под списком игр. Выберите TXT из сборника или с устройства. Каждая строка должна содержать полный путь, например `/Roms/SNES (SFC)/Game.sfc`. Проверьте число совпадений перед импортом. Неоднозначные и отсутствующие пути пропускаются. Для экспорта откройте настройки подборки, нажмите **NextUI Collections · TXT**, проверьте названия папок и положите TXT в `Collections/`. Игры нужно разместить на карте отдельно.
+- **Импорт NextUI Collections.** Откройте общую папку с `Roms/` и `Collections/`. Если каталог найдёт подходящий TXT, под списком появится раздел **NextUI Collections**. Выберите TXT из сборника или с устройства. Каждая строка должна содержать путь вида `/Roms/SNES (SFC)/Game.sfc`. Перед импортом проверьте число совпадений.
 - **muOS.** Откройте общую папку с `ROMS/<система>/` и `MUOS/info/catalogue/<система>/`. Без XML каталог сопоставляет по имени ROM обложки из `box`, скриншоты из `preview`, описания из `text` и руководства из `manual`. Названия папок системы могут совпадать буквально. Поддерживаются и некоторые сокращения, например `SNES` для `Nintendo SNES - SFC`. При совпадении имён нескольких ROM общие медиа muOS не назначаются.
 - **Дополнительные медиа.** Для ZIP и Internet Archive каталог также ищет недостающие поля медиа в XML по именам файлов, включая `Game-thumb.png` и `Game-snap.png`. Уже указанные поля сохраняются.
+
+</details>
 
 <a name="ru-faq"></a>
 
 ## Если что-то не получается
 
-- Если папка слишком большая, укажите ссылку на отдельную систему. Для Яндекс Диска установлен лимит в 350 папок за один обход.
-- Для локального архива нажмите **Открыть ZIP с устройства** или перетащите файл на блок открытия сборника. Файл не отправляется в интернет. После закрытия страницы его нужно выбрать заново.
-- Для ZIP на Яндекс Диске укажите публичную ссылку на сам архив. Для прямой ссылки хостинг должен разрешать браузеру читать архив по частям. Каталог не скачивает весь ZIP ради просмотра.
-- Если в источнике нет обязательного файла, например одного из дисков, или отмеченного медиа, каталог сообщит об этом вместо выдачи неполного ZIP. Снимите отметку с проблемной игры или медиа и повторите.
-- Если браузер не может собрать большой архив, выберите **По файлам**. Если ссылка Яндекс Диска успела истечь, откройте окно скачивания заново.
+| Ситуация | Что сделать |
+| --- | --- |
+| Не открывается ZIP по ссылке | Если сервер запрещает чтение по частям, скачайте ZIP самостоятельно и откройте с устройства. Для MEGA проверьте наличие ключа после `#`. |
+| На Яндекс Диске слишком много папок | Укажите ссылку на отдельную систему. За один обход каталог проверяет до 350 папок. |
+| Видна только часть игр | Проверьте доступность указанных архивов и нажмите **«Обновить»**. В текущей вкладке каталог может повторно использовать списки файлов неизменённых ZIP. Ручное обновление запрашивает их заново. |
+| Нет описаний или фильтров | Проверьте наличие данных в игровом списке. Имена ROM сами по себе не сообщают жанр или число игроков. |
+| Не хватает диска или медиа | Проверьте пути. При обычном скачивании снимите отметку с проблемной игры или медиа. Для подборки NextUI можно отключить обложки. |
+| ZIP слишком велик для браузера | Для обычной загрузки выберите **«По файлам»**. Для NextUI создайте подборку меньшего размера. |
+| После очистки браузера исчезли закладки | Импортируйте сохранённый JSON. Экспортируйте закладки и подборки до очистки данных сайта. |
 
-Каталог не отправляет игры на консоль и не синхронизирует сохранения. Для синхронизации сохранений есть отдельный [проект Save Sync](https://github.com/1DeX6/save-sync).
+[↑ К началу](#top)
 
 ---
 
@@ -193,7 +231,7 @@ Save Sync Catalog работает в браузере без регистрац
 <p align="center">Browse retro game collections, track updates and download selected games</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Sources-Yandex%20Disk%20%7C%20Internet%20Archive-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive">
+  <img src="https://img.shields.io/badge/Sources-Yandex%20Disk%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive, MEGA, GitHub">
   <img src="https://img.shields.io/badge/ZIP-Online%20%7C%20On%20device-orange?style=flat-square" alt="ZIP: from a link or your device">
 </p>
 
@@ -204,45 +242,20 @@ Save Sync Catalog работает в браузере без регистрац
 <p align="center"><a href="#top">Русский ↑</a> · <strong>EN</strong></p>
 
 <p align="center">
-  <a href="#en-features">Features</a> · <a href="#en-screenshots">Screenshots</a> · <a href="#en-systems">Supported systems</a> · <a href="#en-usage">How to use it</a> · <a href="#en-watch">Checks and notifications</a> · <a href="#en-app">Install the app</a> · <a href="#en-gamelist">gamelist.xml</a> · <a href="#en-faq">FAQ</a>
+  <a href="#en-features">Features</a> · <a href="#en-screenshots">Screenshots</a> · <a href="#en-sources">Sources</a> · <a href="#en-systems">Systems</a> · <a href="#en-usage">Getting started</a> · <a href="#en-watch">Bookmarks</a><br>
+  <a href="#en-playlists">Playlists</a> · <a href="#en-share">Sharing</a> · <a href="#en-download">Downloads</a> · <a href="#en-app">Install</a> · <a href="#en-gamelist">Prepare a collection</a> · <a href="#en-faq">Help</a>
 </p>
 
 <a name="en-features"></a>
 
 ## Features
 
-**Save Sync Catalog** lets you browse a retro game collection on your computer, tablet, or phone and download just the games you want. Paste a public Yandex Disk or Internet Archive link, enter a direct HTTPS link to a ZIP, or open a ZIP you’ve already downloaded to your device.
+**Save Sync Catalog** lets you browse retro game collections on a phone, tablet or computer. Preview the contents and download just the games you want, along with artwork, descriptions and manuals.
 
-**Collections can use `gamelist.xml`, `miyoogamelist.xml` or plain ROM files.** Without a list, filenames become game titles.
+- A **collection** is a source of games, such as a Yandex Disk folder or a ZIP. Bookmark its link to track changes.
+- A **playlist** is your own selection of games from one or more collections. Use the star to add games and share the list by link or JSON.
 
-- Use the magnifier next to **My collections** to search saved collections by title or path. After updating, run **Check all collections** once to build the local index.
-- Use the books button to transfer bookmarks as JSON. It includes public links, titles, paths and check intervals. Select individual collections or use **Select all** for export and import. Duplicates and existing bookmarks are disabled. Enable notifications separately on each device.
-- Sorting follows the search field. Genre, player count and language filters appear when the list includes this information.
-- The selection bar shows known ROM sizes. The download dialog includes linked discs and selected media. ≥ indicates a lower bound. The final archive size can differ.
-
-- Search by title, filter by genre, and switch between list and grid views.
-- Browse artwork, screenshots, and videos. Open or download game manuals separately.
-- Select your target system and media. The catalog prepares the game list or folder layout your device expects and includes linked files for multi-disc games.
-- Bookmark collection links, schedule automatic checks and get notified when the game list changes.
-
-### My playlists
-
-Use the star in a game’s details or on the selection bar to add games to one or more playlists. Create a list such as “Play later” and add games from different collections. Open a playlist on the home page to rename it, remove games or delete the playlist.
-
-Playlists open as catalogs with cover art. Switch between grid and list views, search by name or file, and filter by source collection. Use the settings button next to the title to rename or delete the playlist.
-
-Open a game to view details and media or download it directly from the playlist. The × button removes the game from this playlist only. For local ZIP files, choose the original archive again after restarting. Playlists are stored in your browser. Use the books icon to export selected playlists to a separate JSON file and import them on another device. This file contains links and game paths but no ROMs. Playlists with matching names are merged.
-
-Both searches handle reordered words, hyphens, Russian е and ё, and sequel numbers such as II and 2. Exact matches appear first. Reopening a collection in the same tab restores its filters, search and scroll position. Sort order is saved separately for each collection.
-
-### Sharing
-
-Use the link icon in a collection, game or playlist. Open the link in a browser or paste it into the installed app’s public link field. If a game file has been renamed or removed, the collection still opens. Older `#ssc1=` links remain supported.
-
-- **Collections and games.** Recipients can see the existing public source address. Sharing a link does not change permissions or publish files.
-- **Small playlists.** Copy a link if the compressed playlist fits within 2,000 characters. Recipients can save a separate copy. Existing playlists with the same name are preserved.
-- **Large playlists.** Download the JSON and send it for import, or publish it on Yandex Disk yourself. In Share, paste the public **file** link and choose **Create link**. Direct HTTPS URLs also work when the server allows cross-origin reads (CORS). The limit is 8 MB. Reopening the link reads the published file. Saved copies do not sync automatically.
-- **Local ZIPs.** Playlists with local games can be transferred as JSON. The recipient needs the same ZIP. The catalog does not upload local files.
+Start with a link or a ZIP. No installation or catalog account is required. The catalog works with sources you provide. For game save synchronization, see [Save Sync](https://github.com/1DeX6/save-sync).
 
 <a name="en-screenshots"></a>
 
@@ -267,6 +280,21 @@ Use the link icon in a collection, game or playlist. Open the link in a browser 
 
 </details>
 
+<a name="en-sources"></a>
+
+## Supported sources
+
+| Source | What to open |
+| --- | --- |
+| Yandex Disk | A public folder, a single system folder or a ZIP. When the catalog recognizes multiple systems, it offers a choice. |
+| Internet Archive | An item page such as `https://archive.org/details/identifier`. Games, lists and media may be in separate ZIPs. The files must be publicly accessible. |
+| MEGA | A public link to a single ZIP in the form `https://mega.nz/file/…#…`. Include the key after `#`. |
+| GitHub | A public branch or tag ZIP link with `/archive/refs/heads/…zip` or `/archive/refs/tags/…zip` in its path. |
+| Direct HTTPS link | A ZIP URL. The host must allow cross-origin access and partial reads (CORS and HTTP Range). |
+| Local ZIP | Click **Open ZIP from device** or drag the archive onto the home page. The browser reads it locally. |
+
+**A `gamelist.xml` file is optional.** Without one, the catalog recognizes games by extension, uses ROM filenames as titles and looks for matching images. Descriptions and filters depend on the data available.
+
 <a name="en-systems"></a>
 
 ## Supported systems
@@ -278,36 +306,90 @@ Use the link icon in a collection, game or playlist. Open the link in a browser 
 | Recalbox 10.1 | `gamelist.xml` with fields for the main image, cover, logo, video, PDF manuals, maps, and tips. |
 | OnionOS | `miyoogamelist.xml`, PNG covers in `Imgs/`, and PDF manuals in `Manuals/`. |
 | spruceOS 4.x | `miyoogamelist.xml` and PNG covers in `Imgs/`. The layout was checked against the spruceOS 4.7.0 source. |
-| NextUI | Games and PNG covers in `.media/`, with no XML. Extract into a ROM folder tagged for the emulator, such as `Roms/Super Nintendo (SFC)`. |
+| NextUI | Games in the system folder and PNG covers in `.media/`. No XML is required. Extract into a ROM folder tagged for the emulator, such as `Roms/Super Nintendo (SFC)`. |
 | muOS | Games in `ROMS/`, covers, screenshots, descriptions, and TXT manuals in `MUOS/info/catalogue/`. Choose the catalogue folder for your system and extract the ZIP to the root of the card. No XML is needed. |
 | No specific system | `gamelist.xml` with the original fields and any recognized media you select. |
 
-For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for the relevant console and keep the folder structure intact. Back up any existing game list before replacing it: the new list only contains the games you selected.
+For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for the relevant console and keep the folder structure intact. Back up any existing game list before replacing it. The new list only contains the games you selected.
 
 <a name="en-usage"></a>
 
 ## How to use it
 
-1. Paste a collection link or open a ZIP from your device. If the collection contains several consoles, choose the one you want.
-2. Open a game to see its description and media. Expand the images and browse them by swiping or using the arrow keys. The book icon opens the manual section, where you can view or download PDF and TXT manuals separately.
-3. Select the games and click **Download**. Choose a system under **Download for**, then select the media types you want. Download a **ZIP** to keep the folder structure, or choose **Individual files** and put them in the folders shown. ROMs aren't converted.
-4. To track a collection opened from a link, click **Save collection**. It will appear under **My collections** on the home page.
+1. [Open the catalog](https://1dex6.github.io/save-sync-catalog/), paste a link and click **Open**. If prompted, select a system or game list. Use **Switch system** to return to the chooser when available.
+2. Search by title or filename. Sorting follows the search field. Genre, player count and language filters appear when the collection provides that information. Switch between list and grid views.
+3. Open a game to see its details. Expand an image and swipe or use the arrow keys to browse. The book icon opens the manual when available.
+4. Select games to [download](#en-download) or use the star to add them to a [playlist](#en-playlists).
+
+Reopening a collection starts at the top. The catalog remembers the sort order for each collection. Refreshing an open collection attempts to preserve the current position and filters.
 
 <a name="en-watch"></a>
 
-## Checks and notifications
+## My collections and notifications
 
-When you open a saved collection, the catalog compares its current games with the last list you marked as seen. **The bell next to the collection name** shows the total number of added, changed and removed entries.
+Open a collection by link and click **Save collection**. It appears on the home page. The magnifying glass beside **My collections** searches saved game lists. If games are missing from search results, run **Check all collections** to populate the index.
 
-1. Under **My collections**, click the settings icon to the right of a collection.
-2. Under **Automatic checks**, choose **Daily**, **Every 7 days** or **Every 30 days**. Automatic checks are off by default for each bookmark.
-3. To receive system notifications, turn on **Browser notifications** and grant permission when prompted. Click **Save**.
+**The bell counts new and changed games only.** Removed entries do not increase the count. Click a change count in the collection to filter the games. **Mark seen** accepts the current list as the baseline for future checks.
 
-The bookmark dialog shows the last successful check. **Check now** works even when automatic checks are off. To check all bookmarks, click the refresh icon next to **My collections**.
+- In bookmark settings, rename the collection, view the last successful check or click **Check now**.
+- Automatic checks are off by default. Choose daily, every 7 days or every 30 days. To receive system alerts, turn on **Browser notifications** and grant permission. The bell works without permission.
+- If a check of game archives is incomplete, the catalog keeps the last confirmed list. For a bookmark saved during an outage, the first complete check establishes the baseline.
 
-Open the collection and select the new or changed games counter to filter the games. The number of removed entries appears separately. **Mark seen** clears the bell and saves the current list for future comparisons. The bell works even if you decline browser notifications.
+<details>
+<summary>What the catalog compares</summary>
 
-Checks track game list entries. Replacing a ROM without changing its `gamelist.xml` entry will go undetected. You need to select local ZIP files manually each time.
+With XML, the catalog compares game list entries. Replacing a ROM without changing its entry may go unnoticed. Without XML, checks use the main file’s path, size and checksum when available. Local ZIPs must be selected manually.
+
+</details>
+
+<a name="en-playlists"></a>
+
+## My playlists
+
+Click the star in a game’s details or on the bottom bar after selecting several games. Create a playlist or add games to an existing one. A star beside a game title means it belongs to at least one playlist.
+
+Search a playlist, filter by source collection or download individual games. The × button removes the game from that playlist only. Open settings to rename or delete the playlist. For a game from a local ZIP, select the original archive again after restarting.
+
+**Moving to another browser.** Click the books icon beside **My collections** on the home page. Bookmarks and playlists export to separate JSON files. Select the entries you want. On the other device, click **Import** and choose the file. Importing merges playlists with matching names. JSON stores links and paths without the game files. Grant notification permission separately on each device.
+
+<a name="en-share"></a>
+
+## Sharing
+
+Use the link icon in a collection, game or playlist. Open the link in a browser or paste it into the installed app’s public link field. If a game file has been renamed or removed, the collection still opens. Older `#ssc1=` links remain supported.
+
+- **Collections and games.** Recipients can see the existing public source address. Sharing a link does not change permissions or publish files.
+- **Small playlists.** Copy a link if the compressed playlist fits within 2,000 characters. Recipients can save a separate copy. Existing playlists with the same name are preserved.
+- **Large playlists.** Download the JSON and send it for import, or publish it on Yandex Disk yourself. In Share, paste the public **file** link and choose **Create link**. Direct HTTPS URLs also work when the server allows cross-origin reads (CORS). The limit is 8 MB. Reopening the link reads the published file. Saved copies do not sync automatically.
+- **Local ZIPs.** Playlists with local games can be transferred as JSON. The recipient needs the same ZIP. The catalog does not upload local files.
+
+<a name="en-download"></a>
+
+## Downloading games and media
+
+**For a single system**, select games in a collection, click **Download**, then choose the target profile and media. **Download ZIP** preserves the folder layout. With **Individual files**, place each file in the folder shown. The ROM format stays the same.
+
+The bottom bar shows the known size of selected ROMs. The download dialog includes related discs and selected media. A ≥ sign indicates a lower bound. The final ZIP size may differ.
+
+### A complete playlist for NextUI
+
+1. Open a playlist and click **Download for NextUI**. The ZIP includes the entire playlist, including games from other systems and games hidden by filters.
+2. Check the names of the system folders under `Roms` on your card, including emulator tags. You can turn off covers. Select the original local ZIPs if prompted.
+3. Click **Download ZIP**. Check for conflicting filenames before extracting to the root of your card.
+
+Example archive for a playlist named “To play” with one game and its cover
+
+```
+Roms/Super Nintendo (SFC)/Game.sfc
+Roms/Super Nintendo (SFC)/.media/Game.png
+Collections/To play.txt
+```
+
+The catalog generates the TXT file automatically. Its entry `/Roms/Super Nintendo (SFC)/Game.sfc` points to the game in the archive. For a multi-disc game with an M3U playlist, the entry points to the `.m3u` file. A regular NextUI download from a collection goes into a single console’s folder.
+
+### Standalone muOS media
+
+Open a ZIP containing `MUOS/info/catalogue/` even if it has no ROMs. Select a system to download available covers, previews or descriptions. Media-only entries cannot be packaged as playable games in a NextUI ZIP.
 
 <a name="en-app"></a>
 
@@ -317,24 +399,11 @@ Save Sync Catalog runs in your browser without an account. To launch it in a sep
 
 The catalog checks bookmarks when the selected interval has elapsed, including when you launch the catalog, return to its tab or keep it open. After you install the progressive web app (PWA), some browsers also allow checks while the catalog is closed. **The browser decides when background checks run**, so notifications may arrive later than the selected interval.
 
-Bookmarks and settings stay in your current browser. Clearing site data removes them.
-
-<details>
-<summary><strong>Android · How do I remove the strip at the bottom of the installed app?</strong></summary>
-
-If the background reaches the bottom of the screen in a Chrome tab but a strip remains in the installed catalog, try enabling edge-to-edge display. This lets the background extend behind the system navigation bar.
-
-1. Paste `chrome://flags/#web-app-short-edges-cutout-mode` into the Chrome address bar on Android and open the page.
-2. Under **Web App Short Edges Cutout Mode**, select **Enabled (Standalone also enabled)**. The plain **Enabled** option is insufficient for the catalog.
-3. **Restart Chrome twice**, then open Save Sync Catalog from your home screen and check both themes.
-
-This experimental setting may affect other web apps. If the option is missing, skip this workaround. To undo the change, select **Default** and restart Chrome twice again.
-
-</details>
+Bookmarks, playlists and settings stay in your current browser. Clearing site data removes them.
 
 <a name="en-gamelist"></a>
 
-## Preparing gamelist.xml
+## Preparing your own collection
 
 For descriptions and extra filters, add a `gamelist.xml` file in EmulationStation format. Save it as UTF-8 in the system folder, including when that folder is inside a ZIP. Add one `<game>` entry per game inside `<gameList>`. The game path (`<path>`) is required. The name (`<name>`), artwork (`<image>`), and description (`<desc>`) are optional.
 
@@ -353,23 +422,30 @@ In this example, `Example.nes` sits next to `gamelist.xml`, and `Example.png` is
 
 Without XML, the catalog uses file extensions and matches media by name, such as `Sonic.md` and `images/Sonic.png`. ZIP files inside a collection may be individual games. Use XML for custom titles, unusual formats or ambiguous matches. Without XML, checks use the main file path, size and available checksum.
 
-### Other collection layouts
+<details>
+<summary>Other collection layouts</summary>
 
 - **Recalbox.** Put `gamelist.xml` at the root of `gamelist.zip`. The list archive is limited to 32 MiB compressed and 64 MiB uncompressed. Within one folder, the priority is `gamelist.xml`, then `miyoogamelist.xml`, then `gamelist.zip`.
 - **Separate lists.** Open a common parent folder or ZIP containing `roms/nes/` alongside `gamelists/nes/gamelist.xml` or `.emulationstation/gamelists/nes/gamelist.xml`. System folder names must match. XML still determines which games appear.
 - **NextUI.** Without XML, the catalog reads `map.txt` from game folders. Separate the filename including extension and the display name with one tab. A leading dot in the display name hides the entry. Put artwork for `Game.sfc` in `.media/Game.png`.
-- **NextUI Collections.** Open the common root containing `Roms/` and `Collections/`, choose a system, and expand **NextUI Collections** below the games. Choose a TXT from the collection or your device. Each line should be a full path such as `/Roms/SNES (SFC)/Game.sfc`. Check the match count before importing. Missing and ambiguous paths are skipped. To export, open playlist settings, select **NextUI Collections · TXT**, verify the folder names, and place the TXT in `Collections/`. Copy the games separately.
+- **Importing NextUI Collections.** Open the common parent of `Roms/` and `Collections/`. If a suitable TXT is found, expand **NextUI Collections** below the games. Choose a TXT from the collection or your device. Each line should contain a path such as `/Roms/SNES (SFC)/Game.sfc`. Check the match count before importing.
 - **muOS.** Open the parent folder of `ROMS/<system>/` and `MUOS/info/catalogue/<system>/`. Without XML, the catalog matches covers in `box`, screenshots in `preview`, descriptions in `text` and manuals in `manual` by ROM basename. Exact system folders take priority. Some abbreviations work too, such as `SNES` for `Nintendo SNES - SFC`. Shared muOS media are skipped for duplicate basenames.
 - **Extra media.** For ZIP and Internet Archive sources, the catalog also fills missing XML media fields from matching filenames such as `Game-thumb.png` and `Game-snap.png`. Existing fields are preserved.
+
+</details>
 
 <a name="en-faq"></a>
 
 ## Troubleshooting
 
-- For large collections, link directly to a single system. Yandex Disk scans are limited to 350 directories per pass.
-- To open a local archive, choose **Open ZIP from device**, or drop the file on the collection opener. The file is never uploaded. Select it again after closing the page.
-- For a Yandex Disk ZIP, use the public link to the archive itself. For direct links, the host must let the browser read the archive in parts. The catalog does not download the entire ZIP just to browse it.
-- If a required file, such as a disc or selected media, is missing from the source, the catalog reports the problem instead of creating an incomplete ZIP. Deselect the affected game or media and try again.
-- If the browser can't build a large archive, choose **Individual files**. If a Yandex Disk download link expires, reopen the download dialog for a fresh link.
+| Problem | What to try |
+| --- | --- |
+| A ZIP link won’t open | If the host blocks partial reads, download the ZIP yourself and open it locally. For MEGA, check that the link includes the key after `#`. |
+| Too many Yandex Disk folders | Open a single system folder. The catalog scans up to 350 folders per pass. |
+| Only some games appear | Check the listed archives and click **Refresh**. The current tab can reuse file lists for unchanged ZIPs. A manual refresh requests them again. |
+| Missing filters or descriptions | Check the game list. Filenames alone do not provide genre or player count. |
+| Missing disc or media file | Check the paths. For regular downloads, deselect the affected game or media. For a NextUI playlist, you can turn off covers. |
+| ZIP too large for the browser | Choose **Individual files** for a regular download. For NextUI, create a smaller playlist. |
+| Bookmarks disappeared after clearing site data | Import a saved JSON file. Export bookmarks and playlists before clearing site data. |
 
-The catalog doesn't send games to your console or sync your saves. For save syncing, use the separate [Save Sync project](https://github.com/1DeX6/save-sync).
+[↑ Back to English](#english)
