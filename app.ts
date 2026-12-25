@@ -1215,6 +1215,48 @@ async function picture(cat:Catalog,p:string):Promise<Picture>{
  pending.set(p,job)
  return job
 }
+// Inspect native pixels in bounded tiles so transparent edges survive the check.
+async function opaqueCover(img:HTMLImageElement){
+ const tile=document.createElement('canvas'),w=img.naturalWidth,h=img.naturalHeight
+ tile.width=Math.min(w,512);tile.height=Math.min(h,512)
+ const ctx=tile.getContext('2d',{willReadFrequently:true})
+ if(!ctx)return false
+ ctx.globalCompositeOperation='copy'
+ let started=performance.now()
+ try{
+  for(let y=0;y<h;y+=tile.height)for(let x=0;x<w;x+=tile.width){
+   const dx=Math.min(w-x,tile.width),dy=Math.min(h-y,tile.height)
+   ctx.drawImage(img,x,y,dx,dy,0,0,dx,dy)
+   const pixels=ctx.getImageData(0,0,dx,dy).data
+   for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255)return false
+   if(performance.now()-started>8){
+    await new Promise(resolve=>setTimeout(resolve,0))
+    if(!img.isConnected)return false
+    started=performance.now()
+   }
+  }
+  return true
+ }catch{
+  // Cross-origin covers can be displayed even when pixel reads are blocked.
+  return false
+ }finally{tile.width=0}
+}
+async function revealCover(img:HTMLImageElement,file:string){
+ await img.decode()
+ if(!img.isConnected)return
+ img.classList.add('loaded')
+ const w=img.naturalWidth,h=img.naturalHeight
+ // Skip covers that already fill the 3:4 frame. Reuse decoded pixels, even for revoked blob URLs.
+ if(!w||!h||Math.abs(4*w-3*h)<=Math.max(4*w,3*h)*0.01)return
+ if(!/\.jpe?g$/i.test(file)&&!await opaqueCover(img))return
+ const bg=document.createElement('canvas')
+ bg.width=12;bg.height=16;bg.setAttribute('aria-hidden','true')
+ const ctx=bg.getContext('2d')
+ if(!ctx)return
+ const scale=Math.max(bg.width/w,bg.height/h)
+ ctx.drawImage(img,(bg.width-w*scale)/2,(bg.height-h*scale)/2,w*scale,h*scale)
+ img.before(bg)
+}
 function setPicture(img:HTMLImageElement,source:Picture){
  if(typeof source==='string'){img.src=source;return}
  const url=URL.createObjectURL(source.blob),release=()=>URL.revokeObjectURL(url)
@@ -1727,7 +1769,7 @@ async function shelfCover(img:HTMLImageElement,page:Shelf){
  const image=await picture(cat,cat.base+game.cover)
  if(!img.isConnected)return
  setPicture(img,image)
- await img.decode();img.classList.add('loaded')
+ await revealCover(img,game.cover)
 }
 async function openPick(g:Pick){
  const page=shelf!
@@ -2495,7 +2537,7 @@ function pump(){
   ;(async()=>{try{
    if(shelf)return await shelfCover(img,shelf)
    if(!cat)return
-   setPicture(img,await picture(cat,cat.base+img.dataset.path!));await img.decode();img.classList.add('loaded')
+   setPicture(img,await picture(cat,cat.base+img.dataset.path!));await revealCover(img,img.dataset.path!)
   }catch{img.hidden=true}finally{active--;pump()}})()
  }
 }
