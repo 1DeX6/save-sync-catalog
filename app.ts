@@ -74,7 +74,14 @@ async function megaZip(u:URL,signal:AbortSignal){
   }
  }))
 }
-const source=(url:string)=>isMega(url)?'MEGA':isIA(url)?'Internet Archive':isYD(url)?t('Яндекс Диск','Yandex Disk'):t('Прямая ссылка','Direct link')
+function githubArchive(url:string){
+ const m=/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/archive\/(refs\/(?:tags|heads)\/.+?)\.zip(?:[?#].*)?$/i.exec(url)
+ if(!m)return
+ const ref=decodeURIComponent(m[2])
+ if(path(ref)!==ref||!path(m[1]))return
+ return m[1]+'/'+enc(ref)
+}
+const source=(url:string)=>githubArchive(url)?'GitHub':isMega(url)?'MEGA':isIA(url)?'Internet Archive':isYD(url)?t('Яндекс Диск','Yandex Disk'):t('Прямая ссылка','Direct link')
 
 type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
 type Item={member?:string,archiveZip?:string,name:string,path:string,type:string,size?:number,md5?:string}
@@ -265,6 +272,27 @@ class ArchiveLoginRequired extends Error {
  }
 }
 class Source {
+ github?:string
+ githubChoices():Candidate[]{
+  const lists=fileLists([...this.files.keys()])
+  return lists.map(xml=>({url:this.url,xml,zip:'',remoteZip:true}))
+ }
+ private async loadGitHub(){
+  const target=this.github!
+  const split=target.indexOf('/refs/')
+  const res=await fetchSource('https://api.github.com/repos/'+target.slice(0,split)+'/git/trees/'+target.slice(split+1)+'?recursive=1',this.signal)
+  if(res.status===403||res.status===429)fail(t('GitHub ограничил запросы. Попробуйте позже или откройте ZIP с устройства.','GitHub rate limit. Retry later or open a local ZIP.'))
+  if(!res.ok)fail('GitHub · HTTP '+res.status)
+  const data=await res.json()
+  if(data.truncated||!Array.isArray(data.tree))fail(t('GitHub вернул неполный список. Откройте ZIP с устройства.','Incomplete GitHub file list. Open a local ZIP.'))
+  this.files.clear()
+  for(const entry of data.tree){
+   const p=entry.path
+   if(entry.type!=='blob'||entry.mode==='120000'||typeof p!=='string'||!p||path(p)!==p)continue
+   if(/^(?:readme|changelog|contribut(?:ion|ing)|license|security|code_of_conduct|authors|changes|history)(?:[._-][a-z]{2})?\.md$/i.test(leaf(p)))continue
+   this.files.set(p,{name:leaf(p),path:p,size:entry.size,type:'file',md5:entry.sha})
+  }
+ }
  archiveTitle=""
  private groups?:ReturnType<typeof mediaFolders>
  systems(){return this.groups??=mediaFolders(this.files.keys())}
@@ -277,7 +305,7 @@ class Source {
   if(localFile){this.ia=false;this.yd=false;this.key='';return}
   const u=new URL(url)
   if(u.protocol!=='https:'||u.username||u.password||u.port)fail(t('Нужна публичная HTTPS-ссылка','Use a public HTTPS link'))
-  this.ia=isIA(url);this.yd=isYD(url)
+  this.github=githubArchive(url);this.ia=isIA(url);this.yd=isYD(url)
   if(!this.ia&&!this.yd){this.key='';return}
   const m=this.ia?u.pathname.match(/^\/(?:details|download)\/([\w.-]+)(?:\/(.*))?$/):u.pathname.match(/^(\/[di]\/[^/]+)(?:\/(.*))?$/)
   if(!m||!(this.ia?/^(www\.)?archive\.org$/:/^(disk(\.360)?\.yandex\.(ru|com|by|kz|com\.tr)|yadi\.sk)$/).test(u.hostname))throw Error(t('Поддерживаются ссылки Яндекс Диска и Internet Archive','Use a Yandex Disk or Internet Archive link'))
@@ -430,6 +458,7 @@ class Source {
   for(const item of unique.values())if(item&&!this.files.has(item.path))this.files.set(item.path,item)
  }
  async loadKnown(c:Candidate){
+  if(this.github)return this.loadGitHub()
   if(this.ia){
    await this.archive()
    if(/^_?media\.zip$/i.test(leaf(this.zip))&&isList(c.xml)&&![...this.files.keys()].some(playable)){
@@ -460,6 +489,12 @@ class Source {
   return this.remote?this.remote.response(p,signal,max):request(await this.link(p),signal)
  }
  async discover():Promise<Candidate[]>{
+  if(this.github){
+   await this.loadGitHub()
+   const lists=this.githubChoices()
+   if(!lists.length)fail(noGames())
+   return lists
+  }
   const result:Candidate[]=[]
   const record=(p:string)=>result.push({url:this.url,xml:p,zip:this.zip,...(this.localFile?{localFile:this.localFile}:this.remote?{remoteZip:true}:{})})
   if(!this.ia){
@@ -514,6 +549,10 @@ class Source {
 
   p=this.aliases.get(p)||p
   if(!path(p))fail(t('Недопустимый путь','Invalid path'))
+  if(this.github){
+   if(!this.files.has(p))fail(t('Нет файла: ','Missing file: ')+p)
+   return 'https://raw.githubusercontent.com/'+this.github+'/'+enc(p)
+  }
   if(this.remote){
    const old=this.mediaUrls.get(p);if(old)return old
    const signal=this.signal
@@ -551,7 +590,7 @@ class Source {
 
   p=this.aliases.get(p)||p
   if(this.remote)return this.remote.lookup(p)
-  if(this.ia)return this.files.get(p)||[...this.files.values()].find(i=>norm(i.path)===norm(p))
+  if(this.ia||this.github)return this.files.get(p)||[...this.files.values()].find(i=>norm(i.path)===norm(p))
   const files=await this.list(folder(p))
   return this.folderItems.get(p)||files.find(i=>norm(i.path)===norm(p))
  }
@@ -795,6 +834,20 @@ async function filesAsGames(s:Source,c:Candidate):Promise<FileRow[]>{
    for(const f of await discRefs(s,base+p))if(path(f))linked.add(folder(p)+path(f))
   }catch{ s.signal.throwIfAborted() }
  }))
+ // RetroArch stores artwork beside roms/, with one namespace per system.
+ const raRoot=muPattern.exec(base)
+ const ra=new Map<string,Record<string,string>>()
+ if(raRoot&&(!s.yd||s.remote)){
+  const prefix=raRoot[1]+'thumbnails/'+raRoot[2]+'/'
+  for(const p of s.files.keys()){
+   if(!norm(p).startsWith(norm(prefix)))continue
+   const m=/^Named_(Snaps|Titles|Boxarts)\/([^/]+)\.(?:png|jpe?g|webp)$/i.exec(p.slice(prefix.length))
+   if(!m)continue
+   const key=norm(m[2]),kind=norm(m[1])==='snaps'?'screenshot':norm(m[1])==='titles'?'titleshot':'boxart'
+   if(!ra.has(key))ra.set(key,{})
+   ra.get(key)![kind]=p
+  }
+ }
  const rows:FileRow[]=[]
  for(const p of candidates){
   const mapped=rename.get(norm(p))
@@ -811,6 +864,13 @@ async function filesAsGames(s:Source,c:Candidate):Promise<FileRow[]>{
     s.aliases.set(base+alias,target)
     assets[k]=alias
    }
+  }
+  if(unique)for(const [kind,target] of Object.entries(ra.get(stem(p))||{})){
+   if(assets[kind])continue
+   const alias='media/'+kind+'/'+leaf(target)
+   if(s.files.has(base+alias))continue
+   s.aliases.set(base+alias,target)
+   assets[kind]=alias
   }
   const fingerprint=item&&'crc' in item?item.crc:item?.md5||''
   const parts:unknown[]=[p,item?.size,fingerprint,Object.entries(assets).sort()]
@@ -1163,12 +1223,13 @@ function mediaCount(c:Candidate,n:number){
 }
 function showChoices(s:Source,candidates:Candidate[]){
  choices=candidates
- choiceSource=s.remote?s:undefined
- const systems=choices.every(mediaOnly)
+ choiceSource=s.remote||s.github?s:undefined
+ const githubSystems=!!s.github&&choices.every(c=>fromFiles(c)&&muPattern.test(folder(c.xml)))
+ const systems=githubSystems||choices.every(mediaOnly)
  popup(systems?t('Выберите систему','Choose system'):t('Выберите каталог','Choose catalog'),choices.map((c,i)=>{
   if(systems){
-   const amount=s.systems().get(folder(c.xml))!.size
-   const name=folderMedia(c)?t('Системы','Systems'):titleOf(c)
+   const amount=githubSystems?[...s.files.keys()].filter(p=>p.startsWith(folder(c.xml))&&playable(p)).length:s.systems().get(folder(c.xml))!.size
+   const name=folderMedia(c)?t('Системы','Systems'):titleMap[norm(titleOf(c))]||titleOf(c)
    return `<button class="choice system-choice" data-a="choose:${i}">${icon('folder-open')}<span>${h(name)}</span><small>${mediaCount(c,amount)}</small></button>`
   }
   const name=(c.zip?c.zip+'/':'')+(fromFiles(c)?folder(c.xml)+t('По файлам','From files'):c.xml)
@@ -1266,7 +1327,7 @@ window.addEventListener('pagehide',captureView)
 const parsedLists=new Map<string,{raw:string,revision?:string,data:ReturnType<typeof parse>}>()
 async function readList(s:Source,c:Candidate){
  const key=id(c),cached=parsedLists.get(key)
- const revision=s.ia?s.files.get(c.xml)?.md5:undefined
+ const revision=s.ia||s.github?s.files.get(c.xml)?.md5:undefined
  const raw=revision&&cached?.revision===revision?cached.raw:await readGameXML(s,c.xml)
  s.signal.throwIfAborted()
  const data=cached?.raw===raw?cached.data:parse(raw)
@@ -2090,7 +2151,7 @@ function home(){
  <div class="saved" id="books">${tiles()}</div>
  ${saved.length?'':`<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники','Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.','Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <section id="playlists">${listTiles()}</section>
- <details><summary>${t('Какие ссылки подойдут?','Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP, в том числе MEGA. Архивы MUOS/info/catalogue можно открыть отдельно. Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.','Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link, including MEGA. Open MUOS/info/catalogue archives directly. Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`
+ <details><summary>${t('Какие ссылки подойдут?','Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP, в том числе MEGA и архивы публичных веток и тегов GitHub. Архивы MUOS/info/catalogue можно открыть отдельно. Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.','Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link, including MEGA and public GitHub branch or tag archives. Open MUOS/info/catalogue archives directly. Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`
  el<HTMLFormElement>('#open').onsubmit=e=>{e.preventDefault()
   const url=el<HTMLInputElement>('#url').value.trim()
   const prefix=shareRoot()
@@ -2162,7 +2223,7 @@ function errorPopup(e:unknown){
   return
  }
  popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
-async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:RemoteZip){
+async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:Source){
  choices=[];choiceSource=undefined
  const sig=busy(localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
  try{
@@ -2170,7 +2231,7 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
    if(!/\.zip$/i.test(localFile.name))fail(t('Выберите ZIP-архив','Choose a ZIP archive'))
   }else if(!/^https:\/\//i.test(url))fail(t('Вставьте публичную HTTPS-ссылку','Paste a public HTTPS link'))
   const s=new Source(url,sig,known?.zip,localFile)
-  if(indexed){s.remote=indexed;s.files=indexed.entries}
+  if(indexed&&indexed.url===url){s.remote=indexed.remote;s.files=indexed.files}
   else if(known)await s.loadKnown(known)
   const candidates=known?[known]:await s.discover()
   sig.throwIfAborted()
@@ -2248,7 +2309,7 @@ async function scan(s:Source,c:Candidate){
  const rows=mediaOnly(c)?mediaRows(s,base):fromFiles(c)?await filesAsGames(s,c):undefined
  let data=rows?parse('<gameList>'+rows.map(r=>'<game><path>'+h(r.path)+'</path><name>'+h(r.name)+'</name>'+
   Object.entries(r.assets).map(([k,v])=>'<'+k+'>'+h(v)+'</'+k+'>').join('')+'</game>').join('')+'</gameList>'):await readList(s,c)
- if(!rows&&(s.ia||s.remote)){
+ if(!rows&&(s.ia||s.github||s.remote)){
   await Promise.all([s.indexDiscZips(base,data.games.map(g=>g.path)),archiveArtwork(s,base,data.games)])
   // Keep the XML as the authority for membership and change detection.
   const paths=[...s.files.keys()].filter(p=>p.startsWith(base)).map(p=>p.slice(base.length))
@@ -2269,7 +2330,7 @@ async function scan(s:Source,c:Candidate){
   g.signature=rows[i].signature;g.description=rows[i].description
   if(!isDescriptor(g.path))g.size=rows[i].size
  }
- if(!mediaOnly(c)&&(s.ia||s.remote)){
+ if(!mediaOnly(c)&&(s.ia||s.github||s.remote)){
   const paths=new Map([...s.files.values()].map(item=>[norm(item.path),item]))
   data.games=data.games.filter(g=>{
    const item=s.files.get(base+g.path)||paths.get(norm(base+g.path))
@@ -2282,7 +2343,7 @@ async function scan(s:Source,c:Candidate){
  return {...data,base,s,c,versions:pictureVersions(s,c,data.games,base)}
 }
 function indexedSwitch(previous:Catalog,s:Source,c:Candidate){
- return mediaOnly(c)&&!!s.remote&&previous.s.remote===s.remote
+ return !!s.github&&previous.s.files===s.files||mediaOnly(c)&&!!s.remote&&previous.s.remote===s.remote
 }
 async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  el('#status').textContent=fromFiles(c)?t('Собираем список игр…','Building game list…'):t('Читаем список игр…','Reading game list…')
@@ -2323,7 +2384,7 @@ function catalog(){
  const changeLabel=added&&changed?t('Изменения','Changes'):added?t('Новое','New'):t('Изменено','Changed')
  if(!news)onlyNew=false
  const filters=gameFilters(games,genres)
- const canSwitch=mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
+ const canSwitch=cur.s.github?cur.s.githubChoices().length>1:mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
  const hint=folderMedia(c)?t('Поиск по системам','Search systems'):t('Поиск по играм','Search games')
  app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?`<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему','Switch system')}</button>`:''}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
@@ -3386,14 +3447,15 @@ document.onclick=async e=>{
   case 'close':cancel();break
   case 'local-zip':el<HTMLInputElement>('#local-zip').click();break
   case 'systems':
-   if(c&&mediaOnly(c.c)&&c.s.remote){
+   if(c?.s.github)showChoices(c.s,c.s.githubChoices())
+   else if(c&&mediaOnly(c.c)&&c.s.remote){
     showChoices(c.s,[...c.s.systems().keys()].map(base=>({url:c.c.url,xml:base+'@muos',zip:c.c.zip,localFile:c.c.localFile,remoteZip:true})))
    }
    break
   case 'choose':{
    const k=choices[+arg]
    if(k&&c&&choiceSource===c.s&&k.xml===c.c.xml)cancel()
-   else if(k)openURL(k.url,k,k.localFile,undefined,undefined,choiceSource?.remote)
+   else if(k)openURL(k.url,k,k.localFile,undefined,undefined,choiceSource)
    break
   }
   case 'saved':{const k=saved[+arg];openURL(k.url,k);break}
