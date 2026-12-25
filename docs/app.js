@@ -1196,6 +1196,15 @@ const virtualList = '@files';
 const fromFiles = (c) => leaf(c.xml) === virtualList;
 const listRank = (p) => ['gamelist.xml', 'miyoogamelist.xml', 'gamelist.zip'].indexOf(norm(leaf(p)));
 const isList = (p) => listRank(p) >= 0;
+// Shared links, playlists and bookmark backups use the same virtual lists as discovery.
+function validListRef(xml, remoteZip, local = false) {
+    if (!xml || path(xml) !== xml)
+        return false;
+    if (isList(xml) || leaf(xml) === virtualList)
+        return true;
+    const mu = /^(?:.*\/)?MUOS\/info\/catalogue\/([^/]+)\/@muos$/i.exec(xml);
+    return (remoteZip || local) && leaf(xml) === '@muos' && !!mu && safeCatalogue(mu[1]);
+}
 const skipDir = /^(?:__macosx|bios|saves?|states?|cheats?|\.git|system volume information)$/i;
 const artworkDir = /^(?:\.media|imgs|images?|covers?|boxart|screenshots?|snaps?|thumbs?|thumbnails?|videos?|manuals?|media|downloaded_images|downloaded_videos|marquees?|logos?|wheels?|fanart|titleshots?|cartridges?|mix|box|preview)$/i;
 const playable = (p) => !isList(p) && path(p) === p && !p.split('/').some(v => v.startsWith('.') || skipDir.test(v) || artworkDir.test(v)) &&
@@ -2174,7 +2183,7 @@ function startCatalog() {
                 for (const row of data.books) {
                     const { url, xml, zip, title, days, remoteZip } = row;
                     if (![url, xml, zip, title].every(v => typeof v === 'string' && v.length <= 8192) || !title.trim() ||
-                        !/^https:\/\//i.test(url) || !xml || path(xml) !== xml || (!isList(xml) && leaf(xml) !== virtualList) ||
+                        !/^https:\/\//i.test(url) || !validListRef(xml, remoteZip) ||
                         (zip && path(zip) !== zip) || ![0, 1, 7, 30].includes(days) || typeof remoteZip !== 'boolean')
                         throw Error();
                     const source = new Source(url, new AbortController().signal, zip);
@@ -2781,8 +2790,7 @@ function startCatalog() {
                 throw Error();
             return { name: name.trim(), games: games.map(g => {
                     const { url, zip, xml, bytes, title, name, path: p, remoteZip } = g;
-                    if (![url, zip, xml, title, name, p].every(s => typeof s === 'string' && s.length <= 8192) || !p || path(p) !== p || !xml || path(xml) !== xml ||
-                        (!isList(xml) && leaf(xml) !== virtualList) || (zip && path(zip) !== zip) || typeof remoteZip !== 'boolean')
+                    if (![url, zip, xml, title, name, p].every(s => typeof s === 'string' && s.length <= 8192) || !p || path(p) !== p || !validListRef(xml, remoteZip === true, !url) || (zip && path(zip) !== zip) || typeof remoteZip !== 'boolean')
                         throw Error();
                     if (url) {
                         const u = new URL(url);
