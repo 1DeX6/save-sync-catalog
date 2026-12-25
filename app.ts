@@ -85,6 +85,7 @@ const source=(url:string)=>githubArchive(url)?'GitHub':isMega(url)?'MEGA':isIA(u
 
 type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
 type Item={member?:string,archiveZip?:string,name:string,path:string,type:string,size?:number,md5?:string}
+type YdMenu={key:string,items:Item[]}
 type Game={description?:string,sourcePath?:string,parts?:Map<string,number>,signature?:number,size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
 type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
 let saved=read<Saved[]>('saved',[]), controller=new AbortController()
@@ -293,6 +294,7 @@ class Source {
    this.files.set(p,{name:leaf(p),path:p,size:entry.size,type:'file',md5:entry.sha})
   }
  }
+ ydMenu?:YdMenu
  archiveTitle=""
  private groups?:ReturnType<typeof mediaFolders>
  systems(){return this.groups??=mediaFolders(this.files.keys())}
@@ -1057,7 +1059,8 @@ function parse(raw:string){
  }
  return {xml,games}
 }
-const titleMap:Record<string,string>={ps2:'PlayStation 2',switch:'Nintendo Switch',psx:'PlayStation',gb:'Game Boy',gbc:'Game Boy Color',nes:'NES',snes:'SNES',megadrive:'Mega Drive',n64:'Nintendo 64',psp:'PSP',sega32x:'Sega 32X',mastersystem:'Master System',gamegear:'Game Gear',segacd:'Sega CD',pcengine:'PC Engine',saturn:'Sega Saturn'}
+const titleMap:Record<string,string>={ps2:'PlayStation 2',switch:'Nintendo Switch',psx:'PlayStation',gb:'Game Boy',gbc:'Game Boy Color',nes:'NES',snes:'SNES',megadrive:'Mega Drive',n64:'Nintendo 64',psp:'PSP',sega32x:'Sega 32X',mastersystem:'Master System',gamegear:'Game Gear',segacd:'Sega CD',pcengine:'PC Engine',saturn:'Sega Saturn',
+ arcade:'Arcade',atari2600:'Atari 2600',atarilynx:'Atari Lynx',fds:'Famicom Disk System',gba:'Game Boy Advance',genesis:'Sega Genesis',msx:'MSX',msx2:'MSX2',ngpc:'Neo Geo Pocket Color','sg-1000':'SG-1000',virtualboy:'Virtual Boy',wonderswan:'WonderSwan',wonderswancolor:'WonderSwan Color',zxspectrum:'ZX Spectrum',piersolar:'Pier Solar'}
 const titleOf=(c:Candidate)=>folder(c.xml).split('/').at(-2)||c.zip.replace(/\.zip$/i,'')||(c.url&&isIA(c.url)?new URL(c.url).pathname.split('/')[2]:'Catalog') 
 const findSaved=(c:Candidate)=>c.localFile?undefined:saved.find(s=>id(s)===id(c))
 function count(n:number){return n+' '+t(n%100>=11&&n%100<=14?'игр':n%10===1?'игра':[2,3,4].includes(n%10)?'игры':'игр',n===1?'game':'games')}
@@ -1221,9 +1224,28 @@ function mediaCount(c:Candidate,n:number){
  const word=n%100>=11&&n%100<=14?'систем':n%10===1?'система':[2,3,4].includes(n%10)?'системы':'систем'
  return n+' '+t(word,n===1?'system':'systems')
 }
+const systemCode=(item:Item)=>norm(item.name.replace(/\.zip$/i,''))
+function systemMenu(key:string,entries:Item[]):YdMenu|undefined{
+ // Only group unambiguous sets. A ZIP normally represents a single game.
+ if(entries.some(f=>isList(f.name)))return
+ const items=entries.filter(f=>f.type==='dir'? !skipDir.test(f.name)&&!artworkDir.test(f.name)&&!f.name.startsWith('.'):
+  playable(f.name)&&!/^(?:batocera[-_])?bios(?:[-_]pack)?(?:[-_]v?[\d.]+)?\.zip$/i.test(f.name))
+ const archives=items.filter(f=>f.type==='file')
+ if(archives.length<2||archives.some(f=>! /\.zip$/i.test(f.name)||!Object.hasOwnProperty.call(titleMap,systemCode(f))))return
+ return {key,items}
+}
+function showYdMenu(menu:YdMenu){
+ popup(t('Выберите систему','Choose system'),menu.items.map(item=>{
+  const code=systemCode(item),name=Object.hasOwnProperty.call(titleMap,code)?titleMap[code]:item.name
+  return `<button class="choice system-choice" type="button">${icon('folder-open')}<span>${h(name)}</span><small>${item.type==='dir'?t('Папка','Folder'):romSize(item.size)}</small></button>`
+ }).join(''))
+ modal.querySelectorAll<HTMLButtonElement>('.system-choice').forEach((button,i)=>{
+  button.onclick=()=>void openURL(menu.key+'/'+enc(menu.items[i].path),undefined,undefined,undefined,undefined,undefined,menu)
+ })
+}
 function showChoices(s:Source,candidates:Candidate[]){
  choices=candidates
- choiceSource=s.remote||s.github?s:undefined
+ choiceSource=s.remote||s.github||s.ydMenu?s:undefined
  const githubSystems=!!s.github&&choices.every(c=>fromFiles(c)&&muPattern.test(folder(c.xml)))
  const systems=githubSystems||choices.every(mediaOnly)
  popup(systems?t('Выберите систему','Choose system'):t('Выберите каталог','Choose catalog'),choices.map((c,i)=>{
@@ -2223,7 +2245,7 @@ function errorPopup(e:unknown){
   return
  }
  popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
-async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:Source){
+async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:Source,menu?:YdMenu){
  choices=[];choiceSource=undefined
  const sig=busy(localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
  try{
@@ -2231,6 +2253,12 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
    if(!/\.zip$/i.test(localFile.name))fail(t('Выберите ZIP-архив','Choose a ZIP archive'))
   }else if(!/^https:\/\//i.test(url))fail(t('Вставьте публичную HTTPS-ссылку','Paste a public HTTPS link'))
   const s=new Source(url,sig,known?.zip,localFile)
+  s.ydMenu=menu||indexed?.ydMenu
+  if(!known&&s.yd){
+   const group=systemMenu(s.key,await s.list(s.start))
+   sig.throwIfAborted()
+   if(group)return showYdMenu(group)
+  }
   if(indexed&&indexed.url===url){s.remote=indexed.remote;s.files=indexed.files}
   else if(known)await s.loadKnown(known)
   const candidates=known?[known]:await s.discover()
@@ -2343,12 +2371,12 @@ async function scan(s:Source,c:Candidate){
  return {...data,base,s,c,versions:pictureVersions(s,c,data.games,base)}
 }
 function indexedSwitch(previous:Catalog,s:Source,c:Candidate){
- return !!s.github&&previous.s.files===s.files||mediaOnly(c)&&!!s.remote&&previous.s.remote===s.remote
+ return !!s.ydMenu&&s.ydMenu===previous.s.ydMenu||!!s.github&&previous.s.files===s.files||mediaOnly(c)&&!!s.remote&&previous.s.remote===s.remote
 }
 async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  el('#status').textContent=fromFiles(c)?t('Собираем список игр…','Building game list…'):t('Читаем список игр…','Reading game list…')
  const data=await scan(s,c);sig.throwIfAborted()
- const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||(s.ia&&!s.zip&&norm(c.xml)==='gamelist.zip'&&s.archiveTitle)||titleOf(c)
+ const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||(s.ia&&!s.zip&&norm(c.xml)==='gamelist.zip'&&s.archiveTitle)||(s.ydMenu?leaf(s.start).replace(/\.zip$/i,''):titleOf(c))
  if(old){await snapshot(old,data.games);sig.throwIfAborted()}
  const refresh=cur&&id(cur.c)===id(c)
  if(cur)captureView()
@@ -2384,7 +2412,7 @@ function catalog(){
  const changeLabel=added&&changed?t('Изменения','Changes'):added?t('Новое','New'):t('Изменено','Changed')
  if(!news)onlyNew=false
  const filters=gameFilters(games,genres)
- const canSwitch=cur.s.github?cur.s.githubChoices().length>1:mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
+ const canSwitch=cur.s.ydMenu?true:cur.s.github?cur.s.githubChoices().length>1:mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
  const hint=folderMedia(c)?t('Поиск по системам','Search systems'):t('Поиск по играм','Search games')
  app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?`<button class="back" data-a="systems">${icon('folder-open')}${t('Сменить систему','Switch system')}</button>`:''}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
@@ -3447,7 +3475,8 @@ document.onclick=async e=>{
   case 'close':cancel();break
   case 'local-zip':el<HTMLInputElement>('#local-zip').click();break
   case 'systems':
-   if(c?.s.github)showChoices(c.s,c.s.githubChoices())
+   if(c?.s.ydMenu)showYdMenu(c.s.ydMenu)
+   else if(c?.s.github)showChoices(c.s,c.s.githubChoices())
    else if(c&&mediaOnly(c.c)&&c.s.remote){
     showChoices(c.s,[...c.s.systems().keys()].map(base=>({url:c.c.url,xml:base+'@muos',zip:c.c.zip,localFile:c.c.localFile,remoteZip:true})))
    }
@@ -3470,7 +3499,7 @@ document.onclick=async e=>{
    else scrollTo(0,0)
    break
   case 'back':history.back();break
-  case 'refresh':if(c)openURL(c.c.url,c.c);break
+  case 'refresh':if(c)openURL(c.c.url,c.c,undefined,undefined,undefined,undefined,c.s.ydMenu);break
   case 'edit':edit(+arg);break
   case 'save':if(c&&!c.c.localFile){
    const old=findSaved(c.c);if(old){edit(saved.indexOf(old));break}
