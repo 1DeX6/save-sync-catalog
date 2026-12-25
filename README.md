@@ -27,7 +27,9 @@
 
 Откройте сборник по публичной ссылке или выберите ZIP-архив на устройстве. Отметьте нужные игры, выберите медиафайлы и укажите свою систему.
 
-**При скачивании ZIP сервис разложит ROM и медиафайлы по папкам для выбранной системы. Если система использует игровой список, сервис создаст его только для выбранных игр и укажет пути к файлам.**
+**Сервис подготовит выбранные игры и медиафайлы с учётом особенностей вашей системы. Если система использует игровой список, сервис создаст его только для выбранных игр и укажет пути к ROM и медиафайлам.**
+
+Скачать сборник можно одним ZIP-архивом или по отдельным файлам. В архиве уже есть нужная структура папок. При скачивании по файлам разложите их по папкам вручную.
 
 В исходном сборнике `gamelist.xml` необязателен. Каталог работает в браузере на компьютере, телефоне и планшете без установки и регистрации.
 
@@ -273,7 +275,9 @@ Save Sync Catalog работает в браузере без регистрац
 
 Open a public collection link or choose a ZIP file on your device. Select the games and media you want, then choose your target system.
 
-**When you download a ZIP, the catalog organizes ROMs and media into the folders your system expects. If your system uses a game list, the catalog creates one with just the selected games and the paths to their files.**
+**The catalog prepares the selected games and media for your system. If your system uses a game list, the catalog creates one with just the selected games and the paths to their ROMs and media.**
+
+Download the collection as a single ZIP archive or as individual files. The ZIP includes the folder structure your system expects. If you download individual files, place them in the appropriate folders manually.
 
 The source collection doesn’t need a `gamelist.xml` file. The catalog runs in your browser on a computer, phone or tablet without installation or registration.
 
