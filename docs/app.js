@@ -2939,8 +2939,11 @@ function startCatalog() {
             zip = zipName(c.url);
         }
         if (c.xml !== xml) {
-            if (fromFiles(c))
-                q.set('files', folder(c.xml).slice(0, -1) || '.');
+            if (fromFiles(c)) {
+                const dir = folder(c.xml).slice(0, -1);
+                if (dir)
+                    q.set('files', dir);
+            }
             else
                 q.set('list', c.xml);
         }
@@ -2991,7 +2994,7 @@ function startCatalog() {
         }
         if (token && q.has('game'))
             throw Error();
-        return { url, xml: q.get('list') ?? xml, zip: q.get('zip') ?? zip, remoteZip: true, path: q.get('game') ?? undefined, token };
+        return { autoList: !q.has('list') && xml === 'gamelist.xml', url, xml: q.get('list') ?? xml, zip: q.get('zip') ?? zip, remoteZip: true, path: q.get('game') ?? undefined, token };
     }
     function shortLink(c, g) {
         const q = new URLSearchParams();
@@ -3007,7 +3010,7 @@ function startCatalog() {
             else {
                 if (dir)
                     route += '/' + enc(dir);
-                if (list !== 'gamelist.xml')
+                if (list !== 'gamelist.xml' && !fromFiles(c))
                     q.set('list', list);
             }
             const child = disk?.[2]?.slice(1);
@@ -3068,7 +3071,7 @@ function startCatalog() {
         const xml = [...dirs.map(d => decodeURIComponent(d)), list].join('/');
         if (token && q.has('game'))
             throw Error();
-        return { url, xml, zip: file || q.get('zip') || '', remoteZip: !!file || q.get('remote') === '1', path: q.get('game') ?? undefined, token };
+        return { autoList: !q.has('list'), url, xml, zip: file || q.get('zip') || '', remoteZip: !!file || q.get('remote') === '1', path: q.get('game') ?? undefined, token };
     }
     function decodeShare(raw) {
         if (raw.startsWith('ssc1='))
@@ -3296,7 +3299,7 @@ function startCatalog() {
             if (!url || p !== undefined && (!p || typeof p !== 'string'))
                 throw Error();
             importLists([{ name: 'link', games: [{ url, xml, zip, remoteZip, path: p ?? 'index', title: '', name: '' }] }]);
-            const open = () => void openURL(url, { url, xml, zip, remoteZip }, undefined, p, raw.startsWith('ssc1=') ? undefined : data.token);
+            const open = () => void openURL(url, { url, xml, zip, remoteZip }, undefined, p, raw.startsWith('ssc1=') ? undefined : data.token, undefined, undefined, data.autoList === true);
             if (isIA(url) || isYD(url))
                 open();
             else {
@@ -3455,7 +3458,7 @@ function startCatalog() {
         }
         popup(t('Не удалось выполнить операцию', 'Operation failed'), `<p>${h(errorText(e))}</p><button data-a="close">OK</button>`);
     }
-    async function openURL(url, known, localFile = known?.localFile, focusPath, token, indexed, menu) {
+    async function openURL(url, known, localFile = known?.localFile, focusPath, token, indexed, menu, autoList = false) {
         choices = [];
         choiceSource = undefined;
         const sig = busy(localFile ? t('Читаем ZIP с устройства', 'Reading ZIP from device') : t('Открываем сборник', 'Opening collection'));
@@ -3470,6 +3473,20 @@ function startCatalog() {
             s.ydMenu = menu || indexed?.ydMenu;
             if (known && s.yd && s.start && !s.ydMenu)
                 void restoreYdMenu(s);
+            // Only short links without a list selector use detection. Keep explicit lists and bookmarks exact.
+            if (known && autoList) {
+                await s.loadKnown(known);
+                const base = folder(known.xml);
+                const entries = s.yd && !s.remote
+                    ? (await s.list(base)).filter(f => f.type === 'file').map(f => f.path)
+                    : s.files.keys();
+                let best = '';
+                for (const p of entries) {
+                    if (folder(p) === base && isList(p) && (!best || listRank(p) < listRank(best)))
+                        best = p;
+                }
+                known = { ...known, xml: best || base + virtualList };
+            }
             // Older bookmarks and shared links may describe a system folder as one flat ROM list.
             const flatFolder = known && fromFiles(known) && !known.remoteZip && !known.zip && folder(known.xml) === (s.start ? s.start + '/' : '');
             if (s.yd && (!known || flatFolder)) {
@@ -3482,7 +3499,7 @@ function startCatalog() {
                 s.remote = indexed.remote;
                 s.files = indexed.files;
             }
-            else if (known)
+            else if (known && !autoList)
                 await s.loadKnown(known);
             const candidates = known ? [known] : await s.discover();
             if (s.remote && !mediaOnly(candidates[0]))
