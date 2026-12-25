@@ -1769,19 +1769,7 @@ function startCatalog() {
             else
                 hi = mid;
         }
-        const view = { search, genre, extra, onlyNew, anchor: shown[lo]?.path || '', offset: rows[lo]?.getBoundingClientRect().top || 0, y: scrollY };
-        try {
-            sessionStorage.setItem('ssc.view.' + id(cur.c), JSON.stringify(view));
-        }
-        catch { }
-    }
-    function viewFor(c) {
-        try {
-            return JSON.parse(sessionStorage.getItem('ssc.view.' + id(c)) || 'null');
-        }
-        catch {
-            return;
-        }
+        return { search, genre, extra, onlyNew, anchor: shown[lo]?.path || '', offset: rows[lo]?.getBoundingClientRect().top || 0, y: scrollY };
     }
     function restoreView(view) {
         const i = view?.anchor ? shown.findIndex(g => g.path === view.anchor) : -1;
@@ -1793,7 +1781,6 @@ function startCatalog() {
             more(i + 45 - limit);
         scrollTo(0, scrollY + el('#games').children[i].getBoundingClientRect().top - view.offset);
     }
-    window.addEventListener('pagehide', captureView);
     // Check the current Archive metadata or compare the complete XML before reuse.
     const parsedLists = new Map();
     async function readList(s, c) {
@@ -2894,7 +2881,6 @@ function startCatalog() {
         shelf = undefined;
         observer.disconnect();
         covers = [];
-        captureView();
         fresh();
         cur = null;
         selected.clear();
@@ -3187,11 +3173,9 @@ function startCatalog() {
             sig.throwIfAborted();
         }
         const refresh = cur && id(cur.c) === id(c);
-        if (cur)
-            captureView();
-        else
+        if (!cur)
             homeY = scrollY;
-        const view = focusPath ? undefined : viewFor(c);
+        const view = refresh && !focusPath ? captureView() : undefined;
         extra = {};
         for (const key of extraKeys)
             if (view?.extra?.[key])
