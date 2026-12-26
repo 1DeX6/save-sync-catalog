@@ -2870,6 +2870,36 @@ function startCatalog() {
                 errorPopup(e);
         }
     }
+    function questionActions(action, id) {
+        return `<div class="actions question-actions"><button type="button" class="question-cancel" autofocus>${t('Отмена', 'Cancel')}</button><button type="button" class="primary" id="${id}">${h(action)}</button></div>`;
+    }
+    function linkQuestion(title, body, action, id = 'read-share') {
+        popup(title, body + questionActions(action, id));
+        modal.querySelector('.question-cancel').onclick = cancel;
+    }
+    function confirmRemoval(title, message, action = t('Удалить', 'Delete')) {
+        const box = document.createElement('dialog');
+        box.setAttribute('aria-labelledby', 'removal-title');
+        box.setAttribute('aria-describedby', 'removal-message');
+        box.innerHTML = `<div class="section modal-head"><h3 id="removal-title">${h(title)}</h3><button type="button" class="square" aria-label="${t('Закрыть', 'Close')}">${icon('x')}</button></div><p id="removal-message">${h(message)}</p>${questionActions(action, 'confirm-removal')}`;
+        document.body.append(box);
+        return new Promise(resolve => {
+            const dismiss = () => box.close();
+            const parent = modal.open ? modal : undefined;
+            parent?.addEventListener('close', dismiss);
+            window.addEventListener('popstate', dismiss);
+            box.querySelector('.square').onclick = dismiss;
+            box.querySelector('.question-cancel').onclick = dismiss;
+            box.querySelector('#confirm-removal').onclick = () => box.close('yes');
+            box.onclose = () => {
+                parent?.removeEventListener('close', dismiss);
+                window.removeEventListener('popstate', dismiss);
+                box.remove();
+                resolve(box.returnValue === 'yes' && (!parent || parent.open));
+            };
+            box.showModal();
+        });
+    }
     function editPlaylist(i) {
         const l = lists[i];
         popup(t('Настройки подборки', 'Playlist settings'), '<form class="book-picker" id="rename-list"><label>' + t('Название', 'Name') + '<input class="full" maxlength="80" required value="' + h(l.name) + '"></label>' + descriptionEditor(l) + '<small>' + count(l.games.length) + '</small><div class="actions"><button type="button" id="remove-list">' + icon('trash-2') + t('Удалить', 'Delete') + '</button><button class="primary">' + t('Сохранить', 'Save') + '</button></div></form>');
@@ -2884,17 +2914,19 @@ function startCatalog() {
                 }
             }
         };
-        el('#remove-list').onclick = () => {
-            if (confirm(t('Удалить подборку «', 'Delete playlist “') + l.name + t('»?', '”?')) && persistLists(lists.filter(x => x !== l))) {
+        el('#remove-list').onclick = async () => {
+            if (await confirmRemoval(t('Удалить подборку?', 'Delete playlist?'), t('Подборка «', 'Playlist “') + l.name + t('» будет удалена. Файлы игр останутся на месте.', '” will be deleted. Game files will be kept.')) && lists.includes(l) && persistLists(lists.filter(x => x !== l))) {
+                if (shelf)
+                    shelf.dirty = false;
                 cancel();
                 if (shelf)
                     history.back();
             }
         };
     }
-    function removePick(g) {
+    async function removePick(g) {
         const page = shelf, l = lists[page.index];
-        if (!confirm(t('Убрать из подборки «', 'Remove from “') + l.name + t('»?', '”?')))
+        if (!await confirmRemoval(t('Убрать игру из подборки?', 'Remove game from playlist?'), t('«', '“') + g.name + t('» исчезнет из подборки «', '” will be removed from “') + l.name + t('».', '”.'), t('Убрать', 'Remove')) || page !== shelf || lists[page.index] !== l)
             return;
         if (persistLists(lists.map(x => x === l ? { ...l, games: l.games.filter(p => pickKey(p) !== pickKey(g)) } : x))) {
             page.dirty = false;
@@ -3349,7 +3381,7 @@ function startCatalog() {
         if (!l.games.length || l.games.some(g => !g.url))
             throw Error();
         const hosts = [...new Set(l.games.map(g => new URL(g.url).hostname))];
-        popup(l.name, '<p>' + count(l.games.length) + ' · ' + h(hosts.join(', ')) + '</p><small>' + t('Сохранить отдельную копию и загрузить данные игр из указанных источников?', 'Save a separate copy and load game data from the listed sources?') + '</small><button class="full primary" id="accept-share">' + t('Сохранить и открыть', 'Save and open') + '</button>');
+        linkQuestion(l.name, '<p>' + count(l.games.length) + ' · ' + h(hosts.join(', ')) + '</p><small>' + t('Сохранить отдельную копию и загрузить данные игр из указанных источников?', 'Save a separate copy and load game data from the listed sources?') + '</small>', t('Сохранить и открыть', 'Save and open'), 'accept-share');
         el('#accept-share').onclick = () => {
             let name = l.name;
             for (let n = 2; lists.some(item => norm(item.name) === norm(name)); n++) {
@@ -3414,7 +3446,7 @@ function startCatalog() {
                 return receiveLists(data);
             if (data.published) {
                 const u = checkPublished(data.published);
-                popup(t('Открыть подборку?', 'Open playlist?'), '<p>' + h(u.href) + '</p><button class="full primary" id="read-share">' + t('Проверить файл', 'Check file') + '</button>');
+                linkQuestion(t('Открыть подборку?', 'Open playlist?'), '<p>' + h(u.href) + '</p>', t('Проверить файл', 'Check file'));
                 el('#read-share').onclick = () => void publishedList(u.href);
                 return;
             }
@@ -3426,7 +3458,7 @@ function startCatalog() {
             if (isIA(url) || isYD(url))
                 open();
             else {
-                popup(t('Открыть внешний ZIP?', 'Open external ZIP?'), '<p>' + h(url) + '</p><button class="full primary" id="read-share">' + t('Открыть', 'Open') + '</button>');
+                linkQuestion(t('Открыть внешний ZIP?', 'Open external ZIP?'), '<p>' + h(url) + '</p>', t('Открыть', 'Open'));
                 el('#read-share').onclick = open;
             }
         }
@@ -3485,9 +3517,7 @@ function startCatalog() {
  <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка', 'Public link')}">${btn('paste', 'clipboard', t('Вставить', 'Paste'))}</label>
  <button class="primary">${t('Открыть', 'Open')} ${icon('arrow-right')}</button></form>
  <div class="local-zip">
- <div class="local-actions" role="group" aria-label="${t('Открыть с устройства', 'Open from device')}">
- <button type="button" class="local-picker" data-a="local-folder">${icon('folder-open')}${t('Открыть папку', 'Open folder')}</button>
- <button type="button" class="local-picker" data-a="local-zip">${icon('file-text')}${t('Открыть ZIP', 'Open ZIP')}</button></div>
+ <button type="button" class="local-picker" data-a="device" aria-haspopup="dialog">${icon('folder-open')}${t('Открыть с устройства', 'Open from device')}</button>
  <input id="local-folder" type="file" webkitdirectory multiple hidden>
  <input id="local-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
  </div></section>
@@ -3511,7 +3541,7 @@ function startCatalog() {
         };
         const directory = el('#local-folder');
         if (!('webkitdirectory' in directory))
-            el('[data-a="local-folder"]').remove();
+            el('[data-a="device"]').removeAttribute('aria-haspopup');
         directory.onchange = () => {
             try {
                 if (directory.files?.length)
@@ -5502,11 +5532,20 @@ function startCatalog() {
             case 'close':
                 cancel();
                 break;
-            case 'local-folder':
-                el('#local-folder').click();
+            case 'device': {
+                if (!('webkitdirectory' in el('#local-folder'))) {
+                    el('#local-zip').click();
+                    break;
+                }
+                popup(t('Открыть с устройства', 'Open from device'), `
+    <button type="button" class="choice device" data-a="local-folder">${icon('folder-open')}${t('Открыть папку', 'Open folder')}${icon('chevron-right')}</button>
+    <button type="button" class="choice device" data-a="local-zip">${icon('file-text')}${t('Открыть ZIP', 'Open ZIP')}${icon('chevron-right')}</button>`);
                 break;
+            }
+            case 'local-folder':
             case 'local-zip':
-                el('#local-zip').click();
+                cancel();
+                el('#' + action).click();
                 break;
             case 'systems':
                 if (c?.s.ydMenu)
@@ -5582,7 +5621,7 @@ function startCatalog() {
             case 'delete': {
                 const s = saved[editing];
                 if (action === 'delete') {
-                    if (!confirm(t('Удалить закладку?', 'Delete bookmark?')))
+                    if (!s || !await confirmRemoval(t('Удалить закладку?', 'Delete bookmark?'), t('Сборник «', 'Collection “') + s.title + t('» исчезнет из «Моих сборников».', '” will be removed from My collections.')) || saved[editing] !== s)
                         break;
                     if (c && id(c.c) === id(s))
                         c.versions.clear();

@@ -486,10 +486,20 @@ dialog:has(#export-media){width:min(96vw,660px)}
 #show-description:before{content:'';background:var(--panel);width:18px;height:18px;border-radius:50%}
 #show-description:checked{background:var(--strong);justify-content:flex-end}
 
-.local-actions{display:inline-flex;max-width:100%;align-items:stretch}
-#app .local-actions .local-picker{gap:7px;line-height:1.25}
-#app .local-actions .local-picker:first-child:not(:last-child){border-start-end-radius:0;border-end-end-radius:0}
-#app .local-actions .local-picker+.local-picker{border-start-start-radius:0;border-end-start-radius:0;border-inline-start:0}
-@media(max-width:380px){
- #app .local-actions .local-picker{padding-inline:7px;gap:4px;font-size:14px}
-}
+dialog:has(.device){padding:18px;border-radius:20px;width:min(92vw,420px)}
+dialog:has(.device) .section{margin-bottom:14px}
+dialog:has(.device) h3{font-size:20px;letter-spacing:-.4px}
+dialog:has(.device) .square{flex:none}
+dialog .device{font-size:16px;min-height:54px;margin:10px 0 0;gap:12px}
+.device .icon:first-child{color:var(--accent)}
+.device .icon:last-child{margin-left:auto;color:var(--muted);width:17px}
+
+/* Confirmations and incoming links */
+dialog:has(.question-actions){width:min(94vw,460px)}
+dialog:has(.question-actions) .modal-head{margin-bottom:12px}
+dialog:has(.question-actions) .modal-head .square{flex:none}
+dialog:has(.question-actions) small{display:block;font-size:15px}
+.question-actions{gap:8px;align-items:stretch}
+.question-actions button{padding-inline:10px;overflow-wrap:anywhere}
+.question-actions #accept-share,.question-actions #read-share{flex:1.55}
+@media(max-width:380px){.question-actions button{font-size:15px;padding-inline:6px}}
