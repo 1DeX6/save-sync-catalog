@@ -469,3 +469,14 @@ dialog:has(#export-media){width:min(96vw,660px)}
 @container catalog-tools (max-width:48em){
  .shelf .tools:has([data-a="next-zip"]) .square::after{content:none}
 }
+
+/* Optional collection and playlist descriptions. */
+.collection-description{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;font-size:clamp(14px,1.3vw,16px)}
+.collection-description[hidden]{display:none}
+.description-editor{display:grid;gap:6px;min-width:0;margin-top:8px}
+.book-picker .description-editor{margin-top:0}
+.description-editor textarea{display:block;width:100%;font:inherit;color:var(--ink);resize:vertical;min-height:84px;max-height:40dvh}
+.description-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;font-size:15px;cursor:pointer}
+#show-description{appearance:none;display:flex;align-items:center;flex:none;width:42px;height:24px;padding:3px;margin:0;background:var(--muted);border-radius:16px;border:0}
+#show-description:before{content:'';background:var(--panel);width:18px;height:18px;border-radius:50%}
+#show-description:checked{background:var(--strong);justify-content:flex-end}
