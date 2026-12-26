@@ -83,7 +83,7 @@ function githubArchive(url:string){
 }
 const source=(url:string)=>githubArchive(url)?'GitHub':isMega(url)?'MEGA':isIA(url)?'Internet Archive':isYD(url)?t('Яндекс Диск','Yandex Disk'):t('Прямая ссылка','Direct link')
 
-type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File,sharedDescription?:string}
+type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:LocalSource,sharedDescription?:string}
 type DescriptionFields={description?:string,showDescription?:boolean}
 const descriptionLimit=1000
 function cleanDescription(value:unknown){
@@ -359,6 +359,59 @@ function zipName(url:string){
  const name=leaf(new URL(url).pathname)||'ZIP'
  try{return decodeURIComponent(name)}catch{return name}
 }
+type LocalSource=File|LocalFolder
+type FolderItem=Item & {file:File,size:number,crc?:number}
+class LocalFolder{
+ entries=new Map<string,FolderItem>()
+ private folded=new Map<string,FolderItem|null>()
+ size=0
+ lastModified=0
+ constructor(readonly name:string){}
+ add(p:string,file:File){
+  if(path(p)!==p||!p.startsWith(this.name+'/')||this.entries.has(p))fail(t('Некорректный путь: ','Invalid path: ')+p)
+  const item:FolderItem={type:'file',path:p,name:file.name,file,size:file.size}
+  this.entries.set(p,item);addPath(this.folded,norm(p),item)
+  this.size+=file.size;this.lastModified=Math.max(this.lastModified,file.lastModified)
+ }
+ lookup(p:string){return this.entries.get(p)??this.folded.get(norm(p))??undefined}
+ async response(p:string,signal:AbortSignal,max=Number.MAX_SAFE_INTEGER){
+  signal.throwIfAborted()
+  const item=this.lookup(p)
+  if(!item)throw Error(t('Не найден файл: ','Missing file: ')+p)
+  if(item.size>max)fail(t('Слишком большой файл: ','File too large: ')+p)
+  return new Response(item.file,{headers:{'Content-Length':String(item.size),'Content-Type':zipMime(item.name)}})
+ }
+}
+function selectedFolder(files:FileList){
+ const root=files[0]?.webkitRelativePath.split('/')[0]
+ if(!root)throw Error(t('Выберите непустую папку с играми','Choose a non-empty game folder'))
+ const source=new LocalFolder(root)
+ for(const file of files)source.add(file.webkitRelativePath,file)
+ return source
+}
+async function droppedFolder(root:FileSystemDirectoryEntry,signal:AbortSignal){
+ const source=new LocalFolder(root.name)
+ const queue=[root]
+ for(const dir of queue){
+  const reader=dir.createReader()
+  for(;;){
+   signal.throwIfAborted()
+   const batch=await new Promise<FileSystemEntry[]>((resolve,reject)=>reader.readEntries(resolve,reject))
+   if(!batch.length)break
+   for(let i=0;i<batch.length;i+=16){
+    signal.throwIfAborted()
+    await Promise.all(batch.slice(i,i+16).map(async entry=>{
+     if(entry.isDirectory)queue.push(entry as FileSystemDirectoryEntry)
+     else if(entry.isFile){
+      const file=await new Promise<File>((resolve,reject)=>(entry as FileSystemFileEntry).file(resolve,reject))
+      source.add(entry.fullPath.slice(1),file)
+     }
+    }))
+   }
+  }
+ }
+ return source
+}
 class Source {
  readonly unavailable=new Set<string>()
  readonly conflicts=new Set<string>()
@@ -419,9 +472,9 @@ class Source {
  extraMedia=new Map<string,{source:Source,path:string}>()
  aliases=new Map<string,string>()
  private folderItems=new Map<string,Item>()
- ia:boolean; yd:boolean; key:string; start=''; remote?:RemoteZip; private mediaUrls=new Map<string,Promise<string>>();private mediaCache=new Map<string,{url:string,size:number}>();private mediaBytes=0; lists=new Map<string,Promise<Item[]>>()
+ ia:boolean; yd:boolean; key:string; start=''; remote?:RemoteZip|LocalFolder; private mediaUrls=new Map<string,Promise<string>>();private mediaCache=new Map<string,{url:string,size:number}>();private mediaBytes=0; lists=new Map<string,Promise<Item[]>>()
  files=new Map<string,Item>(); links=new Map<string,{until:number,url:string}>()
- constructor(public url:string,public signal:AbortSignal,public zip='',private localFile?:File){
+ constructor(public url:string,public signal:AbortSignal,public zip='',private localFile?:LocalSource){
   if(localFile){this.ia=false;this.yd=false;this.key='';return}
   const u=new URL(url)
   if(u.protocol!=='https:'||u.username||u.password||u.port)fail(t('Нужна публичная HTTPS-ссылка','Use a public HTTPS link'))
@@ -488,6 +541,9 @@ class Source {
   if(this.remote)return
   if(this.localFile){
    this.zip=this.localFile.name
+   if(this.localFile instanceof LocalFolder){
+    this.remote=this.localFile;this.files=new Map(this.localFile.entries);return
+   }
    const zip=new RemoteZip(this.localFile.size,undefined,this.localFile)
    await zip.index(this.signal);this.remote=zip;this.files=zip.entries;return
   }
@@ -1849,14 +1905,14 @@ function bindFilters(){
  update()
 }
 
-type Pick=Candidate & {title:string,name:string,path:string,bytes?:number}
+type Pick=Candidate & {directory?:boolean,title:string,name:string,path:string,bytes?:number}
 type Playlist=DescriptionFields & {name:string,games:Pick[]}
 let lists=read<Playlist[]>('picks',[])
-const pickKey=(p:{url:string,xml:string,zip:string,bytes?:number,path:string})=>JSON.stringify([p.url,p.xml,p.zip,p.bytes,p.path])
+const pickKey=(p:{url:string,xml:string,zip:string,bytes?:number,path:string,directory?:boolean})=>JSON.stringify([p.url,p.xml,p.zip,p.bytes,p.path,!!p.directory])
 const playlistKeys=()=>new Set(lists.flatMap(l=>l.games.map(pickKey)))
 let pickedGames=playlistKeys()
 function inPlaylist(c:Candidate,g:Game){
- return pickedGames.has(pickKey({url:c.url,xml:c.xml,zip:c.zip,bytes:c.localFile?.size,path:g.path}))
+ return pickedGames.has(pickKey({url:c.url,xml:c.xml,zip:c.zip,bytes:c.localFile?.size,directory:c.localFile instanceof LocalFolder,path:g.path}))
 }
 function markPlaylist(title:HTMLElement,c:Candidate,g:Game){
  const mark=title.querySelector('.playlist-star')
@@ -1880,7 +1936,7 @@ function updatePlaylistMarks(){
   if(g&&title)markPlaylist(title,cat.c,g)
  }
 }
-const localArchives=new Map<string,File>()
+const localArchives=new Map<string,LocalSource>()
 const listTitle=()=>t('Мои подборки','My playlists')
 const addTitle=()=>t('В подборку','Add to playlist')
 function listWarning(text:string){
@@ -1909,11 +1965,11 @@ function listTiles(){
 function toPick(c:Catalog,g:Game):Pick{
  const {url,xml,zip,remoteZip,localFile}=c.c
  if(localFile){
-  const key=JSON.stringify([zip,localFile.size])
+  const key=JSON.stringify([zip,localFile.size,localFile instanceof LocalFolder])
   if(!localArchives.has(key)&&localArchives.size>=6)localArchives.delete(localArchives.keys().next().value!)
   localArchives.set(key,localFile)
  }
- return {url,xml,zip,remoteZip:!!remoteZip,bytes:localFile?.size,title:c.title,name:g.name,path:g.path}
+ return {url,xml,zip,remoteZip:!!remoteZip,bytes:localFile?.size,directory:localFile instanceof LocalFolder||undefined,title:c.title,name:g.name,path:g.path}
 }
 function nameBusy(name:string,except=-1){
  if(lists.some((l,i)=>i!==except&&norm(l.name)===norm(name))){
@@ -1956,8 +2012,17 @@ function pickDialog(items:Pick[],single?:Game){
   if(persistLists(next)){back();say(t('Подборки сохранены','Playlists saved'))}
  }
 }
-const archiveKey=(g:Pick)=>JSON.stringify([g.zip,g.bytes])
-const sourceKey=(g:Pick)=>JSON.stringify([g.url,g.xml,g.zip,g.bytes])
+const archiveKey=(g:Pick)=>JSON.stringify([g.zip,g.bytes,!!g.directory])
+const sourceKey=(g:Pick)=>JSON.stringify([g.url,g.xml,g.zip,g.bytes,!!g.directory])
+const originalLabel=(g:Pick)=>g.directory?t('Исходная папка','Original folder'):t('Исходный ZIP','Original ZIP')
+const localPickerAttr=(g:Pick)=>g.directory?'webkitdirectory multiple':'accept=".zip"'
+function originalSource(input:HTMLInputElement,g:Pick){
+ try{
+  if(!input.files?.length)return
+  const source=g.directory?selectedFolder(input.files):input.files[0]
+  if(source.name===g.zip&&source.size===g.bytes)return source
+ }catch{}
+}
 const sourceTitle=(g:Pick)=>findSaved(g)?.title||g.title||g.zip
 type Shelf={index:number,signal:AbortSignal,cache:Map<string,Promise<Catalog>>,items:Pick[],limit:number,active?:Pick,cat?:Catalog,dirty?:boolean}
 let shelf:Shelf|undefined
@@ -1971,7 +2036,7 @@ function loadSource(page:Shelf,g:Pick){
 }
 async function readPickSource(g:Pick,signal:AbortSignal){
  const localFile=g.url?undefined:localArchives.get(archiveKey(g))
- if(!g.url&&!localFile)fail(t('Выберите исходный ZIP','Choose the original ZIP'))
+ if(!g.url&&!localFile)fail(originalLabel(g))
  const c:Candidate={url:g.url,xml:g.xml,zip:g.zip,remoteZip:g.remoteZip,localFile}
  const s=new Source(c.url,signal,c.zip,localFile)
  await s.loadKnown(c)
@@ -2019,12 +2084,11 @@ async function shelfCover(img:HTMLImageElement,page:Shelf){
 async function openPick(g:Pick){
  const page=shelf!
  if(!g.url&&!localArchives.has(archiveKey(g))){
-  popup(t('Выберите исходный ZIP','Choose the original ZIP'),'<p>'+h(g.zip)+'</p><input type="file" accept=".zip" id="pick-file" class="full">')
+  popup(originalLabel(g),'<p>'+h(g.zip)+'</p><input type="file" '+localPickerAttr(g)+' id="pick-file" class="full">')
   const input=el<HTMLInputElement>('#pick-file')
   input.onchange=()=>{
-   const f=input.files?.[0]
-   if(!f)return
-   if(f.name!==g.zip||f.size!==g.bytes){input.value='';listWarning(t('Имя или размер ZIP не совпадает','ZIP name or size does not match'));return}
+   const f=originalSource(input,g)
+   if(!f){input.value='';listWarning(t('Имя или размер источника не совпадает','Source name or size does not match'));return}
    page.cache.delete(sourceKey(g));localArchives.set(archiveKey(g),f)
    drawShelf(true);void openPick(g)
   }
@@ -2054,7 +2118,7 @@ function nextZipDialog(l:Playlist){
  popup('NextUI · '+l.name,
   '<p>'+count(l.games.length)+' · '+t('В ZIP войдёт вся подборка. Укажите названия папок систем внутри Roms на карте памяти. Список игр появится в Collections.','The ZIP includes the entire playlist. Enter your system folder names under Roms on the SD card. The game list goes in Collections.')+'</p>'+
   '<form class="book-picker" id="next-folders">'+[...sources.values()].map(g=>'<label>'+h(sourceTitle(g))+'<input class="full" type="text" required value="'+h(nextFolder(g.xml)||sourceTitle(g))+'"></label>').join('')+
-  [...missing.values()].map(g=>'<label>'+t('Исходный ZIP','Original ZIP')+' · '+h(g.zip)+'<input type="file" class="full" required accept=".zip"></label>').join('')+
+  [...missing.values()].map(g=>'<label>'+originalLabel(g)+' · '+h(g.zip)+'<input type="file" class="full" required '+localPickerAttr(g)+'></label>').join('')+
   '<label class="book-row"><input type="checkbox" checked id="next-art">'+t('Добавить обложки','Include covers')+'</label>'+
   '<button class="primary">'+icon('download')+t('Скачать ZIP','Download ZIP')+'</button></form>')
  const form=el<HTMLFormElement>('#next-folders')
@@ -2069,8 +2133,8 @@ function nextZipDialog(l:Playlist){
   }
   const inputs=form.querySelectorAll<HTMLInputElement>('input[type=file]')
   for(const [i,[key,g]] of [...missing].entries()){
-   const file=inputs[i].files?.[0]
-   if(!file||file.name!==g.zip||file.size!==g.bytes){listWarning(t('Проверьте исходный ZIP — ','Check the original ZIP — ')+g.zip);return}
+   const file=originalSource(inputs[i],g)
+   if(!file){listWarning(originalLabel(g)+' · '+g.zip);return}
    localArchives.set(key,file)
   }
   void nextZip(l,dirs,el<HTMLInputElement>('#next-art').checked)
@@ -2298,7 +2362,7 @@ function morePicks(n=45){
   const i=page.limit,g=page.items[i],row=document.createElement('article')
   const local=!g.url&&!localArchives.has(archiveKey(g))
   row.className='game'
-  row.innerHTML='<button class="card" data-a="open-pick:'+i+'">'+artStart(g.path)+icon(local?'folder-open':'gamepad-2')+(local?'':'<img alt="" data-pick="'+i+'">')+'</span><span class="caption"><b>'+h(g.name)+'</b><small class="pick-meta"><span>'+h(sourceTitle(g))+(local?' · ZIP':'')+'</span></small></span></button>'+btn('unpick:'+i,'x',t('Убрать из подборки','Remove from playlist')+' · '+g.name)
+  row.innerHTML='<button class="card" data-a="open-pick:'+i+'">'+artStart(g.path)+icon(local?'folder-open':'gamepad-2')+(local?'':'<img alt="" data-pick="'+i+'">')+'</span><span class="caption"><b>'+h(g.name)+'</b><small class="pick-meta"><span>'+h(sourceTitle(g))+(local?' · '+(g.directory?t('Папка','Folder'):'ZIP'):'')+'</span></small></span></button>'+btn('unpick:'+i,'x',t('Убрать из подборки','Remove from playlist')+' · '+g.name)
   host.append(row)
   const img=row.querySelector('img')
   if(img)observer.observe(img)
@@ -2319,7 +2383,7 @@ function importLists(data:any):Playlist[]{
     const src=new Source(url,new AbortController().signal,zip)
     if(!src.ia&&!src.yd&&!remoteZip||src.ia&&remoteZip)throw Error()
    }else if(!zip||!Number.isSafeInteger(bytes)||!bytes||bytes<0||remoteZip)throw Error()
-   return {url,zip,xml,bytes,title,name,path:p,remoteZip}
+   return {url,zip,xml,bytes,title,name,path:p,remoteZip,directory:!url&&g.directory===true||undefined}
   })}
  })
 }
@@ -2533,7 +2597,7 @@ function shareDialog(c?:Candidate & {title?:string},g?:Game,l?:Playlist){
  d.innerHTML=`<div class="section"><h3 id="share-heading">${shareLabel()}</h3><button class="square" aria-label="${t('Закрыть','Close')}">${icon('x')}</button></div>
  <p>${h(l?.name||g?.name||c?.title||cur?.title)}</p>
  <div class="book-picker">
- ${local?`<small>${t('Для локальных игр получателю понадобится тот же ZIP. Передайте подборку файлом.','Local games require the same ZIP. Send the playlist file.')}</small>`:''}
+ ${local?`<small>${t('Для локальных игр получателю понадобится исходная папка или ZIP. Передайте подборку файлом.','Local games require the original folder or ZIP. Send the playlist file.')}</small>`:''}
  <div id="share-output" ${link?'':'hidden'}>
  <small>${l?t('По ссылке откроется подборка игр.','The link opens the playlist.'):
   g?t('По ссылке откроется карточка игры.','The link opens the game details.'):
@@ -2680,7 +2744,10 @@ function home(){
  <form id="open"><label class="input">${icon('link-2')}<input autocomplete="off" type="url" required id="url" aria-label="URL" placeholder="${t('Публичная ссылка','Public link')}">${btn('paste','clipboard',t('Вставить','Paste'))}</label>
  <button class="primary">${t('Открыть','Open')} ${icon('arrow-right')}</button></form>
  <div class="local-zip">
- <button type="button" class="local-picker" data-a="local-zip">${icon('folder-open')}${t('Открыть ZIP с устройства','Open ZIP from device')}</button>
+ <div class="local-actions" role="group" aria-label="${t('Открыть с устройства','Open from device')}">
+ <button type="button" class="local-picker" data-a="local-folder">${icon('folder-open')}${t('Открыть папку','Open folder')}</button>
+ <button type="button" class="local-picker" data-a="local-zip">${icon('file-text')}${t('Открыть ZIP','Open ZIP')}</button></div>
+ <input id="local-folder" type="file" webkitdirectory multiple hidden>
  <input id="local-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
  </div></section>
  <div class="section"><h3>${icon('star')} ${t('Мои сборники','My collections')}</h3><div class="book-tools">${saved.length?btn('find-books','search',t('Поиск по сборникам','Search collections')):''}${btn('backup','library-big',t('Перенос закладок и подборок','Transfer bookmarks and playlists'))}${saved.length?btn('watch','refresh-cw',t('Проверить все сборники','Check all collections')):''}</div></div>
@@ -2698,6 +2765,13 @@ function home(){
   if(url.startsWith(prefix))receiveLink(url.slice(prefix.length))
   else void openURL(url)
  }
+ const directory=el<HTMLInputElement>('#local-folder')
+ if(!('webkitdirectory' in directory))el('[data-a="local-folder"]').remove()
+ directory.onchange=()=>{
+  try{if(directory.files?.length)void openURL('',undefined,selectedFolder(directory.files))}
+  catch(e){errorPopup(e)}
+  finally{directory.value=''}
+ }
  const chooser=el<HTMLInputElement>('#local-zip')
  chooser.onchange=()=>{
   const file=chooser.files?.[0];chooser.value=''
@@ -2714,13 +2788,24 @@ function home(){
  drop.ondragleave=e=>{
   if(!(e.relatedTarget instanceof Node)||!drop.contains(e.relatedTarget))drop.classList.remove('file-drag')
  }
- drop.ondrop=e=>{
+ drop.ondrop=async e=>{
   drop.classList.remove('file-drag')
   if(!isFileDrag(e))return
   e.preventDefault()
+  const items=Array.from(e.dataTransfer?.items||[]).filter(item=>item.kind==='file')
   const files=e.dataTransfer?.files
+  if(items.length>1){errorPopup(Error(t('Перетащите одну папку или один ZIP','Drop one folder or ZIP')));return}
+  const entry=items[0]?.webkitGetAsEntry?.()
+  if(entry?.isDirectory){
+   const sig=busy(t('Читаем папку…','Reading folder…'))
+   try{
+    const source=await droppedFolder(entry as FileSystemDirectoryEntry,sig)
+    if(!sig.aborted)void openURL('',undefined,source)
+   }catch(e){if(!sig.aborted)errorPopup(e)}
+   return
+  }
   if(files?.length===1)void openURL('',undefined,files[0])
-  else if(files?.length)errorPopup(Error(t('Выберите один ZIP-архив','Choose one ZIP archive')))
+  else errorPopup(Error(t('Выберите одну папку или ZIP','Choose one folder or ZIP')))
  }
  scrollTo(0,returning?homeY:0)
 }
@@ -2765,10 +2850,10 @@ function errorPopup(e:unknown){
  popup(t('Не удалось выполнить операцию','Operation failed'),`<p>${h(errorText(e))}</p><button data-a="close">OK</button>`)}
 async function openURL(url:string,known?:Candidate,localFile=known?.localFile,focusPath?:string,token?:string,indexed?:Source,menu?:YdMenu,autoList=false){
  choices=[];choiceSource=undefined
- const sig=busy(localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
+ const sig=busy(localFile instanceof LocalFolder?t('Читаем папку…','Reading folder…'):localFile?t('Читаем ZIP с устройства','Reading ZIP from device'):t('Открываем сборник','Opening collection'))
  try{
   if(localFile){
-   if(!/\.zip$/i.test(localFile.name))fail(t('Выберите ZIP-архив','Choose a ZIP archive'))
+   if(!(localFile instanceof LocalFolder)&&!/^.*\.zip$/i.test(localFile.name))fail(t('Выберите ZIP-архив','Choose a ZIP archive'))
   }else if(!/^https:\/\//i.test(url))fail(t('Вставьте публичную HTTPS-ссылку','Paste a public HTTPS link'))
   const s=new Source(url,sig,known?.zip,localFile)
   s.ydMenu=menu||indexed?.ydMenu
@@ -2959,7 +3044,7 @@ function catalog(){
  const canSwitch=cur.s.ydMenu||(cur.s.remoteLists?.length||0)>1?true:cur.s.github?cur.s.githubChoices().length>1:mediaOnly(c)&&cur.s.remote&&cur.s.systems().size>1
  const hint=folderMedia(c)?t('Поиск по системам','Search systems'):t('Поиск по играм','Search games')
  app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?systemsButton():''}</div>
- <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
+ <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${c.localFile instanceof LocalFolder?t('Папка с устройства','Local folder'):local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${local?'':shareButton('book')}${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
  ${descriptionLine(collectionDescription(c))}
  ${cur.s.incomplete?`<p role="status" class="index-warning">${h(cur.s.warning())} ${t('Показана только часть сборника. Повторите обновление позже.','Only part of this collection is shown. Try refreshing later.')}</p>`:''}
@@ -4047,13 +4132,14 @@ document.onclick=async e=>{
   case 'lang':ru=!ru;write('ru',ru);saved.forEach(s=>syncWatch(s));if(shelf){const i=shelf.index,y=homeY;viewList(i,true);homeY=y}else if(c)catalog();else{const u=el<HTMLInputElement>('#url').value;home();el<HTMLInputElement>('#url').value=u}break
   case 'paste':try{el<HTMLInputElement>('#url').value=await navigator.clipboard.readText()}catch{el('#url').focus();say(t('Вставьте ссылку вручную','Paste your link manually'))}break
   case 'close':cancel();break
+  case 'local-folder':el<HTMLInputElement>('#local-folder').click();break
   case 'local-zip':el<HTMLInputElement>('#local-zip').click();break
   case 'systems':
    if(c?.s.ydMenu)showYdMenu(c.s.ydMenu)
    else if(c?.s.remoteLists?.length)showChoices(c.s,c.s.remoteLists)
    else if(c?.s.github)showChoices(c.s,c.s.githubChoices())
    else if(c&&mediaOnly(c.c)&&c.s.remote){
-    showChoices(c.s,[...c.s.systems().keys()].map(base=>({url:c.c.url,xml:base+'@muos',zip:c.c.zip,localFile:c.c.localFile,remoteZip:true})))
+    showChoices(c.s,[...c.s.systems().keys()].map(base=>({url:c.c.url,xml:base+'@muos',zip:c.c.zip,localFile:c.c.localFile,remoteZip:!c.c.localFile})))
    }
    break
   case 'choose':{
