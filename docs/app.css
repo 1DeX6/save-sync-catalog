@@ -30,8 +30,8 @@ header,footer{margin:0 auto;width:min(94%,1660px);position:relative;z-index:2;ju
 header{height:82px;border-bottom:1px solid var(--line)}
 footer{margin-top:auto;border-top:1px solid var(--line);padding:16px 0 20px;color:var(--muted);font-size:15px}
 footer a,#options button{background:transparent;border-color:transparent}
-footer>span{min-width:0;flex:1}.footer-links{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-shrink:0;max-width:100%;flex-wrap:wrap}.footer-links a{white-space:nowrap;min-width:0}
-@media(max-width:820px){footer{flex-direction:column;align-items:flex-start;gap:8px}.footer-links{justify-content:flex-start}}
+footer>span{min-width:0;flex:1}.footer-links{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-shrink:0;max-width:100%;flex-wrap:wrap}footer .footer-links a{white-space:nowrap;min-width:0;flex:0 0 auto;padding-inline-end:0}
+@media(max-width:820px){footer{flex-direction:column;align-items:flex-start;gap:8px}.footer-links{align-self:flex-end}}
 .saved .square{background:var(--chip)}
 .input .square{color:var(--ink);margin-block:4px}
 @media(hover:hover) and (pointer:fine){footer a:hover,#options button:hover,.tools button:hover,.back:hover,.saved button:hover{color:var(--accent)}}
