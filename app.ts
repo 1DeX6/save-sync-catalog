@@ -83,11 +83,42 @@ function githubArchive(url:string){
 }
 const source=(url:string)=>githubArchive(url)?'GitHub':isMega(url)?'MEGA':isIA(url)?'Internet Archive':isYD(url)?t('Яндекс Диск','Yandex Disk'):t('Прямая ссылка','Direct link')
 
-type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File}
+type Candidate={url:string,xml:string,zip:string,remoteZip?:boolean,localFile?:File,sharedDescription?:string}
+type DescriptionFields={description?:string,showDescription?:boolean}
+const descriptionLimit=1000
+function cleanDescription(value:unknown){
+ return typeof value==='string'?value.replace(/\r\n?/g,'\n').trim().slice(0,descriptionLimit):''
+}
+function descriptionFields(value:DescriptionFields):DescriptionFields{
+ return {description:cleanDescription(value.description),showDescription:value.showDescription!==false}
+}
+function publicDescription(value:DescriptionFields){
+ return value.showDescription===false?'':cleanDescription(value.description)
+}
+function shareDescription(value:DescriptionFields):DescriptionFields{
+ const description=publicDescription(value)
+ return description?{description,showDescription:true}:{}
+}
+function descriptionEditor(value:DescriptionFields={}){
+ return `<div class="description-editor"><label for="description-input">${t('Описание (необязательно)','Description (optional)')}</label>
+ <textarea id="description-input" class="full" rows="3" maxlength="${descriptionLimit}">${h(cleanDescription(value.description))}</textarea>
+ <label class="description-toggle" for="show-description">${t('Показывать описание на странице','Show description on the page')}<input type="checkbox" role="switch" id="show-description" ${value.showDescription!==false?'checked':''}></label></div>`
+}
+function readDescriptionEditor():DescriptionFields{
+ return {description:cleanDescription(el<HTMLTextAreaElement>('#description-input').value),showDescription:el<HTMLInputElement>('#show-description').checked}
+}
+function descriptionLine(value:DescriptionFields){
+ const description=publicDescription(value)
+ return `<p class="collection-description" ${description?'':'hidden'}>${h(description)}</p>`
+}
+function updateDescriptionLine(value:DescriptionFields){
+ const line=el('.collection-description')
+ if(line){line.textContent=publicDescription(value);line.hidden=!line.textContent}
+}
 type Item={fileCount?:number,member?:string,archiveZip?:string,name:string,path:string,type:string,size?:number,md5?:string}
 type YdMenu={key:string,items:Item[]}
 type Game={description?:string,sourcePath?:string,parts?:Map<string,number>,signature?:number,size?:number,name:string,path:string,genre:string,year:string,players:string,cover:string,node:Element,mark:string}
-type Saved=Candidate & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
+type Saved=Candidate & DescriptionFields & {title:string,count:number,stamp:number,changes:number,added?:number,removed?:number,days?:number,notify?:boolean,token?:string,revision?:string}
 // Older bookmarks included removed paths in the total. Convert once per stored record.
 function normalizeCounts(book:Saved){
  if(book.removed!==undefined){
@@ -1197,6 +1228,9 @@ function mediaRows(s:Source,base:string):FileRow[]{
  })
 }
 function startCatalog(){
+function collectionDescription(c:Candidate):DescriptionFields{
+ return findSaved(c)??{description:c.sharedDescription}
+}
 function mediaDownload(games:Game[]){
  const options=[['boxart',t('Обложки','Covers')],['screenshot',t('Превью','Previews')],['description',t('Описания','Descriptions')]]
  popup(t('Скачать медиа muOS','Download muOS media'),`<div class="export-fields">${options.filter(([key])=>games.some(g=>key==='description'?g.description:mediaPath(g.node,key))).map(([key,title])=>`<label><input type="checkbox" name="media" value="${key}" checked> ${title}</label>`).join('')}</div>
@@ -1705,7 +1739,7 @@ function chooseBookmarks(books:Saved[],importing:boolean){
   if(!selected.length)return
   try{
    if(!importing){
-    const records=selected.map(({url,title,zip,xml,days,remoteZip})=>({url,title,zip,xml,days:days||0,remoteZip:!!remoteZip}))
+    const records=selected.map(book=>{const {url,title,zip,xml,days,remoteZip}=book;return {url,title,zip,xml,days:days||0,remoteZip:!!remoteZip,...descriptionFields(book)}})
     const blob=new Blob([JSON.stringify({format:'ssc-bookmarks-1',books:records},null,2)],{type:'application/json'})
     if(records.length>1000||blob.size>2*MiB){
      note.textContent=t('Слишком большой файл. Выберите меньше закладок.','File too large. Select fewer bookmarks.')
@@ -1728,7 +1762,7 @@ function chooseBookmarks(books:Saved[],importing:boolean){
  }
 }
 function backup(){
- popup(t('Закладки и подборки','Bookmarks and playlists'),'<p>'+t('Импорт принимает файлы закладок и подборок. ','Import accepts bookmark and playlist files. ')+t('Выберите сборники для переноса. Ссылки, названия и интервалы проверок сохранятся.','Choose collections to transfer with their links, titles and check intervals.')+'</p>'+
+ popup(t('Закладки и подборки','Bookmarks and playlists'),'<p>'+t('Импорт принимает файлы закладок и подборок. ','Import accepts bookmark and playlist files. ')+t('Выберите сборники для переноса. Ссылки, названия, описания (в том числе скрытые) и интервалы проверок сохранятся.','Choose collections to transfer with their links, titles, descriptions (including hidden ones) and check intervals.')+'</p>'+
  '<div class="actions"><button id="load-books">'+icon('folder-open')+t('Импорт','Import')+'</button><button id="send-books" class="primary">'+icon('download')+t('Экспорт','Export')+'</button></div><input hidden type="file" id="json-books" accept=".json,application/json"><small id="backup-note"></small>')
  const output=el<HTMLButtonElement>('#send-books'),input=el<HTMLInputElement>('#json-books'),note=el('#backup-note')
  output.disabled=!saved.length
@@ -1755,7 +1789,7 @@ function backup(){
      (zip&&path(zip)!==zip)||![0,1,7,30].includes(days)||typeof remoteZip!=='boolean')throw Error()
     const source=new Source(url,new AbortController().signal,zip)
     if((!source.yd&&!source.ia&&!remoteZip)||source.ia&&remoteZip)throw Error()
-    const book:Saved={url,xml,zip,title:title.trim(),days,remoteZip,stamp:0,changes:0,count:0,notify:false}
+    const book:Saved={url,xml,zip,title:title.trim(),days,remoteZip,stamp:0,changes:0,count:0,notify:false,...descriptionFields(row)}
     incoming.push(book)
    }
    if(!incoming.length){note.textContent=t('В файле нет закладок','No bookmarks in this file');return}
@@ -1816,7 +1850,7 @@ function bindFilters(){
 }
 
 type Pick=Candidate & {title:string,name:string,path:string,bytes?:number}
-type Playlist={name:string,games:Pick[]}
+type Playlist=DescriptionFields & {name:string,games:Pick[]}
 let lists=read<Playlist[]>('picks',[])
 const pickKey=(p:{url:string,xml:string,zip:string,bytes?:number,path:string})=>JSON.stringify([p.url,p.xml,p.zip,p.bytes,p.path])
 const playlistKeys=()=>new Set(lists.flatMap(l=>l.games.map(pickKey)))
@@ -1902,6 +1936,7 @@ function pickDialog(items:Pick[],single?:Game){
  popup(items.length?addTitle():create,'<form id="pick-form" class="book-picker">'+
  (items.length?'<strong>'+h(single?.name||count(items.length))+'</strong>'+(rows.length?'<div id="book-list">'+rows.join('')+'</div>':''):'')+
  '<label>'+(items.length?create:t('Название','Name'))+'<input id="pick-name" maxlength="80" class="full" placeholder="'+t('Например: Любимые игры, Хочу пройти, Для двоих, Игры детства','For example: Favorites, Play later, Two-player, Childhood games')+'"></label>'+
+ descriptionEditor()+
  '<div class="actions"><button type="button" id="pick-back">'+t('Отмена','Cancel')+'</button><button class="primary">'+t('Сохранить','Save')+'</button></div></form>')
  const boxes=[...modal.querySelectorAll<HTMLInputElement>('#book-list input')]
  for(const box of boxes)box.indeterminate=box.hasAttribute('data-mixed')
@@ -1915,9 +1950,9 @@ function pickDialog(items:Pick[],single?:Game){
   const next=lists.map((l,i)=>{
    const box=boxes[i]
    if(!box||box.indeterminate)return l
-   return {name:l.name,games:box.checked?mergeGames(l.games,items):l.games.filter(g=>!keys.has(pickKey(g)))}
+   return {...l,games:box.checked?mergeGames(l.games,items):l.games.filter(g=>!keys.has(pickKey(g)))}
   })
-  if(name)next.push({name,games:items})
+  if(name)next.push({name,games:items,...readDescriptionEditor()})
   if(persistLists(next)){back();say(t('Подборки сохранены','Playlists saved'))}
  }
 }
@@ -2186,12 +2221,12 @@ async function nextCollections(cat:Catalog){
 
 function editPlaylist(i:number){
  const l=lists[i]
- popup(t('Настройки подборки','Playlist settings'),'<form class="book-picker" id="rename-list"><label>'+t('Название','Name')+'<input class="full" maxlength="80" required value="'+h(l.name)+'"></label><small>'+count(l.games.length)+'</small><div class="actions"><button type="button" id="remove-list">'+icon('trash-2')+t('Удалить','Delete')+'</button><button class="primary">'+t('Сохранить','Save')+'</button></div></form>')
+ popup(t('Настройки подборки','Playlist settings'),'<form class="book-picker" id="rename-list"><label>'+t('Название','Name')+'<input class="full" maxlength="80" required value="'+h(l.name)+'"></label>'+descriptionEditor(l)+'<small>'+count(l.games.length)+'</small><div class="actions"><button type="button" id="remove-list">'+icon('trash-2')+t('Удалить','Delete')+'</button><button class="primary">'+t('Сохранить','Save')+'</button></div></form>')
  el('#rename-list').onsubmit=e=>{
   e.preventDefault()
   const name=el<HTMLInputElement>('#rename-list input').value.trim()
-  if(name&&!nameBusy(name,i)&&persistLists(lists.map(x=>x===l?{name,games:l.games}:x))){
-   cancel();if(shelf)el('.heading h2').textContent=name
+  if(name&&!nameBusy(name,i)&&persistLists(lists.map(x=>x===l?{...l,name,...readDescriptionEditor()}:x))){
+   cancel();if(shelf){el('.heading h2').textContent=name;updateDescriptionLine(lists[shelf.index])}
   }
  }
  el('#remove-list').onclick=()=>{
@@ -2213,7 +2248,7 @@ function viewList(i:number,redraw=false){
  if(!redraw)history.pushState({playlist:true},'')
  chrome();app.className='container catalog shelf';document.body.classList.add('inCatalog')
  app.innerHTML='<button class="back" data-a="back">'+icon('arrow-left')+listTitle()+'</button>'+
- '<div class="heading"><h2>'+h(lists[i].name)+'</h2><span></span><div class="tools">'+(lists[i].games.length?btn('next-zip','download',t('Скачать для NextUI','Download for NextUI'))+shareButton('list'):'')+btn('reload-list','refresh-cw',t('Обновить','Refresh'))+btn('edit-list:'+i,'settings-2',t('Редактировать','Edit'))+'</div></div>'+
+ '<div class="heading"><h2>'+h(lists[i].name)+'</h2><span></span><div class="tools">'+(lists[i].games.length?btn('next-zip','download',t('Скачать для NextUI','Download for NextUI'))+shareButton('list'):'')+btn('reload-list','refresh-cw',t('Обновить','Refresh'))+btn('edit-list:'+i,'settings-2',t('Редактировать','Edit'))+'</div></div>'+descriptionLine(lists[i])+
  '<div class="filters"><div class="input">'+icon('search')+'<input type="search" id="q" placeholder="'+t('Поиск по играм','Search games')+'"></div>'+
  '<select id="origin" aria-label="'+t('Сборник','Collection')+'"></select>'+
  '<select id="sort" aria-label="'+t('Сортировка','Sort')+'"><option value="orig">'+t('По порядку','Date added')+'</option><option value="name">'+t('По названию','Name')+'</option></select>'+
@@ -2272,9 +2307,10 @@ function morePicks(n=45){
 }
 function importLists(data:any):Playlist[]{
  if(!Array.isArray(data)||!data.length)throw Error()
- return data.map(({name,games}:Playlist)=>{
+ return data.map((record:Playlist)=>{
+  const {name,games}=record
   if(typeof name!=='string'||!name.trim()||name.length>80||!Array.isArray(games))throw Error()
-  return {name:name.trim(),games:games.map(g=>{
+  return {name:name.trim(),...descriptionFields(record),games:games.map(g=>{
    const {url,zip,xml,bytes,title,name,path:p,remoteZip}=g
    if(![url,zip,xml,title,name,p].every(s=>typeof s==='string'&&s.length<=8192)||!p||path(p)!==p||!validListRef(xml,remoteZip===true,!url)||(zip&&path(zip)!==zip)||typeof remoteZip!=='boolean')throw Error()
    if(url){
@@ -2374,7 +2410,7 @@ function readExternalLink(route:string,q:URLSearchParams){
   xml=(files==='.'?'':files+'/')+virtualList
  }
  if(token&&q.has('game'))throw Error()
- return {autoList:!q.has('list')&&xml==='gamelist.xml',url,xml:q.get('list')??xml,zip:q.get('zip')??zip,remoteZip:true,path:q.get('game')??undefined,token}
+ return {autoList:!q.has('list')&&xml==='gamelist.xml',url,xml:q.get('list')??xml,zip:q.get('zip')??zip,remoteZip:true,path:q.get('game')??undefined,token,description:cleanDescription(q.get('description'))}
 }
 function shortLink(c:Candidate,g?:Game){
  const q=new URLSearchParams()
@@ -2407,6 +2443,7 @@ function shortLink(c:Candidate,g?:Game){
   if(unique)route+='/game/'+token
   else q.set('game',g.path)
  }
+ if(!g){const description=publicDescription(collectionDescription(c));if(description)q.set('description',description)}
  const args=q.toString()
  return shareRoot()+route+(args?'?'+args:'')
 }
@@ -2436,7 +2473,7 @@ function readCatalogLink(route:string,q:URLSearchParams){
  const list=q.get('list')??'gamelist.xml'
  const xml=[...dirs.map(d=>decodeURIComponent(d)),list].join('/')
  if(token&&q.has('game'))throw Error()
- return {autoList:!q.has('list'),url,xml,zip:file||q.get('zip')||'',remoteZip:!!file||q.get('remote')==='1',path:q.get('game')??undefined,token}
+ return {autoList:!q.has('list'),url,xml,zip:file||q.get('zip')||'',remoteZip:!!file||q.get('remote')==='1',path:q.get('game')??undefined,token,description:cleanDescription(q.get('description'))}
 }
 function decodeShare(raw:string){
  if(raw.startsWith('ssc1='))return JSON.parse(decodeURIComponent(raw.slice(5)))
@@ -2483,7 +2520,7 @@ function shareDialog(c?:Candidate & {title?:string},g?:Game,l?:Playlist){
  const d=document.createElement('dialog')
  d.setAttribute('aria-labelledby','share-heading')
  const local=l?.games.some(p=>!p.url)
- const packet=l?{format:'ssc-playlists-1',lists:[l]}:undefined
+ const packet=l?{format:'ssc-playlists-1',lists:[{name:l.name,games:l.games,...shareDescription(l)}]}:undefined
  const file=packet?new Blob([JSON.stringify(packet)],{type:'application/json'}):undefined
  let link=''
  if(c)link=shortLink(c,g)
@@ -2549,7 +2586,7 @@ function receiveLists(packet:any){
   for(let n=2;lists.some(item=>norm(item.name)===norm(name));n++){
    const suffix=' ('+n+')';name=l.name.slice(0,80-suffix.length)+suffix
   }
-  if(persistLists([...lists,{name,games:mergeGames([],l.games)}])){cancel();viewList(lists.length-1)}
+  if(persistLists([...lists,{name,games:mergeGames([],l.games),...shareDescription(l)}])){cancel();viewList(lists.length-1)}
  }
 }
 async function publishedList(url:string){
@@ -2597,7 +2634,7 @@ function receiveLink(raw:string){
   const {url,xml,zip,remoteZip,path:p}=data
   if(!url||p!==undefined&&(!p||typeof p!=='string'))throw Error()
   importLists([{name:'link',games:[{url,xml,zip,remoteZip,path:p??'index',title:'',name:''}]}])
-  const open=()=>void openURL(url,{url,xml,zip,remoteZip},undefined,p,raw.startsWith('ssc1=')?undefined:data.token,undefined,undefined,data.autoList===true)
+  const open=()=>void openURL(url,{url,xml,zip,remoteZip,sharedDescription:cleanDescription(data.description)},undefined,p,raw.startsWith('ssc1=')?undefined:data.token,undefined,undefined,data.autoList===true)
   if(isIA(url)||isYD(url))open()
   else{
    popup(t('Открыть внешний ZIP?','Open external ZIP?'),'<p>'+h(url)+'</p><button class="full primary" id="read-share">'+t('Открыть','Open')+'</button>')
@@ -2608,7 +2645,7 @@ function receiveLink(raw:string){
 
 function transferLists(data:Playlist[],incoming=false){
  const action=incoming?t('Импортировать','Import'):t('Экспортировать JSON','Export JSON')
- popup(incoming?listTitle():t('Экспорт подборок','Export playlists'),'<div class="book-picker"><small>'+ (incoming?t('Одноимённые подборки объединятся.','Matching playlists will be merged.'):t('В JSON сохранятся ссылки на сборники и пути к играм.','JSON includes collection URLs and game paths.'))+
+ popup(incoming?listTitle():t('Экспорт подборок','Export playlists'),'<div class="book-picker"><small>'+ (incoming?t('Одноимённые подборки объединятся.','Matching playlists will be merged.'):t('В JSON сохранятся описания (в том числе скрытые), ссылки на сборники и пути к играм.','JSON includes descriptions (including hidden ones), collection URLs and game paths.'))+
  '</small><div id="book-list">'+data.map(l=>'<label class="book-row"><input type="checkbox" checked><span>'+h(l.name)+'<small>'+count(l.games.length)+'</small></span></label>').join('')+'</div><button class="primary" id="commit-lists">'+action+'</button></div>')
  const boxes=[...modal.querySelectorAll<HTMLInputElement>('#book-list input')]
  const button=el<HTMLButtonElement>('#commit-lists')
@@ -2924,6 +2961,7 @@ function catalog(){
  app.innerHTML=`<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники','My collections')}</button>${canSwitch?systemsButton():''}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c,games.length)}</span><small class="provider">${icon(local?'folder-open':'cloud')}${local?t('ZIP с устройства','Local ZIP'):source(c.url)}</small>
  <div class="tools">${local?'':shareButton('book')}${btn('refresh','refresh-cw',t('Обновить','Refresh'))}${local?'':btn('save','bookmark',book?t('Редактировать','Edit bookmark'):t('Сохранить сборник','Save collection'),book?'active savedFlag':'')}</div></div>
+ ${descriptionLine(collectionDescription(c))}
  ${cur.s.incomplete?`<p role="status" class="index-warning">${h(cur.s.warning())} ${t('Показана только часть сборника. Повторите обновление позже.','Only part of this collection is shown. Try refreshing later.')}</p>`:''}
  ${news?`<div class="actions"><button data-a="new" class="${onlyNew?'active':''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button><button data-a="seen">${t('Сбросить отметки','Mark seen')}</button></div>`:''}
  <div class="filters game-filters">
@@ -3120,9 +3158,31 @@ function paintBookmarkCheck(s:Saved){
 const permission=()=> 'Notification' in window&&Notification.permission==='granted'
 let single:AbortController|undefined
 function bookmarkToken(){return Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')}
+function addBookmark(c:Catalog){
+ popup(t('Новая закладка','New bookmark'),`<form class="book-picker" id="add-bookmark"><label>${t('Название','Title')}<input class="full" id="new-bookmark-name" maxlength="80" required value="${h(c.title.slice(0,80))}"></label>
+ ${descriptionEditor(collectionDescription(c.c))}
+ <div class="actions"><button type="button" data-a="close">${t('Отмена','Cancel')}</button><button class="primary">${t('Сохранить','Save')}</button></div></form>`)
+ el('#add-bookmark').onsubmit=async e=>{
+  e.preventDefault()
+  const title=el<HTMLInputElement>('#new-bookmark-name').value.trim()
+  if(!title||cur!==c)return
+  const old=findSaved(c.c)
+  if(old){edit(saved.indexOf(old));return}
+  const {url,xml,zip,remoteZip}=c.c
+  const book:Saved={url,xml,zip,remoteZip,title,...readDescriptionEditor(),count:c.s.incomplete?0:c.games.length,stamp:c.s.incomplete?0:Date.now(),changes:0}
+  saved.push(book)
+  cancel()
+  if(c.s.incomplete)write('saved',saved)
+  else await snapshot(book,c.games)
+  if(cur!==c||!saved.includes(book))return
+  c.title=book.title
+  catalog();say(t('Добавлено в «Мои сборники»','Collection saved'))
+ }
+}
 function edit(i:number){
  editing=i;const s=saved[i]
  popup(t('Закладка','Bookmark'),`<label>${t('Название','Title')}<input class="full" id="rename" maxlength="80" value="${h(s.title)}"></label>
+ ${descriptionEditor(s)}
  <div class="watch-panel">
  <label>${t('Автоматическая проверка','Automatic checks')}<select id="days" class="full">
  ${[t('Отключено','Off'),t('Раз в сутки','Daily'),t('Раз в 7 дней','Every 7 days'),t('Раз в 30 дней','Every 30 days')].map((title,i)=>`<option value="${[0,1,7,30][i]}">${title}</option>`).join('')}</select></label>
@@ -3245,6 +3305,7 @@ function startWatch(){
   saved=next.map(v=>{const old=findSaved(v);return old?Object.assign(old,v):v})
   if(el('#rename')){editing=saved.indexOf(active);if(editing<0)cancel();else paintBookmarkCheck(saved[editing])}
   paintBooks()
+  if(cur)updateDescriptionLine(collectionDescription(cur.c))
  })
  const activate=()=>{if(!document.hidden){void autoCheck()}}
  document.addEventListener('visibilitychange',activate)
@@ -4022,12 +4083,7 @@ document.onclick=async e=>{
   case 'edit':edit(+arg);break
   case 'save':if(c&&!c.c.localFile){
    const old=findSaved(c.c);if(old){edit(saved.indexOf(old));break}
-   const book={...c.c,title:c.title,count:c.s.incomplete?0:c.games.length,stamp:c.s.incomplete?0:Date.now(),changes:0}
-   saved.push(book)
-   if(c.s.incomplete)write('saved',saved)
-   else await snapshot(book,c.games)
-   if(cur!==c||!saved.includes(book))break
-   catalog();say(t('Добавлено в «Мои сборники»','Collection saved'))
+   addBookmark(c)
   }break
   case 'rename':case 'delete':{
    const s=saved[editing]
@@ -4041,6 +4097,7 @@ document.onclick=async e=>{
     s.notify=!!s.days&&el<HTMLInputElement>('#notify').checked&&permission()
     if(s.days&&!s.token)s.token=bookmarkToken()
     s.title=el<HTMLInputElement>('#rename').value.trim()||s.title
+    Object.assign(s,readDescriptionEditor())
     if(c)c.title=s.title
     syncWatch(s)
    }
@@ -4053,6 +4110,7 @@ document.onclick=async e=>{
     // Keep the current view, scroll position and any pending input intact.
     const title=el(c?'.heading h2':`[data-a="saved:${editing}"] .book-title`)
     if(title&&title.textContent!==s.title)title.textContent=s.title
+    if(c)updateDescriptionLine(collectionDescription(c.c))
    }
    break}
   case 'seen':if(c&&!c.s.incomplete){const s=findSaved(c.c);if(s)snapshot(s,c.games,true);catalog()}break
