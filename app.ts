@@ -1541,7 +1541,7 @@ function chrome(animateSun=false){
    sun.classList.add('sun-rays-anim')
   }
  }
- el('footer').innerHTML=`<span>${t("Save Sync для Batocera, KNULLI и Recalbox: облачная синхронизация сохранений, копирование и загрузка ромов.", "Save Sync for Batocera, KNULLI and Recalbox: cloud save synchronization, ROM copying and downloads.")}</span><a href="https://github.com/1DeX6/save-sync" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub ${icon('external-link')}</a>`
+ el('footer').innerHTML=`<span>${t("Save Sync для Batocera, KNULLI и Recalbox: облачная синхронизация сохранений, копирование и загрузка ромов.", "Save Sync for Batocera, KNULLI and Recalbox: cloud save synchronization, ROM copying and downloads.")}</span><nav class="footer-links" aria-label="GitHub"><a href="https://github.com/1DeX6/save-sync" target="_blank" rel="noopener noreferrer">${icon('github')} Save Sync ${icon('external-link')}</a><a href="https://github.com/1DeX6/save-sync-catalog" target="_blank" rel="noopener noreferrer">${icon('github')} Save Sync Catalog ${icon('external-link')}</a></nav>`
 }
 async function indexed(s:Saved){
  const key=id(s)
@@ -2650,7 +2650,11 @@ function home(){
  <div class="saved" id="books">${tiles()}</div>
  ${saved.length?'':`<div class="empty"><span class="library">${icon('library-big')}</span><div><b>${t('Здесь будут ваши сборники','Your collections will appear here')}</b><p>${t('Откройте ссылку и нажмите на закладку в каталоге.','Open a link and use the bookmark in the catalog.')}</p></div></div>`}
  <section id="playlists">${listTiles()}</section>
- <details><summary>${t('Какие ссылки подойдут?','Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP, в том числе MEGA и архивы публичных веток и тегов GitHub. Архивы MUOS/info/catalogue можно открыть отдельно. Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный. ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает. Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.','Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link, including MEGA and public GitHub branch or tag archives. Open MUOS/info/catalogue archives directly. Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one. ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it. Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`
+ <details><summary>${t('Какие ссылки подойдут?','Which links work?')}</summary><p>${t('Подойдут публичная папка Яндекс Диска, сборник Internet Archive или ссылка на ZIP, в том числе MEGA и архивы публичных веток и тегов GitHub.','Open a public Yandex Disk folder, an Internet Archive item, or a ZIP link, including MEGA and public GitHub branch or tag archives.')}</p>
+ <p>${t('Архивы MUOS/info/catalogue можно открыть отдельно.','Open MUOS/info/catalogue archives directly.')}</p>
+ <p>${t('Если gamelist.xml нет, список составляется по именам ROM. Если списков несколько, можно выбрать нужный.','Without gamelist.xml, ROM filenames are used. If there are several lists, you can choose one.')}</p>
+ <p>${t('ZIP на Яндекс Диске и по прямой HTTPS-ссылке читается по частям, если хостинг это поддерживает.','ZIP files on Yandex Disk or at direct HTTPS links are read in parts if the host supports it.')}</p>
+ <p>${t('Закладки хранятся в этом браузере и позволяют отслеживать изменения в сборниках.','Bookmarks are saved in this browser and let you track changes to collections.')}</p></details>`
  el<HTMLFormElement>('#open').onsubmit=e=>{e.preventDefault()
   const url=el<HTMLInputElement>('#url').value.trim()
   const prefix=shareRoot()
