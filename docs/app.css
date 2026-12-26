@@ -485,3 +485,11 @@ dialog:has(#export-media){width:min(96vw,660px)}
 #show-description{appearance:none;display:flex;align-items:center;flex:none;width:42px;height:24px;padding:3px;margin:0;background:var(--muted);border-radius:16px;border:0}
 #show-description:before{content:'';background:var(--panel);width:18px;height:18px;border-radius:50%}
 #show-description:checked{background:var(--strong);justify-content:flex-end}
+
+.local-actions{display:inline-flex;max-width:100%;align-items:stretch}
+#app .local-actions .local-picker{gap:7px;line-height:1.25}
+#app .local-actions .local-picker:first-child:not(:last-child){border-start-end-radius:0;border-end-end-radius:0}
+#app .local-actions .local-picker+.local-picker{border-start-start-radius:0;border-end-start-radius:0;border-inline-start:0}
+@media(max-width:380px){
+ #app .local-actions .local-picker{padding-inline:7px;gap:4px;font-size:14px}
+}
