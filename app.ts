@@ -1869,7 +1869,8 @@ function persistLists(next:Playlist[]){
 }
 function listTiles(){
  return '<div class="section"><h3>'+icon('library-big')+listTitle()+'</h3>'+btn('create-list','plus',t('Создать подборку','New playlist'))+'</div>'+
- '<div class="saved">'+lists.map((l,i)=>'<article><button class="savedMain" data-a="playlist:'+i+'"><span class="system c'+i%4+'">'+icon('star')+'</span><span class="book-info"><b class="book-title">'+h(l.name)+'</b><small>'+count(l.games.length)+'</small></span></button>'+btn('edit-list:'+i,'settings-2',t('Редактировать','Edit playlist'))+'</article>').join('')+'</div>'
+ '<div class="saved">'+lists.map((l,i)=>'<article><button class="savedMain" data-a="playlist:'+i+'"><span class="system c'+i%4+'">'+icon('star')+'</span><span class="book-info"><b class="book-title">'+h(l.name)+'</b><small>'+count(l.games.length)+'</small></span></button>'+btn('edit-list:'+i,'settings-2',t('Редактировать','Edit playlist'))+'</article>').join('')+'</div>'+
+ (lists.length?'':`<div class="empty"><span class="library">${icon('star')}</span><div><b>${t('Здесь будут ваши подборки','Your playlists will appear here')}</b><p>${t('Создайте подборку и добавьте в неё любимые игры из сборников.','Create a playlist and add your favorite games from collections.')}</p></div></div>`)
 }
 function toPick(c:Catalog,g:Game):Pick{
  const {url,xml,zip,remoteZip,localFile}=c.c
@@ -1900,7 +1901,7 @@ function pickDialog(items:Pick[],single?:Game){
  const create=t('Новая подборка','New playlist')
  popup(items.length?addTitle():create,'<form id="pick-form" class="book-picker">'+
  (items.length?'<strong>'+h(single?.name||count(items.length))+'</strong>'+(rows.length?'<div id="book-list">'+rows.join('')+'</div>':''):'')+
- '<label>'+create+'<input id="pick-name" maxlength="80" class="full" placeholder="'+t('Например, Хочу пройти','For example, Play later')+'"></label>'+
+ '<label>'+(items.length?create:t('Название','Name'))+'<input id="pick-name" maxlength="80" class="full" placeholder="'+t('Например: Любимые игры, Хочу пройти, Для двоих, Игры детства','For example: Favorites, Play later, Two-player, Childhood games')+'"></label>'+
  '<div class="actions"><button type="button" id="pick-back">'+t('Отмена','Cancel')+'</button><button class="primary">'+t('Сохранить','Save')+'</button></div></form>')
  const boxes=[...modal.querySelectorAll<HTMLInputElement>('#book-list input')]
  for(const box of boxes)box.indeterminate=box.hasAttribute('data-mixed')
