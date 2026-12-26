@@ -126,9 +126,9 @@ function shareDescription(value) {
     return description ? { description, showDescription: true } : {};
 }
 function descriptionEditor(value = {}) {
-    return `<div class="description-editor"><label for="description-input">${t('Описание (необязательно)', 'Description (optional)')}</label>
- <textarea id="description-input" class="full" rows="3" maxlength="${descriptionLimit}">${h(cleanDescription(value.description))}</textarea>
- <label class="description-toggle" for="show-description">${t('Показывать описание на странице', 'Show description on the page')}<input type="checkbox" role="switch" id="show-description" ${value.showDescription !== false ? 'checked' : ''}></label></div>`;
+    return `<details class="description-editor"><summary>${t('Описание', 'Description')}${icon('chevron-right')}</summary>
+ <div class="description-fields"><textarea id="description-input" class="full" rows="2" maxlength="${descriptionLimit}" aria-label="${t('Описание (необязательно)', 'Description (optional)')}" placeholder="${t('Описание (необязательно)', 'Description (optional)')}">${h(cleanDescription(value.description))}</textarea>
+ <label class="description-toggle" for="show-description">${t('Показывать описание на странице', 'Show description on the page')}<input type="checkbox" role="switch" id="show-description" ${value.showDescription !== false ? 'checked' : ''}></label></div></details>`;
 }
 function readDescriptionEditor() {
     return { description: cleanDescription(el('#description-input').value), showDescription: el('#show-description').checked };
