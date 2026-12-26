@@ -207,7 +207,7 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
  .heading{gap:8px}.heading h2{max-width:100%}
  .filters{gap:7px}.filters select{font-size:13px;padding:7px}.views{gap:3px}
  #bar:not(:empty){gap:5px;padding:8px;bottom:calc(8px + env(safe-area-inset-bottom));font-size:13px}#app #bar button{padding:6px clamp(9px,calc(10vw - 24px),18px);gap:5px}
- footer a{padding:6px;gap:6px}.ss-dialog,dialog{padding:16px}.checks{font-size:14px}
+ footer a{padding:6px;gap:6px}.footer-links{width:100%;align-self:stretch;justify-content:center;gap:4px 12px}footer .footer-links a{padding-inline:6px}.ss-dialog,dialog{padding:16px}.checks{font-size:14px}
 }
 @media(max-width:650px){.grid{--tile-min:clamp(110px,240px - 20vw,144px)}}
 body:has(#bar:not(:empty)) #toast{bottom:calc(104px + env(safe-area-inset-bottom))}
