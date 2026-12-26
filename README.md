@@ -1,11 +1,11 @@
 <a name="top"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Создавайте собственные сборники ретроигр из публичных источников, делитесь подборками и отслеживайте обновления.</p>
+<p align="center">Создавайте собственные сборники ретроигр из локальных папок, ZIP-архивов и публичных источников, делитесь подборками и отслеживайте обновления.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/%D0%98%D1%81%D1%82%D0%BE%D1%87%D0%BD%D0%B8%D0%BA%D0%B8-%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81%20%D0%94%D0%B8%D1%81%D0%BA%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Источники: Яндекс Диск и Internet Archive, MEGA, GitHub">
-  <img src="https://img.shields.io/badge/ZIP-%D0%9E%D0%BD%D0%BB%D0%B0%D0%B9%D0%BD%20%7C%20%D0%A1%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%B0-orange?style=flat-square" alt="ZIP: по ссылке или с устройства">
+  <img src="https://img.shields.io/badge/%D0%A1%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%B0-%D0%9F%D0%B0%D0%BF%D0%BA%D0%B0%20%7C%20ZIP-orange?style=flat-square" alt="С устройства: папка или ZIP">
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 
 **Save Sync Catalog** — веб-сервис для создания собственной библиотеки ретроигр из готовых сборников.
 
-Откройте сборник по публичной ссылке или выберите ZIP-архив на устройстве. Отметьте нужные игры, выберите медиафайлы и укажите свою систему.
+Откройте сборник по публичной ссылке, из папки или ZIP-архива на устройстве. Отметьте нужные игры, выберите медиафайлы и укажите свою систему.
 
 **Сервис подготовит выбранные игры и медиафайлы с учётом особенностей вашей системы. Если система использует игровой список, сервис создаст его только для выбранных игр и укажет пути к ROM и медиафайлам.**
 
@@ -33,7 +33,7 @@
 
 В исходном сборнике `gamelist.xml` необязателен. Каталог работает в браузере на компьютере, телефоне и планшете без установки и регистрации.
 
-- **Сборник** — источник игр, например папка на Яндекс Диске или ZIP. Сохраните ссылку в закладках, чтобы следить за обновлениями.
+- **Сборник** — источник игр, например папка на устройстве, папка на Яндекс Диске или ZIP. Для онлайн-сборника сохраните ссылку в закладках, чтобы следить за обновлениями.
 - **Подборка** — ваш список игр из одного или нескольких сборников. Добавляйте игры звёздочкой и делитесь списком по ссылке или через JSON.
 
 Для синхронизации игровых сохранений между устройствами используйте [Save Sync](https://github.com/1DeX6/save-sync).
@@ -47,7 +47,7 @@
 <details>
 <summary>Главная, карточка игры и окно скачивания</summary>
 
-**Открытие сборника по ссылке или из ZIP**
+**Открытие сборника**
 
 ![Главная страница в светлой теме с полем ссылки и кнопкой открытия ZIP](screenshots/web.jpg)
 
@@ -72,7 +72,9 @@
 | MEGA | Публичную ссылку на отдельный ZIP вида `https://mega.nz/file/…#…`. Скопируйте её целиком, включая ключ после `#`. |
 | GitHub | Ссылку на ZIP публичной ветки или тега с путём `/archive/refs/heads/…zip` или `/archive/refs/tags/…zip`. |
 | Прямой HTTPS-адрес | Ссылку на ZIP. Сервер должен разрешать браузеру читать файл с другого сайта и запрашивать отдельные части архива (CORS и HTTP Range). |
-| ZIP на устройстве | Нажмите **«Открыть ZIP с устройства»** или перетащите архив на главную страницу. Каталог читает его локально. |
+| Папка или ZIP на устройстве | Нажмите **«Открыть с устройства»** и выберите **«Открыть папку»** или **«Открыть ZIP»**. Также можно перетащить папку или архив в блок открытия сборника. |
+
+Упаковывать папку в ZIP не нужно. Можно выбрать папку одной системы, например `nes`, или общую папку `roms`. Если браузер попросит подтвердить доступ к файлам, проверьте, что выбрана нужная папка. Каталог читает файлы локально и не отправляет их на сервер. Если браузер не поддерживает выбор папок, кнопка сразу откроет выбор ZIP.
 
 **Можно без `gamelist.xml`.** В этом случае каталог определяет игры по расширениям, берёт названия из имён файлов и ищет подходящие изображения. Описания и фильтры зависят от содержимого сборника.
 
@@ -97,7 +99,7 @@
 
 ## Как пользоваться
 
-1. [Откройте каталог](https://1dex6.github.io/save-sync-catalog/), вставьте ссылку и нажмите **«Открыть»**. Если доступно несколько систем или списков, выберите нужный. Кнопка **«Сменить систему»** возвращает к выбору, когда он доступен.
+1. [Откройте каталог](https://1dex6.github.io/save-sync-catalog/). Вставьте ссылку и нажмите **«Открыть»** или нажмите **«Открыть с устройства»** для выбора папки или ZIP. Если доступно несколько систем или списков, выберите нужный. Кнопка **«Сменить систему»** возвращает к выбору, когда он доступен.
 2. Найдите игру по названию или файлу. После поиска расположены сортировка и доступные фильтры по жанру, числу игроков и языку. Переключайтесь между списком и плитками.
 3. Откройте карточку игры. Изображения можно развернуть и листать свайпом или стрелками. Значок книги открывает руководство, если оно есть.
 4. Отметьте игры для [скачивания](#ru-download) или нажмите звезду, чтобы добавить их в [подборку](#ru-playlists).
@@ -119,7 +121,7 @@
 <details>
 <summary>Что именно сравнивается</summary>
 
-При наличии XML каталог сравнивает записи списка. Замена ROM без изменения записи может остаться незамеченной. Без XML учитываются путь, размер и доступная контрольная сумма основного файла. ZIP с устройства нужно выбирать вручную.
+При наличии XML каталог сравнивает записи списка. Замена ROM без изменения записи может остаться незамеченной. Без XML учитываются путь, размер и доступная контрольная сумма основного файла. Локальные папки и ZIP не проверяются автоматически. Чтобы увидеть изменения, откройте их заново.
 
 </details>
 
@@ -129,7 +131,9 @@
 
 Нажмите звезду в карточке игры или на нижней панели после выбора нескольких игр. Создайте подборку, например «Хочу пройти», или добавьте игры в существующую. Звезда рядом с названием игры означает, что она уже есть хотя бы в одной подборке.
 
-В подборке можно искать игры, фильтровать их по исходному сборнику и скачивать по одной. Крестик убирает игру только из этой подборки. В настройках можно изменить название или удалить подборку. Если игра была в локальном ZIP, после перезапуска понадобится исходный архив.
+В подборке можно искать игры, фильтровать их по исходному сборнику и скачивать по одной. Крестик убирает игру только из этой подборки. В настройках можно изменить название или удалить подборку. После перезапуска браузера для локальной игры снова выберите исходную папку или ZIP.
+
+**Описание и личные заметки.** При создании или редактировании закладки или подборки раскройте **«Описание»**. По умолчанию текст виден под названием и передаётся через **«Поделиться»**. Чтобы оставить личную заметку, отключите **«Показывать описание на странице»**. При экспорте для переноса в другой браузер в JSON попадут и скрытые описания.
 
 **Перенос между браузерами.** На главной странице нажмите значок книг рядом с «Мои сборники». Закладки и подборки экспортируются в отдельные JSON-файлы. Выберите нужные записи. На другом устройстве нажмите **«Импорт»** и укажите файл. При импорте одноимённые подборки объединяются. JSON содержит ссылки и пути, сами игры в него не входят. Разрешение на уведомления выдаётся на каждом устройстве отдельно.
 
@@ -137,12 +141,12 @@
 
 ## Как поделиться
 
-Нажмите значок ссылки в сборнике, карточке игры или подборке. Ссылку можно открыть в браузере или вставить в поле «Публичная ссылка» в установленном приложении. Если игра исчезла или её файл переименовали, откроется сам сборник. Старые ссылки `#ssc1=` продолжают работать.
+Нажмите значок ссылки в сборнике, карточке игры или подборке. Ссылку можно открыть в браузере или вставить в поле «Публичная ссылка» в установленном приложении. Если игра исчезла или её файл переименовали, откроется сам сборник.
 
 - **Сборник и игра.** Каталог передаёт уже опубликованный адрес и сведения для открытия выбранного списка. Права доступа на Диске не меняются. Получателю будет виден адрес источника.
 - **Небольшая подборка.** Если сжатые данные помещаются в ссылку до 2000 символов, можно сразу скопировать её. Получатель подтверждает сохранение отдельной копии. Одноимённая подборка остаётся на месте.
 - **Большая подборка.** Если список игр не помещается в ссылку, в окне «Поделиться» нажмите **«Скачать JSON»** и отправьте файл получателю, например в мессенджере. Получатель сможет открыть каталог, нажать значок книг рядом с «Мои сборники» и выбрать **«Импорт»**. В файле хранятся ссылки на сборники и пути к играм. Сами игры скачиваются отдельно. Если файл больше 8 МБ, разделите подборку на несколько частей.
-- **ZIP с устройства.** Каталог не публикует локальные файлы. Подборку с локальными играми можно передать в JSON. Получателю понадобится такой же ZIP.
+- **Локальные папки и ZIP.** Каталог не публикует локальные файлы. Подборку с локальными играми можно передать в JSON. Получателю понадобится такая же папка или ZIP.
 
 <details>
 <summary>Как передать большую подборку по ссылке вместо файла</summary>
@@ -168,7 +172,7 @@
 ### Вся подборка для NextUI
 
 1. Откройте подборку и нажмите **«Скачать для NextUI»**. В ZIP войдёт вся подборка, включая игры из других систем и скрытые фильтром.
-2. Проверьте имена папок внутри `Roms` на карте памяти, включая теги эмуляторов. При необходимости отключите обложки и укажите исходные локальные ZIP.
+2. Проверьте имена папок внутри `Roms` на карте памяти, включая теги эмуляторов. При необходимости отключите обложки и выберите исходные папки или ZIP.
 3. Нажмите **«Скачать ZIP»**. Проверьте совпадающие имена файлов перед распаковкой в корень карты памяти.
 
 Пример содержимого архива для подборки «Хочу пройти» с одной игрой и обложкой
@@ -224,7 +228,7 @@ Save Sync Catalog работает в браузере без регистрац
 - **NextUI.** Без XML каталог читает `map.txt` в папке игр. Отделяйте имя файла с расширением от названия игры одним знаком табуляции. Точка в начале названия скрывает запись. Для `Game.sfc` подойдёт обложка `.media/Game.png`.
 - **Импорт NextUI Collections.** Откройте общую папку с `Roms/` и `Collections/`. Если каталог найдёт подходящий TXT, под списком появится раздел **NextUI Collections**. Выберите TXT из сборника или с устройства. Каждая строка должна содержать путь вида `/Roms/SNES (SFC)/Game.sfc`. Перед импортом проверьте число совпадений.
 - **muOS.** Откройте общую папку с `ROMS/<система>/` и `MUOS/info/catalogue/<система>/`. Без XML каталог сопоставляет по имени ROM обложки из `box`, скриншоты из `preview`, описания из `text` и руководства из `manual`. Названия папок системы могут совпадать буквально. Поддерживаются и некоторые сокращения, например `SNES` для `Nintendo SNES - SFC`. При совпадении имён нескольких ROM общие медиа muOS не назначаются.
-- **Дополнительные медиа.** Для ZIP и Internet Archive каталог также ищет недостающие поля медиа в XML по именам файлов, включая `Game-thumb.png` и `Game-snap.png`. Уже указанные поля сохраняются.
+- **Дополнительные медиа.** Для локальных папок, ZIP и Internet Archive каталог также ищет недостающие поля медиа в XML по именам файлов, включая `Game-thumb.png` и `Game-snap.png`. Уже указанные поля сохраняются.
 
 </details>
 
@@ -249,11 +253,11 @@ Save Sync Catalog работает в браузере без регистрац
 <a name="english"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Build your own retro game collections from public sources, share playlists and track updates.</p>
+<p align="center">Build your own retro game collections from local folders, ZIP archives and public sources, share playlists and track updates.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Sources-Yandex%20Disk%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive, MEGA, GitHub">
-  <img src="https://img.shields.io/badge/ZIP-Online%20%7C%20On%20device-orange?style=flat-square" alt="ZIP: from a link or your device">
+  <img src="https://img.shields.io/badge/On%20device-Folder%20%7C%20ZIP-orange?style=flat-square" alt="On device: folder or ZIP">
 </p>
 
 <p align="center">
@@ -273,7 +277,7 @@ Save Sync Catalog работает в браузере без регистрац
 
 **Save Sync Catalog** is a web app for building your own retro game library from existing collections.
 
-Open a public collection link or choose a ZIP file on your device. Select the games and media you want, then choose your target system.
+Open a public collection link or choose a folder or ZIP file on your device. Select the games and media you want, then choose your target system.
 
 **The catalog prepares the selected games and media for your system. If your system uses a game list, the catalog creates one with just the selected games and the paths to their ROMs and media.**
 
@@ -281,7 +285,7 @@ Download the collection as a single ZIP archive or as individual files. The ZIP 
 
 The source collection doesn’t need a `gamelist.xml` file. The catalog runs in your browser on a computer, phone or tablet without installation or registration.
 
-- A **collection** is a source of games, such as a Yandex Disk folder or a ZIP. Bookmark its link to track changes.
+- A **collection** is a source of games, such as a local folder, a Yandex Disk folder or a ZIP. Bookmark an online collection to track changes.
 - A **playlist** is your own selection of games from one or more collections. Use the star to add games and share the list by link or JSON.
 
 To sync game saves across devices, use [Save Sync](https://github.com/1DeX6/save-sync).
@@ -295,7 +299,7 @@ To sync game saves across devices, use [Save Sync](https://github.com/1DeX6/save
 <details>
 <summary>Home, game details, and download options</summary>
 
-**Open a collection from a link or a ZIP file**
+**Opening a collection**
 
 ![Light-mode home page with a link field and the local ZIP button](screenshots/web-en.jpg)
 
@@ -320,7 +324,9 @@ To sync game saves across devices, use [Save Sync](https://github.com/1DeX6/save
 | MEGA | A public link to a single ZIP in the form `https://mega.nz/file/…#…`. Include the key after `#`. |
 | GitHub | A public branch or tag ZIP link with `/archive/refs/heads/…zip` or `/archive/refs/tags/…zip` in its path. |
 | Direct HTTPS link | A ZIP URL. The host must allow cross-origin access and partial reads (CORS and HTTP Range). |
-| Local ZIP | Click **Open ZIP from device** or drag the archive onto the home page. The browser reads it locally. |
+| Local folder or ZIP | Click **Open from device**, then **Open folder** or **Open ZIP**. You can also drag a folder or ZIP onto the collection opening area. |
+
+You can open a single system folder such as `nes` or the entire `roms` folder without creating a ZIP. If your browser asks for access to the files, check the selected folder before confirming. The catalog reads files locally without uploading them. Browsers without folder selection open the ZIP picker directly.
 
 **A `gamelist.xml` file is optional.** Without one, the catalog recognizes games by extension, uses ROM filenames as titles and looks for matching images. Descriptions and filters depend on the data available.
 
@@ -345,7 +351,7 @@ For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for
 
 ## How to use it
 
-1. [Open the catalog](https://1dex6.github.io/save-sync-catalog/), paste a link and click **Open**. If prompted, select a system or game list. Use **Switch system** to return to the chooser when available.
+1. [Open the catalog](https://1dex6.github.io/save-sync-catalog/). Paste a link and click **Open**, or click **Open from device** to choose a folder or ZIP. If prompted, select a system or game list. Use **Switch system** to return to the chooser when available.
 2. Search by title or filename. Sorting follows the search field. Genre, player count and language filters appear when the collection provides that information. Switch between list and grid views.
 3. Open a game to see its details. Expand an image and swipe or use the arrow keys to browse. The book icon opens the manual when available.
 4. Select games to [download](#en-download) or use the star to add them to a [playlist](#en-playlists).
@@ -367,7 +373,7 @@ Open a collection by link and click **Save collection**. It appears on the home 
 <details>
 <summary>What the catalog compares</summary>
 
-With XML, the catalog compares game list entries. Replacing a ROM without changing its entry may go unnoticed. Without XML, checks use the main file’s path, size and checksum when available. Local ZIPs must be selected manually.
+With XML, the catalog compares game list entries. Replacing a ROM without changing its entry may go unnoticed. Without XML, checks use the main file’s path, size and checksum when available. Local folders and ZIPs are not checked automatically. Reopen them to see changes.
 
 </details>
 
@@ -377,7 +383,9 @@ With XML, the catalog compares game list entries. Replacing a ROM without changi
 
 Click the star in a game’s details or on the bottom bar after selecting several games. Create a playlist or add games to an existing one. A star beside a game title means it belongs to at least one playlist.
 
-Search a playlist, filter by source collection or download individual games. The × button removes the game from that playlist only. Open settings to rename or delete the playlist. For a game from a local ZIP, select the original archive again after restarting.
+Search a playlist, filter by source collection or download individual games. The × button removes the game from that playlist only. Open settings to rename or delete the playlist. For local games, select the original folder or ZIP again after restarting the browser.
+
+**Descriptions and private notes.** Expand **Description** when creating or editing a bookmark or playlist. By default, the text appears below the title and is included when you use **Share**. Turn off **Show description on the page** to keep a private note. JSON backups for browser transfers include hidden descriptions too.
 
 **Moving to another browser.** Click the books icon beside **My collections** on the home page. Bookmarks and playlists export to separate JSON files. Select the entries you want. On the other device, click **Import** and choose the file. Importing merges playlists with matching names. JSON stores links and paths without the game files. Grant notification permission separately on each device.
 
@@ -385,12 +393,12 @@ Search a playlist, filter by source collection or download individual games. The
 
 ## Sharing
 
-Use the link icon in a collection, game or playlist. Open the link in a browser or paste it into the installed app’s public link field. If a game file has been renamed or removed, the collection still opens. Older `#ssc1=` links remain supported.
+Use the link icon in a collection, game or playlist. Open the link in a browser or paste it into the installed app’s public link field. If a game file has been renamed or removed, the collection still opens.
 
 - **Collections and games.** Recipients can see the existing public source address. Sharing a link does not change permissions or publish files.
 - **Small playlists.** Copy a link if the compressed playlist fits within 2,000 characters. Recipients can save a separate copy. Existing playlists with the same name are preserved.
 - **Large playlists.** If the game list is too long for a link, click **Download JSON** in the **Share** dialog and send the file directly to the recipient, for example in a chat. They can open the catalog, click the books icon beside **My collections** and choose **Import**. The file contains collection links and game paths. Games are downloaded separately. If the file exceeds 8 MB, split the playlist into smaller ones.
-- **Local ZIPs.** Playlists with local games can be transferred as JSON. The recipient needs the same ZIP. The catalog does not upload local files.
+- **Local folders and ZIPs.** Playlists with local games can be transferred as JSON. The recipient needs the same folder or ZIP. The catalog does not upload local files.
 
 <details>
 <summary>How to share a large playlist by link instead of sending a file</summary>
@@ -416,7 +424,7 @@ The bottom bar shows the known size of selected ROMs. The download dialog includ
 ### A complete playlist for NextUI
 
 1. Open a playlist and click **Download for NextUI**. The ZIP includes the entire playlist, including games from other systems and games hidden by filters.
-2. Check the names of the system folders under `Roms` on your card, including emulator tags. You can turn off covers. Select the original local ZIPs if prompted.
+2. Check the names of the system folders under `Roms` on your card, including emulator tags. You can turn off covers. Select the original local folders or ZIPs if prompted.
 3. Click **Download ZIP**. Check for conflicting filenames before extracting to the root of your card.
 
 Example archive for a playlist named “To play” with one game and its cover
@@ -472,7 +480,7 @@ Without XML, the catalog uses file extensions and matches media by name, such as
 - **NextUI.** Without XML, the catalog reads `map.txt` from game folders. Separate the filename including extension and the display name with one tab. A leading dot in the display name hides the entry. Put artwork for `Game.sfc` in `.media/Game.png`.
 - **Importing NextUI Collections.** Open the common parent of `Roms/` and `Collections/`. If a suitable TXT is found, expand **NextUI Collections** below the games. Choose a TXT from the collection or your device. Each line should contain a path such as `/Roms/SNES (SFC)/Game.sfc`. Check the match count before importing.
 - **muOS.** Open the parent folder of `ROMS/<system>/` and `MUOS/info/catalogue/<system>/`. Without XML, the catalog matches covers in `box`, screenshots in `preview`, descriptions in `text` and manuals in `manual` by ROM basename. Exact system folders take priority. Some abbreviations work too, such as `SNES` for `Nintendo SNES - SFC`. Shared muOS media are skipped for duplicate basenames.
-- **Extra media.** For ZIP and Internet Archive sources, the catalog also fills missing XML media fields from matching filenames such as `Game-thumb.png` and `Game-snap.png`. Existing fields are preserved.
+- **Extra media.** For local folders, ZIPs and Internet Archive sources, the catalog also fills missing XML media fields from matching filenames such as `Game-thumb.png` and `Game-snap.png`. Existing fields are preserved.
 
 </details>
 
