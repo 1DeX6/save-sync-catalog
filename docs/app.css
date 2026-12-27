@@ -209,7 +209,6 @@ dialog h3{font-size:23px}.hint{font-size:14px}.checks{gap:5px}.checks label{disp
  .tools{flex-basis:88px}
  .heading{gap:8px}.heading h2{max-width:100%}
  .filters{gap:7px}.filters select{font-size:13px;padding:7px}.views{gap:3px}
- #bar:not(:empty){gap:5px;padding:8px;bottom:calc(8px + env(safe-area-inset-bottom));font-size:13px}#app #bar button{padding:6px clamp(9px,calc(10vw - 24px),18px);gap:5px}
  footer a{padding:6px;gap:6px}.footer-links{width:100%;align-self:stretch;justify-content:center;gap:4px 12px}footer .footer-links a{padding-inline:6px}.ss-dialog,dialog{padding:16px}.checks{font-size:14px}
 }
 @media(max-width:650px){.grid{--tile-min:clamp(110px,240px - 20vw,144px)}}
@@ -372,11 +371,7 @@ dialog:has(#export-media){width:min(96vw,660px)}
  #app .book-tools .square{min-width:38px;padding:6px}
  .home .section h3{gap:5px;font-size:16px}
 }
-@media(max-width:365px){
- #app #bar button{padding-inline:7px}
- #bar b{font-size:12px}
- #app #bar [data-a=download] .icon{display:none}
-}
+
 
 .book-picker{display:grid;gap:10px;min-width:0}
 #share-output>small{display:block;margin-bottom:10px}
@@ -402,13 +397,26 @@ dialog:has(#export-media){width:min(96vw,660px)}
 #pick-name,#send-lists{width:100%;margin-top:10px}
 .game-dialog #modal-title{margin-right:auto}
 .modal-head [data-a="share-bookmark"]{margin-left:auto}
-#app #bar [data-a=pick-many]{padding-inline:7px}
+#app #bar button{min-height:50px;font-size:16px}
+#app #bar [data-a=pick-many]{min-width:50px;padding:8px}
+#bar button .icon{width:24px;height:24px}
 #bar [data-a=clear] .icon{display:none}
-@media(max-width:540px){
+@media(max-width:700px){
+ #bar:not(:empty){display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr);gap:8px;padding:10px;bottom:calc(8px + env(safe-area-inset-bottom))}
+ #app #bar b{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin:0 3px;gap:6px;min-width:0;font-size:15px}
+ #bar #sum-rom{font-size:14px;overflow-wrap:anywhere}
+ #app #bar button{min-height:52px;font-size:clamp(14px,4.2vw,16px);padding:8px 4px;gap:6px}
+ body:has(#bar:not(:empty)) #toast{bottom:calc(120px + env(safe-area-inset-bottom))}
+ body:has(#bar:not(:empty)) footer{margin-bottom:120px}
+}
+@media(max-width:350px){
+ #bar:not(:empty){gap:5px;padding:8px}
+ #bar [data-a=download] .icon{display:none}
+}
+@media(max-width:310px){
  #bar [data-a=clear] span{display:none}
  #bar [data-a=clear] .icon{display:block}
- #app #bar button.square,#app #bar [data-a=clear]{width:38px;min-width:38px;padding-inline:4px}
- #app #bar b{min-width:0;overflow-wrap:anywhere}
+ #bar:not(:empty){grid-template-columns:52px 52px 1fr}
 }
 #rename-list input{display:block;width:100%;margin-top:8px}
 .shelf .heading h2{overflow-wrap:anywhere;min-width:0}
@@ -581,8 +589,6 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 .cmp{container-type:inline-size}
 .cmp .cmp-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin-top:8px}
 .cmp .cmp-filters button{background:var(--chip);justify-content:space-between;text-align:left;gap:5px;padding:8px 10px;line-height:1.2;min-height:44px}
-.cmp .cmp-filters [data-a=cmp-select]{background:color-mix(in srgb,var(--strong) 15%,var(--panel));color:var(--accent);font-weight:600}
-.cmp .cmp-filters [data-a=cmp-select]:disabled{color:var(--muted)}
 .cmp-filters span{min-width:0}
 .cmp-filters b,.cmp [data-a=cmp-extra] b,.catalog [data-a=new] b{flex:none;line-height:1.2;font-size:13px;font-variant-numeric:tabular-nums;padding:3px 7px;min-width:24px;text-align:center;background:var(--panel);border-radius:20px}
 .cmp .cmp-filters [aria-pressed=true]{background:var(--strong);color:var(--btn)}
@@ -595,12 +601,10 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 @container(max-width:265px){.cmp .cmp-filters{grid-template-columns:1fr}}
 @container(min-width:520px){.cmp .cmp-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container(min-width:755px){
- .cmp .cmp-filters{grid-template-columns:auto repeat(4,minmax(0,1fr)) auto}
- .cmp .cmp-filters [data-a=cmp-select]{margin-left:8px}
+ .cmp .cmp-filters{grid-template-columns:auto repeat(5,minmax(0,1fr))}
 }
 @container(min-width:755px) and (max-width:925px){
  .cmp .cmp-filters button{padding:7px;gap:4px;font-size:13px}
- .cmp .cmp-filters [data-a=cmp-select]{margin-left:0}
  .cmp-filters b{padding:3px 4px;min-width:20px}
 }
 .grid .game:has(.cmp-stack,.game-mark)>.card{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
