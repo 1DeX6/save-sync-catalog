@@ -1,7 +1,7 @@
 <a name="top"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Создавайте собственные сборники ретроигр из локальных папок, ZIP-архивов и публичных источников, делитесь подборками и отслеживайте обновления.</p>
+<p align="center">Создавайте и сравнивайте сборники ретроигр из локальных папок, ZIP-архивов и публичных источников, делитесь подборками и отслеживайте обновления.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/%D0%98%D1%81%D1%82%D0%BE%D1%87%D0%BD%D0%B8%D0%BA%D0%B8-%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81%20%D0%94%D0%B8%D1%81%D0%BA%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Источники: Яндекс Диск и Internet Archive, MEGA, GitHub">
@@ -15,7 +15,7 @@
 <p align="center"><strong>RU</strong> · <a href="#english">English ↓</a></p>
 
 <p align="center">
-  <a href="#ru-features">Возможности</a> · <a href="#ru-screenshots">Скриншоты</a> · <a href="#ru-sources">Источники</a> · <a href="#ru-systems">Системы</a> · <a href="#ru-usage">Как пользоваться</a> · <a href="#ru-watch">Мои сборники</a><br>
+  <a href="#ru-features">Возможности</a> · <a href="#ru-screenshots">Скриншоты</a> · <a href="#ru-sources">Источники</a> · <a href="#ru-systems">Системы</a> · <a href="#ru-usage">Как пользоваться</a> · <a href="#ru-compare">Сравнение</a> · <a href="#ru-watch">Мои сборники</a><br>
   <a href="#ru-playlists">Подборки</a> · <a href="#ru-share">Поделиться</a> · <a href="#ru-download">Скачивание</a> · <a href="#ru-app">Установка</a> · <a href="#ru-gamelist">Свой сборник</a> · <a href="#ru-faq">Помощь</a>
 </p>
 
@@ -26,6 +26,8 @@
 **Save Sync Catalog** — веб-сервис для создания собственной библиотеки ретроигр из готовых сборников.
 
 Откройте сборник по публичной ссылке, из папки или ZIP-архива на устройстве. Отметьте нужные игры, выберите медиафайлы и укажите свою систему.
+
+Сравнивайте сборники между собой или с играми на устройстве, чтобы находить отсутствующие игры, новые версии и отличающиеся файлы.
 
 **Сервис подготовит выбранные игры и медиафайлы с учётом особенностей вашей системы. Если система использует игровой список, сервис создаст его только для выбранных игр и укажет пути к ROM и медиафайлам.**
 
@@ -105,6 +107,23 @@
 4. Отметьте игры для [скачивания](#ru-download) или нажмите звезду, чтобы добавить их в [подборку](#ru-playlists).
 
 При повторном открытии сборника список начинается сверху. Сортировка сохраняется для каждого сборника. При обновлении открытого списка каталог старается сохранить позицию и фильтры.
+
+<a name="ru-compare"></a>
+
+## Сравнение сборников
+
+Откройте сборник и нажмите **«Сравнить»**. Его можно сравнить с другим сохранённым сборником, сборником по публичной ссылке, папкой с играми или ZIP-архивом на устройстве. Также можно выбрать готовый список игр: `gamelist.xml`, `miyoogamelist.xml`, `gamelist.zip`, `map.txt` или TXT из NextUI.
+
+Каталог покажет:
+
+- игры, которых нет во втором сборнике, списке, папке или архиве;
+- игры, присутствующие в обоих наборах;
+- более новые версии и отличающиеся файлы;
+- игры, присутствующие только во втором наборе.
+
+Используйте фильтры результатов сравнения, чтобы выбрать отсутствующие или отличающиеся игры и скачать их.
+
+Сопоставление выполняется по путям ROM. Файлы с разными обозначениями региона или языка в имени считаются разными играми. Для сравнения версий учитываются явно указанные обозначения в имени файла, например `v1.0` и `v1.1`. При наличии метаданных учитываются размер и контрольные суммы. Каталог не скачивает содержимое ROM для сравнения, поэтому совпадение путей не гарантирует идентичности файлов.
 
 <a name="ru-watch"></a>
 
@@ -253,7 +272,7 @@ Save Sync Catalog работает в браузере без регистрац
 <a name="english"></a>
 <p align="center"><img src="screenshots/catalog-logo.png" width="420" alt="Save Sync Catalog logo"></p>
 <h1 align="center">Save Sync Catalog</h1>
-<p align="center">Build your own retro game collections from local folders, ZIP archives and public sources, share playlists and track updates.</p>
+<p align="center">Build and compare retro game collections from local folders, ZIP archives and public sources, share playlists and track updates.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Sources-Yandex%20Disk%20%7C%20Internet%20Archive%20%7C%20MEGA%20%7C%20GitHub-blue?style=flat-square" alt="Sources: Yandex Disk and Internet Archive, MEGA, GitHub">
@@ -267,7 +286,7 @@ Save Sync Catalog работает в браузере без регистрац
 <p align="center"><a href="#top">Русский ↑</a> · <strong>EN</strong></p>
 
 <p align="center">
-  <a href="#en-features">Features</a> · <a href="#en-screenshots">Screenshots</a> · <a href="#en-sources">Sources</a> · <a href="#en-systems">Systems</a> · <a href="#en-usage">Getting started</a> · <a href="#en-watch">Bookmarks</a><br>
+  <a href="#en-features">Features</a> · <a href="#en-screenshots">Screenshots</a> · <a href="#en-sources">Sources</a> · <a href="#en-systems">Systems</a> · <a href="#en-usage">Getting started</a> · <a href="#en-compare">Comparison</a> · <a href="#en-watch">Bookmarks</a><br>
   <a href="#en-playlists">Playlists</a> · <a href="#en-share">Sharing</a> · <a href="#en-download">Downloads</a> · <a href="#en-app">Install</a> · <a href="#en-gamelist">Prepare a collection</a> · <a href="#en-faq">Help</a>
 </p>
 
@@ -278,6 +297,8 @@ Save Sync Catalog работает в браузере без регистрац
 **Save Sync Catalog** is a web app for building your own retro game library from existing collections.
 
 Open a public collection link or choose a folder or ZIP file on your device. Select the games and media you want, then choose your target system.
+
+Compare collections with one another or with games on your device to find missing games, newer versions and files that differ.
 
 **The catalog prepares the selected games and media for your system. If your system uses a game list, the catalog creates one with just the selected games and the paths to their ROMs and media.**
 
@@ -357,6 +378,23 @@ For OnionOS, spruceOS, and Recalbox, extract the archive into the ROM folder for
 4. Select games to [download](#en-download) or use the star to add them to a [playlist](#en-playlists).
 
 Reopening a collection starts at the top. The catalog remembers the sort order for each collection. Refreshing an open collection attempts to preserve the current position and filters.
+
+<a name="en-compare"></a>
+
+## Comparing collections
+
+Open a collection and click **Compare**. Compare it with another bookmarked collection, a collection by public link, a local game folder or a ZIP archive. You can also choose an existing game list: `gamelist.xml`, `miyoogamelist.xml`, `gamelist.zip`, `map.txt` or a NextUI TXT list.
+
+The catalog shows:
+
+- games missing from the second collection, list, folder or archive;
+- games present in both sets;
+- newer versions and files that differ;
+- games found only in the second set.
+
+Use the comparison filters to select missing or different games and download them.
+
+Games are matched by ROM paths. Files with different region or language tags in their names are treated as separate games. Version comparison uses explicit filename tags such as `v1.0` and `v1.1`. File sizes and checksums are compared when available. The catalog does not download ROM contents for comparison, so matching paths do not guarantee identical files.
 
 <a name="en-watch"></a>
 
