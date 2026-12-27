@@ -3047,15 +3047,68 @@ async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  task=undefined;modal.close();catalog();restoreView(view)
 }
 async function watch(){
- const sig=busy(t('Проверяем сборники','Checking collections'));let errors:string[]=[]
- for(const c of saved){
-  if(sig.aborted)return
-  el('#status').textContent=c.title
-  try{const s=new Source(c.url,sig,c.zip);await s.loadKnown(c)
-   const data=await scan(s,c);sig.throwIfAborted();s.requireComplete();await snapshot(c,data.games,false,true)
-  }catch{errors.push(c.title)}
+ const books=saved.slice(),total=books.length
+ if(!total)return
+ task?.abort()
+ const job=task=new AbortController(),sig=job.signal
+ sig.addEventListener('abort',paintBooks,{once:true})
+ const hasFiles=books.some(fromFiles)
+ const waiting=t('Ожидает проверки','Waiting')
+ popup(t('Проверяем сборники','Checking collections'),`
+  <div class="watch-progress">
+   <div class="watch-state" role="status">${icon('loader-circle')}<strong></strong></div>
+   <progress max="${total}" value="0" aria-label="${t('Проверено','Checked')}"></progress>
+   <small class="watch-totals"></small>
+   <ol tabindex="0" aria-label="${t('Сборники','Collections')}">${books.map(c=>`<li><span>${h(c.title)}</span><small>${waiting}</small></li>`).join('')}</ol>
+   <button data-a="close">${t('Отмена','Cancel')}</button>
+  </div>`)
+ const panel=el('.watch-progress'),list=el<HTMLOListElement>('.watch-progress ol')
+ const state=el('.watch-state strong'),bar=el<HTMLProgressElement>('.watch-progress progress')
+ const totals=el('.watch-totals'),button=el('.watch-progress button')
+ let done=0,added=0,changed=0,errors=0,files=0
+ const counts=(a:number,b:number)=>t('Новое ','New ')+a+' · '+t('Обновлено ','Updated ')+b
+ const update=()=>{
+  bar.value=done
+  totals.textContent=t('Проверено ','Checked ')+done+'/'+total+' · '+counts(added,changed)+
+   ' · '+t('Ошибок ','Errors ')+errors+(hasFiles?' · '+t('По файлам ','From files ')+files:'')
  }
- if(!sig.aborted){cancel();home();say(errors.length?t('Не проверены: ','Check failed: ')+errors.join(', '):t('Изменений: ','Changes: ')+saved.reduce((n,s)=>n+s.changes,0))}
+ update()
+ for(const [i,c] of books.entries()){
+  if(sig.aborted||!panel.isConnected)return
+  const row=list.children[i] as HTMLElement,label=row.querySelector('small')!
+  const follow=i===0||list.children[i-1].getBoundingClientRect().bottom>=list.getBoundingClientRect().top&&
+   list.children[i-1].getBoundingClientRect().top<=list.getBoundingClientRect().bottom
+  state.textContent=t('Проверяется ','Checking ')+(i+1)+'/'+total
+  row.className='current'
+  label.textContent=t('Проверка сборника…','Checking collection…')
+  if(follow)list.scrollTop+=Math.max(0,row.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom)
+  try{
+   const data=await probe(c,sig)
+   if(sig.aborted||!panel.isConnected)return
+   if(!saved.includes(c))fail(t('Закладка удалена','Bookmark removed'))
+   await snapshot(c,data.games,false,true)
+   if(sig.aborted||!panel.isConnected)return
+   const a=c.added??0,b=c.changes-a
+   added+=a;changed+=b
+   if(fromFiles(c))files++
+   row.className=c.changes?'updates':''
+   label.textContent=(fromFiles(c)?t('По файлам · ','From files · '):'')+
+    (c.changes?counts(a,b):t('Без изменений','No changes'))
+  }catch(e){
+   if(sig.aborted||!panel.isConnected)return
+   errors++
+   row.className='failed'
+   label.textContent=t('Ошибка: ','Error: ')+errorText(e)
+  }
+  done++;update()
+ }
+ sig.removeEventListener('abort',paintBooks)
+ paintBooks()
+ if(task===job)task=undefined
+ el('#modal-title').textContent=t('Проверка завершена','Check complete')
+ el('.watch-state').remove()
+ button.textContent=t('Готово','Done')
+ button.classList.add('primary')
 }
 function catalog(){
  if(!cur)return
