@@ -50,7 +50,7 @@ h1 svg{width:52px;height:auto;flex:none;color:#929fef}
 #app .icon,.game-dialog .icon{width:18px;height:18px}
 
 /* Collection library */
-.home{width:min(90%,1060px);padding:clamp(30px,6vh,78px) 0 60px}
+.home{padding:clamp(30px,6vh,78px) 0 60px}
 .hero{text-align:center;margin:0 auto clamp(30px,5vh,60px)}
 h2{font-size:clamp(29px,3.8vw,52px);line-height:1.1;letter-spacing:-.045em;overflow-wrap:anywhere}
 p,small,.heading span{color:var(--muted);overflow-wrap:anywhere}
