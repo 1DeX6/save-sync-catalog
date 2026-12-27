@@ -587,6 +587,7 @@ class Source {
         }
     }
     systems() { return this.groups ??= mediaFolders(this.files.keys()); }
+    cachedItem(p) { return this.folderItems.get(p); }
     constructor(url, signal, zip = '', localFile) {
         this.url = url;
         this.signal = signal;
@@ -4000,6 +4001,283 @@ function startCatalog() {
         button.textContent = t('Готово', 'Done');
         button.classList.add('primary');
     }
+    const comparisons = new WeakMap();
+    const compareLabel = () => t('Сравнить', 'Compare');
+    function comparisonLabels(kind) {
+        switch (kind) {
+            case 'list': return { missing: t('Нет в списке', 'Not on the list'), found: t('Есть в списке', 'On the list'), extra: t('Только в списке', 'Only on the list') };
+            case 'folder': return { missing: t('Нет на устройстве', 'Not on device'), found: t('Есть на устройстве', 'On device'), extra: t('Только на устройстве', 'Only on device') };
+            case 'zip': return { missing: t('Нет в архиве', 'Not in the archive'), found: t('Есть в архиве', 'In the archive'), extra: t('Только в архиве', 'Only in the archive') };
+            case 'book': return { missing: t('Нет во втором сборнике', 'Not in the second collection'), found: t('Есть в обоих', 'In both collections'), extra: t('Только во втором сборнике', 'Only in the second collection') };
+        }
+    }
+    function matchNames(kind) {
+        const { missing, found } = comparisonLabels(kind);
+        return { all: t('Все', 'All'), missing, newer: t('Новая версия', 'Newer version'), different: t('Отличается', 'Different'), found };
+    }
+    function romRef(g, item) {
+        const get = (k) => g.node ? field(g.node, k) : '';
+        const size = item?.size ?? g.size ?? Number(get('filesize') || get('size') || NaN);
+        const md5 = item?.md5 || get('md5'), sha1 = get('sha1');
+        return { path: g.path, size: !isDescriptor(g.path) && Number.isSafeInteger(size) && size >= 0 ? size : undefined,
+            md5: /^[a-f0-9]{32}$/i.test(md5) ? norm(md5) : undefined, sha1: /^[a-f0-9]{40}$/i.test(sha1) ? norm(sha1) : undefined,
+            crc: item && 'crc' in item && typeof item.crc === 'number' ? item.crc : undefined };
+    }
+    // Only one explicit revision token may vary. Keep directories, tags and extension.
+    function revisionKey(p) {
+        const name = leaf(p), dot = name.lastIndexOf('.');
+        if (dot <= 0)
+            return;
+        const hits = [...name.slice(0, dot).matchAll(/(^|[ ._(\[-])(v(?:ersion)?[ ._-]*(\d+(?:\.\d+)*)|rev(?:ision)?[ ._-]*([a-z]|\d+))(?=$|[ ._)\]-])/gi)];
+        if (hits.length !== 1)
+            return;
+        const m = hits[0], value = m[3] || m[4], i = m.index + m[1].length;
+        const parts = /^[a-z]$/i.test(value) ? [value.toLowerCase().charCodeAt(0)] : value.split('.').map(Number);
+        if (!parts.every(Number.isSafeInteger))
+            return;
+        return { tag: m[2], key: folder(p) + name.slice(0, i) + (m[3] ? '#v#' : /^\d/.test(value) ? '#rev#' : '#letter#') + name.slice(i + m[2].length), parts };
+    }
+    function compareRoms(cat, { kind, label }, other) {
+        const rows = new Map(), details = new Map();
+        const unused = new Set(other), exact = new Map();
+        const byVersion = new Map(), pending = new Map();
+        function append(map, key, v) {
+            const a = map.get(key);
+            if (a)
+                a.push(v);
+            else
+                map.set(key, [v]);
+        }
+        for (const r of other)
+            append(exact, norm(r.path), r);
+        for (const g of cat.games) {
+            const key = norm(g.path), matches = exact.get(key);
+            const r = matches?.find(x => x.path === g.path) ?? (matches?.length === 1 ? matches[0] : undefined);
+            if (!r || !unused.delete(r)) {
+                rows.set(g.path, 'missing');
+                const v = revisionKey(key);
+                if (v)
+                    append(pending, v.key, g);
+                continue;
+            }
+            const p = g.sourcePath || cat.base + g.path;
+            const a = romRef(g, cat.s.remote?.lookup(p) ?? cat.s.files.get(p) ?? cat.s.cachedItem(p));
+            const diff = ['size', 'md5', 'sha1', 'crc'].find(k => a[k] != null && r[k] != null && a[k] !== r[k]);
+            rows.set(g.path, diff ? 'different' : 'found');
+            if (diff)
+                details.set(g.path, diff === 'size' ? t('Разный размер', 'Different size') : diff.toUpperCase());
+        }
+        for (const r of unused) {
+            const v = revisionKey(norm(r.path));
+            if (v)
+                append(byVersion, v.key, r);
+        }
+        for (const [key, games] of pending) {
+            const refs = byVersion.get(key);
+            if (games.length !== 1 || refs?.length !== 1)
+                continue;
+            const p = games[0].path, r = refs[0], a = revisionKey(norm(p)).parts, b = revisionKey(norm(r.path)).parts;
+            let d = 0;
+            for (let i = 0; !d && i < Math.max(a.length, b.length); i++)
+                d = (a[i] || 0) - (b[i] || 0);
+            rows.set(p, d > 0 ? 'newer' : 'different');
+            unused.delete(r);
+            details.set(p, revisionKey(r.path).tag + ' → ' + revisionKey(p).tag);
+        }
+        return { kind, label, filter: 'all', rows, details, extra: [...unused].map(r => r.path) };
+    }
+    function comparisonPanel(cat) {
+        const m = comparisons.get(cat);
+        if (!m)
+            return '';
+        const names = matchNames(m.kind), counts = { all: m.rows.size, missing: 0, newer: 0, different: 0, found: 0 };
+        for (const k of m.rows.values())
+            counts[k]++;
+        return '<section class="cmp"><div><strong>' + t('Сравнение с ', 'Comparing with ') + h(m.label) + '</strong>' + btn('cmp-close', 'x', t('Завершить сравнение', 'End comparison')) + '</div>' +
+            '<div>' +
+            Object.keys(names).map(k => '<button data-a="cmp-filter:' + k + '" aria-pressed="' + (k === m.filter) + '" class="' + (k === m.filter ? 'active' : '') + '">' + names[k] + ' · ' + counts[k] + '</button>').join('') +
+            (m.extra.length ? '<button data-a="cmp-extra">' + comparisonLabels(m.kind).extra + ' · ' + m.extra.length + '</button>' : '') + '</div>' +
+            (m.filter !== 'all' ? '<button data-a="cmp-select" class="full">' + icon('check-check') + '<span></span></button>' : '') + '</section>';
+    }
+    function comparisonMark(g) {
+        const m = cur && comparisons.get(cur), k = m?.rows.get(g.path);
+        if (!m || !k)
+            return '';
+        const detail = m.details.get(g.path);
+        return '<span class="cmp-mark ' + k + '">' + matchNames(m.kind)[k] + (detail ? '<span>' + h(detail) + '</span>' : '') + '</span>';
+    }
+    function compareMenu(cat) {
+        const books = saved.filter(b => !mediaOnly(b) && id(b) !== id(cat.c));
+        const pick = (key, ico, label, sub, attrs) => '<button class="choice" id="pick-' + key + '">' + icon(ico) + '<span>' + label + '<small>' + sub + '</small></span>' + icon('chevron-right') + '</button><input hidden type="file" id="source-' + key + '" ' + attrs + '>';
+        popup(t('Сравнить сборник', 'Compare collection'), '<div class="cmp-menu">' +
+            pick('lists', 'file-text', t('Список игр', 'Game list'), 'gamelist.xml, miyoogamelist.xml, gamelist.zip, map.txt, NextUI TXT', 'multiple accept=".xml,.txt,.zip"') +
+            ('webkitdirectory' in document.createElement('input') ? pick('folder', 'folder-open', t('Папка с играми', 'Game folder'), t('По файлам на устройстве', 'By files on your device'), 'webkitdirectory multiple') : '') +
+            pick('zip', 'gamepad-2', t('ZIP с играми', 'Game ZIP'), t('По файлам внутри архива', 'By files inside the archive'), 'accept=".zip"') +
+            '<button class="choice" id="cmp-book" ' + (books.length ? '' : 'disabled') + '>' + icon('bookmark') + '<span>' + t('Другой сборник', 'Another collection') + '<small>' + t('В закладках', 'Bookmarked') + ' · ' + books.length + '</small></span>' + icon('chevron-right') + '</button></div><p>' +
+            t('Файлы остаются на устройстве. Список может быть неполным. Для проверки наличия игр выберите папку.', 'Files stay on your device. Lists may be incomplete. Choose a folder to check which files are present.') + '</p>');
+        for (const key of ['lists', 'folder', 'zip']) {
+            const input = el('#source-' + key);
+            if (!input)
+                continue;
+            el('#pick-' + key).onclick = () => input.click();
+            input.onchange = () => {
+                const files = input.files;
+                if (!files?.length)
+                    return;
+                void load(async (sig) => {
+                    if (key === 'lists')
+                        return listOptions([...files], sig);
+                    const local = key === 'folder' ? selectedFolder(files) : files[0], s = new Source('', sig, '', local);
+                    await s.discover();
+                    const base = local instanceof LocalFolder ? local.name + '/' : '';
+                    const paths = [...s.files.keys()].filter(p => !isList(p));
+                    return fileLists(paths, base).map(xml => ({ kind: key === "folder" ? "folder" : "zip", label: local.name + (folder(xml).slice(base.length) ? ' / ' + folder(xml).slice(base.length, -1) : ''), read: async (signal) => {
+                            s.signal = signal;
+                            return (await filesAsGames(s, { url: '', xml, zip: local.name, localFile: local })).map(g => romRef(g, s.files.get(folder(xml) + g.path)));
+                        } }));
+                });
+            };
+        }
+        el('#cmp-book').onclick = () => choose(books.map(b => ({ kind: 'book', label: b.title + ' · ' + source(b.url), read: async (sig) => {
+                const data = await probe(b, sig);
+                await comparisonMetadata(data, sig);
+                return data.games.map(g => romRef(g, data.s.files.get(g.sourcePath || data.base + g.path) ?? data.s.cachedItem(data.base + g.path)));
+            } })));
+        function retry(e) {
+            errorPopup(e);
+            const button = document.createElement('button');
+            button.className = 'full';
+            button.textContent = t('Изменить выбор', 'Change selection');
+            button.onclick = () => compareMenu(cat);
+            modal.append(button);
+        }
+        async function load(get) {
+            const sig = busy(t('Читаем файлы', 'Reading files'));
+            try {
+                const opts = await get(sig);
+                sig.throwIfAborted();
+                if (!opts.length)
+                    fail(t('Подходящие игры не найдены', 'No matching game files found'));
+                if (cur === cat)
+                    choose(opts);
+            }
+            catch (e) {
+                if (!sig.aborted)
+                    retry(e);
+            }
+        }
+        function choose(opts) {
+            if (opts.length === 1) {
+                void run(opts[0]);
+                return;
+            }
+            popup(t('С чем сравнить сборник?', 'What would you like to compare with?'), opts.map(o => '<button class="choice cmp-option">' + h(o.label) + '</button>').join(''));
+            modal.querySelectorAll('.cmp-option').forEach((b, i) => b.onclick = () => void run(opts[i]));
+        }
+        async function run(o) {
+            const sig = busy(t('Сравниваем игры', 'Comparing games'));
+            try {
+                const refs = await o.read(sig);
+                sig.throwIfAborted();
+                if (cur !== cat)
+                    return;
+                if (!refs.length)
+                    fail(t('Нет игр для сравнения', 'No games to compare'));
+                if (refs.some(r => r.size != null || r.md5))
+                    await comparisonMetadata(cat, sig);
+                sig.throwIfAborted();
+                if (cur !== cat)
+                    return;
+                comparisons.set(cat, compareRoms(cat, o, refs));
+                cancel();
+                catalog();
+            }
+            catch (e) {
+                if (!sig.aborted)
+                    retry(e);
+            }
+        }
+    }
+    async function listOptions(files, sig) {
+        const opts = [];
+        const names = new Set(files.map(f => f.name));
+        for (const [i, file] of files.entries()) {
+            sig.throwIfAborted();
+            const label = file.name + (names.size !== files.length ? ' · ' + (i + 1) : '');
+            if (file.size > 64 * MiB)
+                fail(t('Список игр слишком большой', 'Game list too large'));
+            if (/\.txt$/i.test(file.name)) {
+                const raw = (await file.text()).replace(/^\uFEFF/, '');
+                const groups = new Map();
+                function add(sys, p) {
+                    if (!p)
+                        return;
+                    if (!groups.has(sys))
+                        groups.set(sys, new Set());
+                    groups.get(sys).add(p);
+                }
+                if (/^map\.txt$/i.test(file.name)) {
+                    for (const line of raw.split(/\r?\n/)) {
+                        const [p, title] = line.split('\t');
+                        if (title?.trim())
+                            add('', path(p));
+                    }
+                }
+                else {
+                    try {
+                        for (const p of nextPaths(raw)) {
+                            const [sys, ...rest] = p.split('/');
+                            add(sys, path(rest.join('/')));
+                        }
+                    }
+                    catch {
+                        fail(t('Ожидается список NextUI или map.txt', 'Expected a NextUI list or map.txt'));
+                    }
+                }
+                for (const [sys, paths] of groups)
+                    opts.push({ kind: 'list', label: label + (sys ? ' · ' + sys : ''), read: async () => [...paths].map(path => ({ path })) });
+            }
+            else {
+                opts.push({ kind: 'list', label, read: async (signal) => {
+                        let raw;
+                        if (/\.zip$/i.test(file.name)) {
+                            const z = new RemoteZip(file.size, undefined, file);
+                            await z.index(signal);
+                            if (!z.lookup('gamelist.xml'))
+                                fail(t('В архиве отсутствует gamelist.xml. Для игр выберите «ZIP с играми».', 'Missing gamelist.xml. For ROMs choose Game ZIP.'));
+                            raw = await (await z.response('gamelist.xml', signal, 64 * MiB)).text();
+                        }
+                        else
+                            raw = await file.text();
+                        const systems = new Set();
+                        raw = raw.replace(/<path>\s*(?:~\/|\/|[a-z]:\/)(?:[^<>\n]*?\/)?roms\/([^/<>]+)\/([^<>]+)<\/path>/gi, (_, sys, rel) => {
+                            systems.add(norm(sys));
+                            return '<path>./' + rel + '</path>';
+                        });
+                        if (systems.size > 1)
+                            fail(t('Выберите XML одной системы', 'Choose a single-system XML file'));
+                        const data = parse(raw);
+                        if (data.xml.querySelector('parsererror') || [...data.xml.querySelectorAll('game > path')].some(n => !path(n.textContent || '')))
+                            fail(t('Не удалось определить пути к играм. Выберите папку с играми.', 'Cannot resolve game paths. Choose a game folder.'));
+                        return data.games.map(g => romRef(g));
+                    } });
+            }
+        }
+        return opts;
+    }
+    // Use directory metadata only. Never fetch ROM contents for comparison.
+    async function comparisonMetadata(data, sig) {
+        const { s, base, games } = data;
+        if (!s.yd || s.remote)
+            return;
+        const dirs = [...new Set(games.map(g => folder(base + g.path)))];
+        if (dirs.length > 350)
+            return;
+        for (let i = 0; i < dirs.length; i += 3) {
+            sig.throwIfAborted();
+            await Promise.all(dirs.slice(i, i + 3).map(d => s.list(d)));
+        }
+    }
     function catalog() {
         if (!cur)
             return;
@@ -4019,12 +4297,13 @@ function startCatalog() {
         }
         const canSwitch = cur.s.ydMenu || (cur.s.remoteLists?.length || 0) > 1 ? true : cur.s.github ? cur.s.githubChoices().length > 1 : mediaOnly(c) && cur.s.remote && cur.s.systems().size > 1;
         const hint = folderMedia(c) ? t('Поиск по системам', 'Search systems') : t('Поиск по играм', 'Search games');
-        app.innerHTML = `<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники', 'My collections')}</button>${canSwitch ? systemsButton() : ''}</div>
+        app.innerHTML = `<div class="catalog-nav"><button class="back" data-a="back">${icon('arrow-left')}${t('Мои сборники', 'My collections')}</button>${canSwitch ? systemsButton() : ''}${mediaOnly(c) ? '' : '<button class="back" data-a="compare">' + icon('compare') + compareLabel() + '</button>'}</div>
  <div class="heading"><h2>${h(title)}</h2><span>${mediaCount(c, games.length)}</span><small class="provider">${icon(local ? 'folder-open' : 'cloud')}${c.localFile instanceof LocalFolder ? t('Папка с устройства', 'Local folder') : local ? t('ZIP с устройства', 'Local ZIP') : source(c.url)}</small>
  <div class="tools">${local ? '' : shareButton('book')}${btn('refresh', 'refresh-cw', t('Обновить', 'Refresh'))}${local ? '' : btn('save', 'bookmark', book ? t('Редактировать', 'Edit bookmark') : t('Сохранить сборник', 'Save collection'), book ? 'active savedFlag' : '')}</div></div>
  ${descriptionLine(collectionDescription(c))}
  ${cur.s.incomplete ? `<p role="status" class="index-warning">${h(cur.s.warning())} ${t('Показана только часть сборника. Повторите обновление позже.', 'Only part of this collection is shown. Try refreshing later.')}</p>` : ''}
  ${news ? `<div class="actions"><button data-a="new" class="${onlyNew ? 'active' : ''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button><button data-a="seen">${t('Сбросить отметки', 'Mark seen')}</button></div>` : ''}
+ ${comparisonPanel(cur)}
  <div class="filters game-filters">
  <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${hint}" value="${h(search)}" placeholder="${hint}"></div>
  <button type="button" id="clear-filters" hidden>${icon('x')}${t('Сброс', 'Reset')}</button></div>
@@ -4090,7 +4369,8 @@ function startCatalog() {
         covers = [];
         limit = 0;
         const q = norm(search.trim());
-        shown = cur.games.filter(g => extraKeys.every(k => !extra[k] || valuesFor(g, k).includes(extra[k])) && (!onlyNew || g.mark) && (!genre || g.genre.split(',').map(v => v.trim()).includes(genre)));
+        const cmp = comparisons.get(cur);
+        shown = cur.games.filter(g => (!cmp || cmp.filter === "all" || cmp.rows.get(g.path) === cmp.filter) && extraKeys.every(k => !extra[k] || valuesFor(g, k).includes(extra[k])) && (!onlyNew || g.mark) && (!genre || g.genre.split(',').map(v => v.trim()).includes(genre)));
         if (sort === 'name') {
             const collator = new Intl.Collator(ru ? 'ru' : 'en', { numeric: true });
             shown.sort((a, b) => collator.compare(a.name, b.name));
@@ -4099,6 +4379,11 @@ function startCatalog() {
             shown.sort((a, b) => b.year.localeCompare(a.year));
         if (q)
             shown = ranked(shown, q);
+        const addShown = el('[data-a="cmp-select"]');
+        if (addShown) {
+            addShown.disabled = !shown.length;
+            addShown.querySelector('span').textContent = t('Выбрать все по фильтру', 'Select all filtered games') + ' · ' + shown.length;
+        }
         const host = el('#games');
         host.className = grid ? 'grid' : 'rows';
         host.innerHTML = shown.length ? '' : `<p>${t('Игр не найдено', 'No games found')}</p>`;
@@ -4199,7 +4484,7 @@ function startCatalog() {
             const g = shown[i], row = document.createElement('article'), manual = getManualPath(g);
             const desc = grid ? '' : field(g.node, 'desc');
             row.className = 'game' + (manual ? ' has-manual' : '');
-            row.innerHTML = `<button class="card" data-a="game:${i}">${artStart(g.path)}${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b><small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc ? `<span class="rom-desc">${h(desc)}</span>` : ''}</span></button>${manual ? `<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре', 'Game manual')}" aria-label="${h(t('Руководство к игре', 'Game manual') + ': ' + g.name)}">${manualIcon}</button>` : ''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em class="game-mark ${g.mark === 'new' ? 'mark-new' : 'mark-updated'}">${g.mark === 'new' ? t('Новое', 'New') : t('Обновлено', 'Updated')}</em>` : ''}`;
+            row.innerHTML = `<button class="card" data-a="game:${i}">${artStart(g.path)}${icon('gamepad-2')}${g.cover ? `<img alt="" data-path="${h(g.cover)}">` : ''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b>${comparisonMark(g)}<small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc ? `<span class="rom-desc">${h(desc)}</span>` : ''}</span></button>${manual ? `<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре', 'Game manual')}" aria-label="${h(t('Руководство к игре', 'Game manual') + ': ' + g.name)}">${manualIcon}</button>` : ''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path) ? 'checked' : ''}>${g.mark ? `<em class="game-mark ${g.mark === 'new' ? 'mark-new' : 'mark-updated'}">${g.mark === 'new' ? t('Новое', 'New') : t('Обновлено', 'Updated')}</em>` : ''}`;
             const img = row.querySelector('img');
             if (img)
                 observer.observe(img);
@@ -5524,6 +5809,39 @@ function startCatalog() {
             return;
         const [action, arg] = target.dataset.a.split(':'), c = cur;
         switch (action) {
+            case 'compare':
+                if (c)
+                    compareMenu(c);
+                break;
+            case 'cmp-select':
+                if (c && comparisons.has(c)) {
+                    for (const g of shown)
+                        selected.add(g.path);
+                    bar();
+                }
+                break;
+            case 'cmp-close':
+                if (c) {
+                    comparisons.delete(c);
+                    catalog();
+                }
+                break;
+            case 'cmp-filter':
+                if (c) {
+                    const m = comparisons.get(c);
+                    if (m) {
+                        m.filter = arg;
+                        catalog();
+                    }
+                }
+                break;
+            case 'cmp-extra':
+                if (c) {
+                    const m = comparisons.get(c);
+                    if (m)
+                        popup(comparisonLabels(m.kind).extra, '<p>' + h(m.label) + '</p><ul class="cmp-only">' + m.extra.map(p => '<li>' + h(p) + '</li>').join('') + '</ul>');
+                }
+                break;
             case 'share-bookmark':
                 if (saved[editing])
                     shareDialog(saved[editing]);

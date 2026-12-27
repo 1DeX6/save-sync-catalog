@@ -533,3 +533,27 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
  .watch-progress ol{min-height:50px}
  .watch-progress button{margin-top:0}
 }
+
+/* Compare a collection */
+.catalog-nav [data-a=compare]{margin-left:auto}
+.cmp{padding:12px 14px;margin:12px 0;background:var(--panel);border-radius:16px;overflow-wrap:anywhere}
+.cmp>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cmp strong,.cmp-menu .choice span{flex:1;min-width:0}
+.cmp small,.cmp-menu small{display:block;color:var(--muted);font-size:13px;font-weight:400;line-height:1.45}
+.cmp small{margin:4px 0 12px}
+.cmp button:not(.square){padding:8px 11px;font-size:14px;min-height:40px}
+.cmp button[aria-pressed=true]{background:var(--strong);color:var(--btn)}
+.cmp-menu .choice{text-align:left;padding:13px}
+.cmp-menu .choice small{margin-top:3px}
+.cmp-only{overflow-wrap:anywhere;padding-left:22px;line-height:1.65}
+.cmp-mark{display:block;color:var(--accent);font-size:12px;font-weight:650;margin-top:4px;overflow-wrap:anywhere}
+.cmp-mark.found,.cmp-mark span{color:var(--muted);font-weight:400}
+.cmp-mark span{display:block}
+@media(max-width:600px){
+ .catalog-nav:has([data-a=compare]) .back{flex:1;padding:6px 4px;gap:4px;font-size:13px}
+ .catalog-nav:has([data-a=systems]) [data-a=compare]{flex-basis:100%}
+}
+.cmp .full{background:var(--chip);margin:10px 0 0}
+.grid .card:has(.cmp-mark){display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.grid .card:has(.cmp-mark) .caption{flex:1;display:flex;flex-direction:column}
+.grid .cmp-mark{flex:1}
