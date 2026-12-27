@@ -3710,12 +3710,12 @@ function updateComparisonSelection(){
  const addShown=el<HTMLButtonElement>('[data-a="cmp-select"]')
  if(!addShown)return
  const remaining=shown.reduce((n,g)=>n+Number(!selected.has(g.path)),0)
- addShown.disabled=!remaining
+ addShown.disabled=!shown.length
  addShown.querySelector('span')!.textContent=!shown.length?t('Нет игр','No games'):
-  remaining?t('Выбрать все','Select all'):t('Все выбраны','All selected')
+  remaining?t('Выбрать все','Select all'):t('Снять выбор','Deselect')
  const badge=addShown.querySelector('b')!
- badge.hidden=!remaining
- badge.textContent=String(remaining)
+ badge.hidden=!shown.length
+ badge.textContent=String(remaining||shown.length)
  if(cur){
   const total=cur.games.length
   const summary=el('#cmp-summary')
@@ -4630,7 +4630,12 @@ document.onclick=async e=>{
  const [action,arg]=target.dataset.a!.split(':'),c=cur
  switch(action){
   case 'compare':if(c)compareMenu(c);break
-  case 'cmp-select':if(c&&comparisons.has(c)){for(const g of shown)selected.add(g.path);bar()}break
+  case 'cmp-select':if(c&&comparisons.has(c)){const remove=shown.every(g=>selected.has(g.path))
+    for(const g of shown){
+     if(remove)selected.delete(g.path)
+     else selected.add(g.path)
+    }
+    bar()}break
   case 'cmp-close':if(c){comparisons.delete(c);catalog()}break
   case 'cmp-filter':if(c){const m=comparisons.get(c);if(m){m.filter=arg as Comparison['filter'];catalog()}}break
   case 'cmp-extra':if(c){
