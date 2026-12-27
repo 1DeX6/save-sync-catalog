@@ -4094,10 +4094,12 @@ function startCatalog() {
         for (const k of m.rows.values())
             counts[k]++;
         return '<section class="cmp"><div><strong>' + t('Сравнение с ', 'Comparing with ') + h(m.label) + '</strong>' + btn('cmp-close', 'x', t('Завершить сравнение', 'End comparison')) + '</div>' +
-            '<div>' +
-            Object.keys(names).map(k => '<button data-a="cmp-filter:' + k + '" aria-pressed="' + (k === m.filter) + '" class="' + (k === m.filter ? 'active' : '') + '">' + names[k] + ' · ' + counts[k] + '</button>').join('') +
-            (m.extra.length ? '<button data-a="cmp-extra">' + comparisonLabels(m.kind).extra + ' · ' + m.extra.length + '</button>' : '') + '</div>' +
-            (m.filter !== 'all' ? '<button data-a="cmp-select" class="full">' + icon('check-check') + '<span></span></button>' : '') + '</section>';
+             '<div class="cmp-filters">'+
+ (['all','missing','found','newer','different']).map(k=>
+  '<button data-a="cmp-filter:'+k+'" aria-pressed="'+(k===m.filter)+'"'+(counts[k]?'':' disabled')+'><span>'+names[k]+'</span><b>'+counts[k]+'</b></button>'
+ ).join('')+
+ '<button data-a="cmp-select">'+icon('check-check')+'<span></span></button></div>'+
+ (m.extra.length?'<button class="full" data-a="cmp-extra">'+comparisonLabels(m.kind).extra+' · '+m.extra.length+icon('chevron-right')+'</button>':'')+'</section>';
     }
     function comparisonMark(g) {
         const m = cur && comparisons.get(cur), k = m?.rows.get(g.path);
@@ -4379,11 +4381,6 @@ function startCatalog() {
             shown.sort((a, b) => b.year.localeCompare(a.year));
         if (q)
             shown = ranked(shown, q);
-        const addShown = el('[data-a="cmp-select"]');
-        if (addShown) {
-            addShown.disabled = !shown.length;
-            addShown.querySelector('span').textContent = t('Выбрать все по фильтру', 'Select all filtered games') + ' · ' + shown.length;
-        }
         const host = el('#games');
         host.className = grid ? 'grid' : 'rows';
         host.innerHTML = shown.length ? '' : `<p>${t('Игр не найдено', 'No games found')}</p>`;
@@ -4534,7 +4531,17 @@ function startCatalog() {
             }
         size.textContent = total ? (partial ? '≥ ' : '') + romSize(total) : t('Размер при скачивании', 'Size at download');
     }
-    function bar() {
+    function updateComparisonSelection(){
+ const addShown = el('[data-a="cmp-select"]');
+ if(!addShown)return
+ const remaining=shown.reduce((n,g)=>n+Number(!selected.has(g.path)),0)
+ addShown.disabled=!remaining
+ addShown.querySelector('span').textContent=!shown.length?t('Нет игр','No games'):
+  remaining?t('Выбрать все','Select all')+' ('+remaining+')':t('Все выбраны','All selected')
+}
+function bar(){
+ updateComparisonSelection()
+
         const n = selected.size;
         if (n && cur) {
             for (const g of cur.games) {

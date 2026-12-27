@@ -553,7 +553,31 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
  .catalog-nav:has([data-a=compare]) .back{flex:1;padding:6px 4px;gap:4px;font-size:13px}
  .catalog-nav:has([data-a=systems]) [data-a=compare]{flex-basis:100%}
 }
-.cmp .full{background:var(--chip);margin:10px 0 0}
+.cmp{container-type:inline-size}
+.cmp .cmp-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin-top:8px}
+.cmp .cmp-filters button{background:var(--chip);justify-content:space-between;text-align:left;gap:5px;padding:8px 10px;line-height:1.2;min-height:44px}
+.cmp .cmp-filters [data-a=cmp-select]{background:var(--raised);color:var(--accent);justify-content:center;text-align:center;font-weight:600;gap:6px}
+.cmp .cmp-filters [data-a=cmp-select]:disabled{color:var(--muted)}
+.cmp-filters span{min-width:0}
+.cmp-filters b{font-size:13px;font-variant-numeric:tabular-nums;padding:3px 7px;min-width:24px;text-align:center;background:var(--panel);border-radius:20px}
+.cmp .cmp-filters [aria-pressed=true]{background:var(--strong);color:var(--btn)}
+.cmp [aria-pressed=true] b{background:var(--btn);color:var(--strong)}
+.cmp button:disabled{color:var(--muted);background:var(--raised);cursor:default;opacity:.72}
+.cmp .full{margin:8px 0 0;border:0;color:var(--accent);background:var(--raised);width:100%;min-height:44px}
+.cmp .full:disabled{color:var(--muted)}
+@media(hover:hover){.cmp button:enabled:hover{filter:brightness(.94)}}
+@container(max-width:355px){.cmp .cmp-filters button{font-size:13px;padding:7px;gap:3px}.cmp-filters b{padding:3px 5px}}
+@container(max-width:265px){.cmp .cmp-filters{grid-template-columns:1fr}}
+@container(min-width:520px){.cmp .cmp-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(min-width:755px){
+ .cmp .cmp-filters{grid-template-columns:auto repeat(4,minmax(0,1fr)) auto}
+ .cmp .cmp-filters [data-a=cmp-select]{margin-left:8px}
+}
+@container(min-width:755px) and (max-width:925px){
+ .cmp .cmp-filters button{padding:7px;gap:4px;font-size:13px}
+ .cmp .cmp-filters [data-a=cmp-select]{margin-left:0}
+ .cmp-filters b{padding:3px 4px;min-width:20px}
+}
 .grid .card:has(.cmp-mark){display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
 .grid .card:has(.cmp-mark) .caption{flex:1;display:flex;flex-direction:column}
 .grid .cmp-mark{flex:1}
