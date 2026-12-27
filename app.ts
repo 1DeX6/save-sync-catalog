@@ -3231,8 +3231,12 @@ function comparisonPanel(cat:Catalog){
 function comparisonMark(g:Game){
  const m=cur&&comparisons.get(cur),k=m?.rows.get(g.path)
  if(!m||!k)return ''
- const detail=m.details.get(g.path)
- return '<span class="cmp-mark '+k+'">'+matchNames(m.kind)[k]+(detail?'<span>'+h(detail)+'</span>':'')+'</span>'
+ const detail=m.details.get(g.path),label=matchNames(m.kind)[k]
+ const short={found:t('Есть','Found'),missing:t('Нет','Missing'),newer:t('Новее','Newer'),different:t('Отличается','Different')}
+ const glyph={found:'check',missing:'x',newer:'arrow-right',different:'compare'}
+ return '<span class="cmp-mark '+k+'" title="'+h(label)+'" aria-label="'+h(label)+'">'+icon(glyph[k])+
+  '<span>'+(grid?short[k]:label)+'</span></span>'+(detail?'<span class="cmp-detail">'+h(detail)+'</span>':'')
+
 }
 type CompareOption={kind:CompareKind,label:string,read:(sig:AbortSignal)=>Promise<RomRef[]>}
 type CompareStep=CompareOption|{label:string,next:(sig:AbortSignal)=>Promise<CompareStep[]>}
@@ -3654,6 +3658,20 @@ function more(step=45){
   const g=shown[i],row=document.createElement('article'),manual=getManualPath(g)
   const desc=grid?'':field(g.node,'desc')
   row.className='game'+(manual?' has-manual':'');row.innerHTML=`<button class="card" data-a="game:${i}">${artStart(g.path)}${icon('gamepad-2')}${g.cover?`<img alt="" data-path="${h(g.cover)}">`:''}</span><span class="caption"><b title="${h(g.name)}">${h(g.name)}</b>${comparisonMark(g)}<small class="pick-meta" data-rom="${i}">${romMetaHTML(g)}</small>${desc?`<span class="rom-desc">${h(desc)}</span>`:''}</span></button>${manual?`<button type="button" class="manual-icon" data-a="game-manual:${i}" title="${t('Руководство к игре','Game manual')}" aria-label="${h(t('Руководство к игре','Game manual')+': '+g.name)}">${manualIcon}</button>`:''}<input type="checkbox" data-index="${i}" aria-label="${h(g.name)}" ${selected.has(g.path)?'checked':''}>${g.mark?`<em class="game-mark ${g.mark==='new'?'mark-new':'mark-updated'}">${g.mark==='new'?t('Новое','New'):t('Обновлено','Updated')}</em>`:''}`
+  const badge=grid&&row.querySelector<HTMLElement>('.cmp-mark')
+  if(badge){
+   const stack=document.createElement('span')
+   stack.className='cmp-stack'
+   const card=row.querySelector('.card')!
+   badge.id='cmp-status-'+i
+   card.setAttribute('aria-describedby',badge.id)
+   stack.append(badge)
+   for(const selector of ['.game-mark','.manual-icon']){
+    const item=row.querySelector(selector)
+    if(item)stack.append(item)
+   }
+   row.append(stack)
+  }
   const img=row.querySelector('img');if(img)observer.observe(img)
   if(cur&&!grid&&!desc&&g.description){
    const cat=cur,summary=document.createElement('span')
