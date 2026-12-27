@@ -290,7 +290,7 @@ dialog:has(.file-progress){width:min(94vw,860px)}
 #preview .zoom-trigger img{display:block}
 .manual-icon{position:absolute;inset:5px 5px auto auto;display:grid;place-items:center;min-width:32px;min-height:32px;padding:4px;border-radius:9px;color:var(--accent);background:var(--chip)}
 .manual-panel .icon{width:17px;height:17px}
-.grid .game:has(em) .manual-icon{top:38px}
+
 .rows .has-manual .card{padding-inline-end:42px}
 .rows .manual-icon{inset:50% 4px auto auto;transform:translateY(-50%)}
 .rows .has-manual em{right:42px}
@@ -559,17 +559,20 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 [data-theme=light] .cmp-mark.different{background:#fff1cf;color:#815200}
 .cmp-detail{display:block;color:var(--muted);font-size:12px;margin-top:4px;overflow-wrap:anywhere}
 .rows .cmp-mark{margin-top:4px}
-.grid .game:has(.cmp-stack){container-type:inline-size}
-.grid .cmp-stack{position:absolute;top:6px;right:6px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100% - 40px);pointer-events:none}
+/* 7px card padding plus 5px inside the artwork. */
+.grid .game:has(.cmp-stack,.game-mark){container-type:inline-size;--badge-inset:12px}
+.grid .game>.game-mark{top:var(--badge-inset);right:var(--badge-inset)}
+.grid .game:has(>.game-mark)>.manual-icon{right:var(--badge-inset);top:calc(var(--badge-inset) + 28px)}
+.grid .cmp-stack{position:absolute;top:var(--badge-inset);right:var(--badge-inset);display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100% - 46px);pointer-events:none}
 .grid .cmp-stack .manual-icon{position:static;pointer-events:auto}
 .grid .cmp-stack .game-mark{position:static}
 .grid .cmp-stack .cmp-mark{white-space:nowrap;box-shadow:0 1px 4px #0003}
-@container(max-width:145px){
- .grid .cmp-stack .cmp-mark,.grid .cmp-stack .game-mark{font-size:11px;padding:3px 5px;gap:2px}
+@container(max-width:157px){
+ .grid .cmp-stack .cmp-mark,.grid .game .game-mark{font-size:11px;padding:3px 5px;gap:2px}
  .grid .cmp-stack .different .icon{display:none}
 }
-@container(max-width:118px){
- .grid .cmp-stack .cmp-mark,.grid .cmp-stack .game-mark{font-size:10px;padding:3px 4px}
+@container(max-width:125px){
+ .grid .cmp-stack .cmp-mark,.grid .game .game-mark{font-size:10px;padding:3px 4px}
 }
 @media(max-width:600px){
  .catalog-nav:has([data-a=compare]) .back{flex:1;padding:6px 4px;gap:4px;font-size:13px}
@@ -578,10 +581,10 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 .cmp{container-type:inline-size}
 .cmp .cmp-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin-top:8px}
 .cmp .cmp-filters button{background:var(--chip);justify-content:space-between;text-align:left;gap:5px;padding:8px 10px;line-height:1.2;min-height:44px}
-.cmp .cmp-filters [data-a=cmp-select]{background:var(--raised);color:var(--accent);justify-content:center;text-align:center;font-weight:600;gap:6px}
+.cmp .cmp-filters [data-a=cmp-select]{background:color-mix(in srgb,var(--strong) 15%,var(--panel));color:var(--accent);font-weight:600}
 .cmp .cmp-filters [data-a=cmp-select]:disabled{color:var(--muted)}
 .cmp-filters span{min-width:0}
-.cmp-filters b{font-size:13px;font-variant-numeric:tabular-nums;padding:3px 7px;min-width:24px;text-align:center;background:var(--panel);border-radius:20px}
+.cmp-filters b,.cmp [data-a=cmp-extra] b,.catalog [data-a=new] b{flex:none;line-height:1.2;font-size:13px;font-variant-numeric:tabular-nums;padding:3px 7px;min-width:24px;text-align:center;background:var(--panel);border-radius:20px}
 .cmp .cmp-filters [aria-pressed=true]{background:var(--strong);color:var(--btn)}
 .cmp [aria-pressed=true] b{background:var(--btn);color:var(--strong)}
 .cmp button:disabled{color:var(--muted);background:var(--raised);cursor:default;opacity:.72}
@@ -600,6 +603,14 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
  .cmp .cmp-filters [data-a=cmp-select]{margin-left:0}
  .cmp-filters b{padding:3px 4px;min-width:20px}
 }
-.grid .card:has(.cmp-detail){display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
-.grid .card:has(.cmp-detail) .caption{flex:1;display:flex;flex-direction:column}
+.grid .game:has(.cmp-stack,.game-mark)>.card{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.grid .game:has(.cmp-stack,.game-mark)>.card .caption{flex:1;display:flex;flex-direction:column}
 .grid .cmp-detail{flex:1}
+
+.cmp #cmp-summary{margin:3px 0 0;font-size:12px}
+.cmp [data-a=cmp-extra]{gap:6px;text-align:left}
+.cmp [data-a=cmp-extra] span{margin-right:auto}
+.catalog [data-a=new]{justify-content:space-between;gap:6px}
+.catalog [data-a=new] b{background:var(--chip)}
+.catalog [data-a=new].active b{background:var(--btn);color:var(--strong)}
+@media(max-width:420px){.catalog .actions:has([data-a=new]) button{padding-inline:8px;font-size:14px}}

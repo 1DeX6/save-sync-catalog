@@ -4093,13 +4093,13 @@ function startCatalog() {
         const names = matchNames(m.kind), counts = { all: m.rows.size, missing: 0, newer: 0, different: 0, found: 0 };
         for (const k of m.rows.values())
             counts[k]++;
-        return '<section class="cmp"><div><strong>' + t('Сравнение с ', 'Comparing with ') + h(m.label) + '</strong>' + btn('cmp-close', 'x', t('Завершить сравнение', 'End comparison')) + '</div>' +
+        return '<section class="cmp"><div><strong>' + t('Сравнение с ', 'Comparing with ') + h(m.label) + '<small id="cmp-summary" role="status"></small></strong>' + btn('cmp-close', 'x', t('Завершить сравнение', 'End comparison')) + '</div>' +
              '<div class="cmp-filters">'+
  (['all','missing','found','newer','different']).map(k=>
   '<button data-a="cmp-filter:'+k+'" aria-pressed="'+(k===m.filter)+'"'+(counts[k]?'':' disabled')+'><span>'+names[k]+'</span><b>'+counts[k]+'</b></button>'
  ).join('')+
- '<button data-a="cmp-select">'+icon('check-check')+'<span></span></button></div>'+
- (m.extra.length?'<button class="full" data-a="cmp-extra">'+comparisonLabels(m.kind).extra+' · '+m.extra.length+icon('chevron-right')+'</button>':'')+'</section>';
+ '<button data-a="cmp-select"><span></span><b></b></button></div>'+
+ (m.extra.length?'<button class="full" data-a="cmp-extra"><span>'+comparisonLabels(m.kind).extra+'</span><b>'+m.extra.length+'</b>'+icon('chevron-right')+'</button>':'')+'</section>';
     }
     function comparisonMark(g) {
         const m = cur && comparisons.get(cur), k = m?.rows.get(g.path);
@@ -4475,7 +4475,7 @@ function startCatalog() {
  <div class="tools">${local ? '' : shareButton('book')}${btn('refresh', 'refresh-cw', t('Обновить', 'Refresh'))}${local ? '' : btn('save', 'bookmark', book ? t('Редактировать', 'Edit bookmark') : t('Сохранить сборник', 'Save collection'), book ? 'active savedFlag' : '')}</div></div>
  ${descriptionLine(collectionDescription(c))}
  ${cur.s.incomplete ? `<p role="status" class="index-warning">${h(cur.s.warning())} ${t('Показана только часть сборника. Повторите обновление позже.', 'Only part of this collection is shown. Try refreshing later.')}</p>` : ''}
- ${news ? `<div class="actions"><button data-a="new" class="${onlyNew ? 'active' : ''}" aria-pressed="${onlyNew}">${changeLabel} · ${news}</button><button data-a="seen">${t('Сбросить отметки', 'Mark seen')}</button></div>` : ''}
+ ${news ? `<div class="actions"><button data-a="new" class="${onlyNew ? 'active' : ''}" aria-pressed="${onlyNew}"><span>${changeLabel}</span><b>${news}</b></button><button data-a="seen">${t('Сбросить отметки', 'Mark seen')}</button></div>` : ''}
  ${comparisonPanel(cur)}
  <div class="filters game-filters">
  <div class="filter-search"><div class="input">${icon('search')}<input id="q" type="search" aria-label="${hint}" value="${h(search)}" placeholder="${hint}"></div>
@@ -4723,7 +4723,16 @@ function startCatalog() {
  const remaining=shown.reduce((n,g)=>n+Number(!selected.has(g.path)),0)
  addShown.disabled=!remaining
  addShown.querySelector('span').textContent=!shown.length?t('Нет игр','No games'):
-  remaining?t('Выбрать все','Select all')+' ('+remaining+')':t('Все выбраны','All selected')
+  remaining?t('Выбрать все','Select all'):t('Все выбраны','All selected')
+ const badge=addShown.querySelector('b')
+ badge.hidden=!remaining
+ badge.textContent=String(remaining)
+ if(cur){
+  const total=cur.games.length
+  const summary=el('#cmp-summary')
+  const text=t('Показано '+shown.length+' из '+total+(total%10===1&&total%100!==11?' игры':' игр'),'Showing '+shown.length+' of '+count(total))
+  if(summary.textContent!==text)summary.textContent=text
+ }
 }
 function bar(){
  updateComparisonSelection()
