@@ -73,7 +73,7 @@ h3{font-size:clamp(22px,2vw,30px);line-height:1.22;letter-spacing:-.025em;overfl
 #app h3{font-size:clamp(18px,1.7vw,24px)}
 h3 .icon{color:var(--accent)}
 .saved,.checks{display:grid;gap:16px}
-.saved{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.saved{grid-auto-rows:1fr;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
 .checks{grid-template-columns:repeat(2,minmax(0,1fr))}
 .saved article,.empty{display:flex;align-items:center;background:var(--panel);border-radius:18px}
 .saved article{padding:8px;gap:8px;transition:background .16s}
@@ -340,7 +340,8 @@ dialog:has(#export-media){width:min(96vw,660px)}
 
 .book-info{min-width:0;flex:1}
 .book-info b{display:flex;align-items:center;gap:6px;min-width:0}
-.book-info small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.book-info .book-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0;line-height:1.1}
+.book-info small{line-height:1.1;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bell{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-size:14px;flex:none}
 .bell .icon{width:17px;height:17px}
 .watch-panel{margin-top:12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
