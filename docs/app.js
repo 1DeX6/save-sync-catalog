@@ -758,6 +758,8 @@ class Source {
             this.zip = item.name;
         }
         else {
+            if (archiveFormat.test(u.pathname))
+                throw singleFileHint(zipName(this.url));
             size = await directSize(this.url, this.signal);
             endpoint = async () => this.url;
             this.zip = zipName(this.url);
@@ -978,7 +980,7 @@ class Source {
             await this.loadGitHub();
             const lists = this.githubChoices();
             if (!lists.length)
-                fail(noGames());
+                throw missingGames(this.files.keys());
             return lists;
         }
         const result = [];
@@ -988,7 +990,9 @@ class Source {
                 await this.mountZip();
             else {
                 const initial = await this.list(this.start);
-                const file = initial.find(f => f.type === 'file' && f.path === this.start && /\.zip$/i.test(f.name));
+                const file = initial.find(f => f.type === 'file' && f.path === this.start);
+                if (file && !/\.zip$/i.test(file.name))
+                    throw singleFileHint(file.name);
                 if (file)
                     await this.mountZip(file);
             }
@@ -998,7 +1002,7 @@ class Source {
                     for (const base of this.systems().keys())
                         record(base + '@muos');
                 if (!result.length)
-                    fail(noGames());
+                    throw missingGames(this.files.keys());
                 return result;
             }
         }
@@ -1039,7 +1043,7 @@ class Source {
             fileLists(await collectFolder(this, base, false), base).forEach(record);
         }
         if (!result.length)
-            fail(noGames());
+            throw missingGames(this.yd ? (await this.list(this.start)).map(f => f.name) : this.files.keys());
         return result;
     }
     async link(p) {
@@ -1314,6 +1318,26 @@ const skipDir = /^(?:__macosx|bios|saves?|states?|cheats?|\.git|system volume in
 const artworkDir = /^(?:\.media|imgs|images?|covers?|boxart|screenshots?|snaps?|thumbs?|thumbnails?|videos?|manuals?|media|downloaded_images|downloaded_videos|marquees?|logos?|wheels?|fanart|titleshots?|cartridges?|mix|box|preview)$/i;
 const playable = (p) => !isList(p) && path(p) === p && !p.split('/').some(v => v.startsWith('.') || skipDir.test(v) || artworkDir.test(v)) &&
     /\.(?:zip|7z|nes|unf|unif|fds|sfc|smc|gb|gbc|gba|gbx|sgb|md|mdx|smd|gen|bin|32x|sms|gg|sg|z64|n64|v64|nds|3ds|pce|ngp|ngc|ws|wsc|a26|a52|a78|lnx|j64|jag|vec|vb|col|int|rom|d64|t64|tap|tzx|z80|adf|dsk|chd|iso|cso|zso|pbp|m3u|gdi|ccd|cue|img|cdi|rvz|gcz|wbfs|wad|dol|gcm|nsp|xci|vpk|neo)$/i.test(p);
+class OpenHint extends Error {
+    constructor(heading, message, advice) {
+        super(message);
+        this.heading = heading;
+        this.advice = advice;
+    }
+}
+const archiveFormat = /\.(7z|rar|tar(?:\.gz)?|tgz|xz|gz|bz2)$/i;
+function singleFileHint(name) {
+    if (archiveFormat.test(name))
+        return new OpenHint(t('Не удалось открыть архив', 'Unsupported archive format'), t('Каталог открывает сборники в формате ZIP.', 'The catalog supports ZIP archives.'), t('Распакуйте архив и откройте папку с играми или укажите ссылку на сборник в формате ZIP.', 'Extract the archive and open the game folder, or enter a link to a ZIP collection.'));
+    return new OpenHint(t('Выбран отдельный файл', 'Single file selected'), isList(name) ? t('Для открытия сборника одного списка игр недостаточно.', 'A game list alone is not enough to open a collection.') :
+        t('Этот файл нельзя открыть как сборник.', 'This file cannot be opened as a collection.'), isList(name) ? t('Откройте папку со списком и играми.', 'Open the folder containing the list and the games.') :
+        t('Откройте папку с играми или ZIP со сборником.', 'Open a game folder or a ZIP collection.'));
+}
+function missingGames(paths) {
+    const media = Array.from(paths).some(p => /\.(?:png|jpe?g|webp|mp4|avi|mkv|pdf)$/i.test(p) || artworkDir.test(leaf(p)));
+    return new OpenHint(t('Игры не найдены', 'No games found'), media ? t('Найдены медиафайлы или папки для них, но каталог не распознал игры.', 'Media files or media folders were found, but no games were recognized.') :
+        t('В этом сборнике не удалось распознать файлы игр.', 'No game files were recognized in this collection.'), t('Откройте папку с играми для одной системы или ZIP с этими играми.', 'Open a folder containing games for one system or a ZIP with those games.'));
+}
 const noGames = () => t('Игры не найдены. Выберите папку с ROM или ZIP со сборником.', 'No games found. Choose a ROM folder or a collection ZIP.');
 function fileLists(paths, base = '') {
     const dirs = new Map(), roots = new Set();
@@ -3644,6 +3668,15 @@ function startCatalog() {
             cancel();
     });
     function errorPopup(e) {
+        if (e instanceof OpenHint) {
+            const input = el('#url');
+            popup(e.heading, `<p>${h(e.message)}</p><p>${h(e.advice)}</p>
+   ${input ? `<button class="primary full" id="change-source">${icon('link-2')}${t('Изменить ссылку', 'Change link')}</button>
+   <div class="actions"><button data-a="device">${icon('folder-open')}${t('Открыть с устройства', 'Open from device')}</button></div>` : '<button data-a="close">OK</button>'}`);
+            if (input)
+                el('#change-source').onclick = () => { cancel(); input.focus(); input.select(); };
+            return;
+        }
         if (e instanceof ArchiveLoginRequired) {
             popup(t('Нужен вход в Internet Archive', 'Sign in to Internet Archive'), `<p>${t('Файлы доступны только после входа на сайте Internet Archive. Каталог не использует вашу авторизацию на этом сайте.', 'The files require sign-in on the Internet Archive website. The catalog does not use your sign-in session.')}</p>
    <button class="primary full" id="archive-page">${icon('external-link')}${t('Открыть в Internet Archive', 'Open in Internet Archive')}</button>`);
@@ -3659,7 +3692,7 @@ function startCatalog() {
         try {
             if (localFile) {
                 if (!(localFile instanceof LocalFolder) && !/^.*\.zip$/i.test(localFile.name))
-                    fail(t('Выберите ZIP-архив', 'Choose a ZIP archive'));
+                    throw singleFileHint(localFile.name);
             }
             else if (!/^https:\/\//i.test(url))
                 fail(t('Вставьте публичную HTTPS-ссылку', 'Paste a public HTTPS link'));
