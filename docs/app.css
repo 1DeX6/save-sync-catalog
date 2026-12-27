@@ -546,9 +546,31 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 .cmp-menu .choice{text-align:left;padding:13px}
 .cmp-menu .choice small{margin-top:3px}
 .cmp-only{overflow-wrap:anywhere;padding-left:22px;line-height:1.65}
-.cmp-mark{display:block;color:var(--accent);font-size:12px;font-weight:650;margin-top:4px;overflow-wrap:anywhere}
-.cmp-mark.found,.cmp-mark span{color:var(--muted);font-weight:400}
-.cmp-mark span{display:block}
+.game .cmp-mark{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:650;line-height:1.35;max-width:100%}
+.cmp-mark .icon{width:14px;height:14px;stroke-width:2.4}
+.cmp-mark.newer .icon{transform:rotate(-90deg)}
+.cmp-mark.found{background:#193b2b;color:#b1edc3}
+.cmp-mark.missing{background:#4b222e;color:#ffc1ca}
+.cmp-mark.newer{background:#263965;color:#c3d6ff}
+.cmp-mark.different{background:#4b3316;color:#ffdd91}
+[data-theme=light] .cmp-mark.found{background:#e5f6e8;color:#176237}
+[data-theme=light] .cmp-mark.missing{background:#ffe5e9;color:#a21c39}
+[data-theme=light] .cmp-mark.newer{background:#e1ebff;color:#254caa}
+[data-theme=light] .cmp-mark.different{background:#fff1cf;color:#815200}
+.cmp-detail{display:block;color:var(--muted);font-size:12px;margin-top:4px;overflow-wrap:anywhere}
+.rows .cmp-mark{margin-top:4px}
+.grid .game:has(.cmp-stack){container-type:inline-size}
+.grid .cmp-stack{position:absolute;top:6px;right:6px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:calc(100% - 40px);pointer-events:none}
+.grid .cmp-stack .manual-icon{position:static;pointer-events:auto}
+.grid .cmp-stack .game-mark{position:static}
+.grid .cmp-stack .cmp-mark{white-space:nowrap;box-shadow:0 1px 4px #0003}
+@container(max-width:145px){
+ .grid .cmp-stack .cmp-mark,.grid .cmp-stack .game-mark{font-size:11px;padding:3px 5px;gap:2px}
+ .grid .cmp-stack .different .icon{display:none}
+}
+@container(max-width:118px){
+ .grid .cmp-stack .cmp-mark,.grid .cmp-stack .game-mark{font-size:10px;padding:3px 4px}
+}
 @media(max-width:600px){
  .catalog-nav:has([data-a=compare]) .back{flex:1;padding:6px 4px;gap:4px;font-size:13px}
  .catalog-nav:has([data-a=systems]) [data-a=compare]{flex-basis:100%}
@@ -578,6 +600,6 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
  .cmp .cmp-filters [data-a=cmp-select]{margin-left:0}
  .cmp-filters b{padding:3px 4px;min-width:20px}
 }
-.grid .card:has(.cmp-mark){display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
-.grid .card:has(.cmp-mark) .caption{flex:1;display:flex;flex-direction:column}
-.grid .cmp-mark{flex:1}
+.grid .card:has(.cmp-detail){display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.grid .card:has(.cmp-detail) .caption{flex:1;display:flex;flex-direction:column}
+.grid .cmp-detail{flex:1}
