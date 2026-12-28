@@ -3146,15 +3146,16 @@ async function watch(){
 type RomRef={path:string,size?:number,md5?:string,sha1?:string,crc?:number}
 type MatchKind='missing'|'newer'|'different'|'found'
 type CompareKind='list'|'folder'|'zip'|'book'
-type Comparison={kind:CompareKind,label:string,filter:MatchKind|'all',rows:Map<string,MatchKind>,extra:string[],details:Map<string,string>}
+type ComparisonSide={cat:Catalog,state?:{view:ViewState,sort:string,selected:Set<string>,filter:MatchKind|'all'}}
+type Comparison={peer?:ComparisonSide,kind:CompareKind,label:string,filter:MatchKind|'all',rows:Map<string,MatchKind>,otherCount:number,details:Map<string,string>}
 const comparisons=new WeakMap<Catalog,Comparison>()
 const compareLabel=()=>t('Сравнить','Compare')
 function comparisonLabels(kind:CompareKind){
  switch(kind){
-  case 'list':return {missing:t('Нет в списке','Not on the list'),found:t('Есть в списке','On the list'),extra:t('Только в списке','Only on the list')}
-  case 'folder':return {missing:t('Нет на устройстве','Not on device'),found:t('Есть на устройстве','On device'),extra:t('Только на устройстве','Only on device')}
-  case 'zip':return {missing:t('Нет в архиве','Not in the archive'),found:t('Есть в архиве','In the archive'),extra:t('Только в архиве','Only in the archive')}
-  case 'book':return {missing:t('Нет во втором сборнике','Not in the second collection'),found:t('Есть в обоих','In both collections'),extra:t('Только во втором сборнике','Only in the second collection')}
+  case 'list':return {missing:t('Нет в списке','Not on the list'),found:t('Есть в списке','On the list')}
+  case 'folder':return {missing:t('Нет на устройстве','Not on device'),found:t('Есть на устройстве','On device')}
+  case 'zip':return {missing:t('Нет в архиве','Not in the archive'),found:t('Есть в архиве','In the archive')}
+  case 'book':return {missing:t('Нет во втором сборнике','Not in the second collection'),found:t('Есть в обоих','In both collections')}
  }
 }
 function matchNames(kind:CompareKind){
@@ -3180,7 +3181,7 @@ function revisionKey(p:string){
  if(!parts.every(Number.isSafeInteger))return
  return {tag:m[2],key:folder(p)+name.slice(0,i)+(m[3]?'#v#':/^\d/.test(value)?'#rev#':'#letter#')+name.slice(i+m[2].length),parts}
 }
-function compareRoms(cat:Catalog,{kind,label}:CompareOption,other:RomRef[]):Comparison{
+function compareRoms(cat:Catalog,{kind,label}:{kind:CompareKind,label:string},other:RomRef[]):Comparison{
  const rows=new Map<string,MatchKind>(),details=new Map<string,string>()
  const unused=new Set(other),exact=new Map<string,RomRef[]>()
  const byVersion=new Map<string,RomRef[]>(),pending=new Map<string,Game[]>()
@@ -3214,7 +3215,7 @@ function compareRoms(cat:Catalog,{kind,label}:CompareOption,other:RomRef[]):Comp
   rows.set(p,d>0?'newer':'different');unused.delete(r)
   details.set(p,revisionKey(r.path)!.tag+' → '+revisionKey(p)!.tag)
  }
- return {kind,label,filter:'all',rows,details,extra:[...unused].map(r=>r.path)}
+ return {kind,label,filter:'all',rows,details,otherCount:other.length}
 }
 function comparisonPanel(cat:Catalog){
  const m=comparisons.get(cat);if(!m)return ''
@@ -3226,7 +3227,33 @@ function comparisonPanel(cat:Catalog){
   '<button data-a="cmp-filter:'+k+'" aria-pressed="'+(k===m.filter)+'"'+(counts[k]?'':' disabled')+'><span>'+names[k]+'</span><b>'+counts[k]+'</b></button>'
  ).join('')+
  '<button data-a="cmp-select"><span></span><b></b></button></div>'+
- (m.extra.length?'<button class="full" data-a="cmp-extra"><span>'+comparisonLabels(m.kind).extra+'</span><b>'+m.extra.length+'</b>'+icon('chevron-right')+'</button>':'')+'</section>'
+ (m.peer?'<button class="full" data-a="cmp-swap">'+icon('compare')+t('Поменять местами','Swap collections')+'</button>':'')+'</section>'
+}
+function catalogRefs(cat:Catalog){
+ return cat.games.map(g=>{
+  const p=g.sourcePath||cat.base+g.path
+  return romRef(g,cat.s.remote?.lookup(p)??cat.s.files.get(p)??cat.s.cachedItem(p))
+ })
+}
+function swapComparison(cat:Catalog){
+ const m=comparisons.get(cat),view=captureView()
+ if(!m?.peer||!view||cur!==cat)return
+ const {cat:next,state}=m.peer
+ const kind=cat.c.localFile instanceof LocalFolder?'folder':cat.c.localFile?'zip':'book'
+ const reverse=compareRoms(next,{kind,label:cat.title},catalogRefs(cat))
+ reverse.peer={cat,state:{view:{...view,extra:{...extra}},sort,selected,filter:m.filter}}
+ reverse.filter=state?.filter??'all'
+ comparisons.delete(cat)
+ comparisons.set(next,reverse)
+ cur=next
+ selected=state?.selected??new Set<string>()
+ search=state?.view.search??''
+ genre=state?.view.genre??''
+ extra=state?.view.extra??{}
+ onlyNew=state?.view.onlyNew??false
+ sort=state?.sort??read('order.'+id(next.c),'name')
+ catalog()
+ restoreView(state?.view)
 }
 function comparisonMark(g:Game){
  const m=cur&&comparisons.get(cur),k=m?.rows.get(g.path)
@@ -3238,7 +3265,7 @@ function comparisonMark(g:Game){
   '<span>'+(grid?short[k]:label)+'</span></span>'+(detail?'<span class="cmp-detail">'+h(detail)+'</span>':'')
 
 }
-type CompareOption={kind:CompareKind,label:string,read:(sig:AbortSignal)=>Promise<RomRef[]>}
+type CompareOption={kind:CompareKind,label:string,read:(sig:AbortSignal)=>Promise<RomRef[]|Catalog>}
 type CompareStep=CompareOption|{label:string,next:(sig:AbortSignal)=>Promise<CompareStep[]>}
 const compareTitle=()=>t('Выберите систему для сравнения','Choose a system to compare')
 function compareEntries(s:Source,paths:string[],base:string,title:string,kind:CompareKind,local?:LocalSource):CompareStep[]{
@@ -3267,11 +3294,25 @@ function compareEntries(s:Source,paths:string[],base:string,title:string,kind:Co
   const label=[title,sub,!fromFiles(c)&&(lists.length>1||!sub)?leaf(xml):''].filter(Boolean).join(' / ')
   return {kind,label,read:async(sig:AbortSignal)=>{
    s.signal=sig
-   if(files)return (await filesAsGames(s,c)).map(g=>romRef(g,s.files.get(folder(xml)+g.path)))
    const data=await scan(s,c)
+   // Physical files determine membership. An optional local list adds metadata only.
+   if(files){
+    const xmlPath=paths.filter(p=>isList(p)&&folder(p)===data.base).sort((a,b)=>listRank(a)-listRank(b))[0]
+    if(xmlPath){
+     const list=await readList(s,{...c,xml:xmlPath}).catch(()=>{sig.throwIfAborted();return undefined})
+     const metadata=new Map(list?.games.map(g=>[g.path,g]))
+     data.games=data.games.map(g=>{
+      const entry=metadata.get(g.path)
+      if(!entry)return g
+      const node=entry.node.cloneNode(true) as Element
+      for(const tag of g.node.children)if(!node.querySelector(tag.tagName))node.append(tag.cloneNode(true))
+      return {...g,...entry,node,cover:entry.cover||g.cover}
+     })
+    }
+   }
    await comparisonMetadata(data,sig)
    s.requireComplete()
-   return data.games.map(g=>romRef(g,s.files.get(g.sourcePath||data.base+g.path)??s.cachedItem(data.base+g.path)))
+   return {...data,title:label}
   }}
  })
 }
@@ -3437,13 +3478,20 @@ function compareMenu(cat:Catalog){
  async function run(o:CompareOption){
   const sig=busy(t('Сравниваем игры','Comparing games'))
   try{
-   const refs=await o.read(sig);sig.throwIfAborted()
+   const result=await o.read(sig);sig.throwIfAborted()
+   const refs=Array.isArray(result)?result:catalogRefs(result)
    if(cur!==cat)return
    if(!refs.length)fail(t('Нет игр для сравнения','No games to compare'))
    if(refs.some(r=>r.size!=null||r.md5))await comparisonMetadata(cat,sig)
    sig.throwIfAborted()
    if(cur!==cat)return
-   comparisons.set(cat,compareRoms(cat,o,refs))
+   const comparison=compareRoms(cat,o,refs)
+   if(!Array.isArray(result)){
+    // Both catalogues share the browsing lifetime, independent of the progress dialog.
+    result.s.signal=cat.s.signal
+    comparison.peer={cat:result}
+   }
+   comparisons.set(cat,comparison)
    cancel();catalog()
   }catch(e){if(!sig.aborted)retry(e)}
  }
@@ -3719,7 +3767,11 @@ function updateComparisonSelection(){
  if(cur){
   const total=cur.games.length
   const summary=el('#cmp-summary')
-  const text=t('Показано '+shown.length+' из '+total+(total%10===1&&total%100!==11?' игры':' игр'),'Showing '+shown.length+' of '+count(total))
+  const m=comparisons.get(cur)
+  const text=m?.peer
+   ?t('В текущем — '+total+' · Во втором — '+m.otherCount,'Current — '+total+' · Second — '+m.otherCount)+
+    (shown.length===total?'':t(' · Показано ',' · Showing ')+shown.length)
+   :t('Показано '+shown.length+' из '+total+(total%10===1&&total%100!==11?' игры':' игр'),'Showing '+shown.length+' of '+count(total))
   if(summary.textContent!==text)summary.textContent=text
  }
 }
@@ -4638,10 +4690,7 @@ document.onclick=async e=>{
     bar()}break
   case 'cmp-close':if(c){comparisons.delete(c);catalog()}break
   case 'cmp-filter':if(c){const m=comparisons.get(c);if(m){m.filter=arg as Comparison['filter'];catalog()}}break
-  case 'cmp-extra':if(c){
-   const m=comparisons.get(c)
-   if(m)popup(comparisonLabels(m.kind).extra,'<p>'+h(m.label)+'</p><ul class="cmp-only">'+m.extra.map(p=>'<li>'+h(p)+'</li>').join('')+'</ul>')
-  }break
+  case 'cmp-swap':if(c)swapComparison(c);break
   case 'share-bookmark':if(saved[editing])shareDialog(saved[editing]);break
   case 'share-book':if(c)shareDialog(c.c);break
   case 'share-game':if(detail&&currentCatalog())shareDialog(currentCatalog()!.c,detail);break
