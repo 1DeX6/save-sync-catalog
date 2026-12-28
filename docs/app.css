@@ -560,7 +560,6 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 .cmp button[aria-pressed=true]{background:var(--strong);color:var(--btn)}
 .cmp-menu .choice{text-align:left;padding:13px}
 .cmp-menu .choice small{margin-top:3px}
-.cmp-only{overflow-wrap:anywhere;padding-left:22px;line-height:1.65}
 .game .cmp-mark{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:650;line-height:1.35;max-width:100%}
 .cmp-mark .icon{width:14px;height:14px;stroke-width:2.4}
 .cmp-mark.newer .icon{transform:rotate(-90deg)}
@@ -597,7 +596,7 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 .cmp .cmp-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin-top:8px}
 .cmp .cmp-filters button{background:var(--chip);justify-content:space-between;text-align:left;gap:5px;padding:8px 10px;line-height:1.2;min-height:44px}
 .cmp-filters span{min-width:0}
-.cmp-filters b,.cmp [data-a=cmp-extra] b,.catalog [data-a=new] b{flex:none;line-height:1.2;font-size:13px;font-variant-numeric:tabular-nums;padding:3px 7px;min-width:24px;text-align:center;background:var(--panel);border-radius:20px}
+.cmp-filters b,.catalog [data-a=new] b{flex:none;line-height:1.2;font-size:13px;font-variant-numeric:tabular-nums;padding:3px 7px;min-width:24px;text-align:center;background:var(--panel);border-radius:20px}
 .cmp .cmp-filters [aria-pressed=true]{background:var(--strong);color:var(--btn)}
 .cmp [aria-pressed=true] b{background:var(--btn);color:var(--strong)}
 .cmp button:disabled{color:var(--muted);background:var(--raised);cursor:default;opacity:.72}
@@ -619,10 +618,10 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 .grid .cmp-detail{flex:1}
 
 .cmp #cmp-summary{margin:3px 0 0;font-size:12px}
-.cmp [data-a=cmp-extra]{gap:6px;text-align:left}
-.cmp [data-a=cmp-extra] span{margin-right:auto}
 .catalog [data-a=new]{justify-content:space-between;gap:6px}
 .catalog [data-a=new] b{background:var(--chip)}
 .catalog [data-a=new].active b{background:var(--btn);color:var(--strong)}
 @media(max-width:420px){.catalog .actions:has([data-a=new]) button{padding-inline:8px;font-size:14px}}
 @media(max-width:480px){#app #bar button{min-height:44px}}
+
+.cmp [data-a=cmp-swap]{justify-content:center;gap:8px}
