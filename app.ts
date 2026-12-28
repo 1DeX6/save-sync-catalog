@@ -31,12 +31,30 @@ async function megaZip(u:URL,signal:AbortSignal){
  const raw=Uint8Array.from(atob(u.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
  const key=await crypto.subtle.importKey('raw',raw.slice(0,16).map((b,i)=>b^raw[i+16]),'AES-CTR',false,['decrypt'])
  const problem=()=>Error(t('MEGA не выдала файл. Проверьте ссылку и лимит передачи или откройте ZIP с устройства.','MEGA unavailable. Check the link and transfer quota or open a local ZIP.'))
+ function connectionError(api:boolean,status?:number){
+  const msg=api?t('Не удалось получить сведения о файле от MEGA.','Could not get file information from MEGA.'):
+   t('Не удалось прочитать часть ZIP с сервера MEGA.','Could not read part of the ZIP from MEGA.')
+  const Hint=!status||transient(status)?MegaConnectionError:OpenHint
+  return new Hint(t('Не удалось открыть сборник MEGA','Could not open MEGA collection'),
+   msg+(status?' (HTTP '+status+')':''),
+   t('Повторите попытку позже или скачайте архив с MEGA и откройте его с устройства.','Try again later or download the ZIP from MEGA and open it from your device.'))
+ }
  let size=0,endpoint=''
  async function refresh(sig:AbortSignal){
-  const res=await fetch('https://g.api.mega.co.nz/cs?id='+Date.now(),{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:sig,body:JSON.stringify([{a:'g',g:1,ssl:2,p:handle}])})
-  if(!res.ok)throw problem()
-  const item=(await res.json())[0]
+  const reply=await fetchSource('https://g.api.mega.co.nz/cs?id='+Date.now(),sig,{
+   method:'POST',body:JSON.stringify([{a:'g',g:1,ssl:2,p:handle}])
+  }).then(async res=>{
+   if(!res.ok)throw connectionError(true,res.status)
+   return res.json()
+  }).catch(e=>{
+   sig.throwIfAborted()
+   if(e instanceof TypeError||e instanceof SyntaxError||e instanceof SourceFailure&&!e.status)throw connectionError(true)
+   throw e
+  })
+  const item=Array.isArray(reply)?reply[0]:reply
+  if(typeof item?.g!=='string')throw problem()
   if(!item?.g||!Number.isSafeInteger(item.s)||item.s<22||size&&size!==item.s)throw problem()
+  if(!/^https:\/\//i.test(item.g))throw problem()
   const url=new URL(item.g)
   if(url.protocol!=='https:'||!/(^|\.)mega\.(co\.nz|nz|io)$/.test(url.hostname)||url.username||url.password)throw problem()
   size=item.s;endpoint=url.href
@@ -46,12 +64,38 @@ async function megaZip(u:URL,signal:AbortSignal){
  const block=512*1024,cache=new Map<number,Promise<Uint8Array>>()
  async function page(start:number,sig:AbortSignal){
   const end=Math.min(start+block,size)
-  const read=()=>fetch(endpoint+'/'+start+'-'+(end-1),{signal:sig,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'})
-  let r=await read()
-  if(r.status===403||r.status===410){await refresh(sig);r=await read()}
-  if(!r.ok)throw problem()
-  const bytes=await (await boundedData(r,end-start)).arrayBuffer()
-  if(bytes.byteLength!==end-start)throw problem()
+  async function read(retry:boolean):Promise<ArrayBuffer>{
+   const current=endpoint
+   try{
+    const origin=new URL(current).origin
+    const pause=blockedUntil.get(origin)
+    if(pause&&pause.end>Date.now())throw networkError(pause.status,pause.end)
+    const r=await fetch(current+'/'+start+'-'+(end-1),{signal:sig,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'})
+    if(r.status===509)throw problem()
+    if(r.status===429||!r.ok&&r.headers.has('Retry-After')){
+     const end=retryTime(r)||Date.now()+30000
+     blockedUntil.set(origin,{status:r.status,end})
+     throw networkError(r.status,end)
+    }
+    if(r.ok){
+     const data=await (await boundedData(r,end-start)).arrayBuffer()
+     if(data.byteLength===end-start)return data
+     if(!retry)throw connectionError(false)
+    }else{
+     if(!retry||![403,410].includes(r.status)&&!transient(r.status)||r.headers.has('Retry-After'))throw connectionError(false,r.status)
+     await r.body?.cancel()
+    }
+   }catch(e){
+    sig.throwIfAborted()
+    if(!(e instanceof TypeError))throw e
+    if(!retry)throw connectionError(false)
+   }
+   // A storage URL may expire or fail before the browser exposes an HTTP status.
+   sig.throwIfAborted()
+   if(endpoint===current)await refresh(sig)
+   return read(false)
+  }
+  const bytes=await read(true)
   const counter=new Uint8Array(16)
   counter.set(raw.slice(16,24));new DataView(counter.buffer).setBigUint64(8,BigInt(start/16))
   return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CTR',counter,length:64},key,bytes))
@@ -130,29 +174,107 @@ function normalizeCounts(book:Saved){
 }
 let saved=read<Saved[]>('saved',[]).map(normalizeCounts), controller=new AbortController()
 function fresh(){controller.abort();controller=new AbortController();return controller.signal}
-// Retry one interrupted or transient GET before any bytes enter the ZIP writer.
-async function fetchSource(url:string,signal:AbortSignal,options:RequestInit={}){
- const run=()=>fetch(url,{...options,signal,credentials:'omit',referrerPolicy:'no-referrer'})
- try{
-  const res=await run()
-  if(![502,503,504].includes(res.status)||res.headers.has('Retry-After'))return res
-  await res.body?.cancel()
- }catch(e){if(signal.aborted||!(e instanceof TypeError))throw e}
- await new Promise(resolve=>setTimeout(resolve,500))
- signal.throwIfAborted()
- return run()
+// Only replay read requests, never a writer or an already delivered stream.
+class SourceFailure extends Error{
+ constructor(message:string,readonly status=0,readonly until=0){super(message)}
 }
-async function request(url:string,signal:AbortSignal){
- const res=await fetchSource(url,signal)
- if(!res.ok)fail('HTTP '+res.status+' · '+(res.status===404?t('Файл или папка не найдены','File or folder not found'):t('Не удалось получить данные','Request failed')))
+const transient=(status:number)=>[408,429,500,502,503,504].includes(status)
+const blockedUntil=new Map<string,{status:number,end:number}>()
+function retryTime(res:Response){
+ const value=res.headers.get('Retry-After')?.trim()
+ if(value){
+  const at=/^\d+$/.test(value)?Date.now()+Number(value)*1000:Date.parse(value)
+  if(Number.isFinite(at))return at
+ }
+ if(res.headers.get('X-RateLimit-Remaining')==='0'){
+  const at=Number(res.headers.get('X-RateLimit-Reset'))*1000
+  if(Number.isFinite(at))return at
+ }
+ return 0
+}
+function networkError(status=0,until=0){
+ const delay=until>Date.now()?t(' Повторите через ',' Retry in ')+Math.ceil((until-Date.now())/1000)+t(' с.',' s.'):''
+ const msg=status===429||until>Date.now()?t('Сервис просит подождать.','The service asks you to wait.'):
+  status===404||status===410?t('Файл или папка не найдены.','File or folder not found.'):
+  status===401||status===403?t('Доступ к файлу запрещён.','Access denied.'):
+  status===408||status===504?t('Время ожидания ответа истекло.','Request timed out.'):
+  status?t('Сервис вернул ошибку.','The service returned an error.'):
+  t('Нет ответа от сервера. Проверьте соединение и доступ к ссылке в браузере.','No response. Check your connection and browser access to the link.')
+ return new SourceFailure((status?'HTTP '+status+' · ':'')+msg+delay,status,until)
+}
+function retryDelay(ms:number,signal:AbortSignal){
+ signal.throwIfAborted()
+ return new Promise<void>((resolve,reject)=>{
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve()},ms)
+  function stop(){clearTimeout(timer);reject(signal.reason)}
+  signal.addEventListener('abort',stop,{once:true})
+ })
+}
+type RenewLink=(old:string)=>Promise<string>
+async function fetchSource(url:string,signal:AbortSignal,options:RequestInit={},renew?:RenewLink){
+ for(let attempt=0;;attempt++){
+  signal.throwIfAborted()
+  const origin=new URL(url).origin
+  const pause=blockedUntil.get(origin)
+  if(pause&&pause.end>Date.now())throw networkError(pause.status,pause.end)
+  blockedUntil.delete(origin)
+  let res:Response
+  try{
+   res=await fetch(url,{...options,signal,credentials:'omit',referrerPolicy:'no-referrer'})
+  }catch(e){
+   signal.throwIfAborted()
+   if(!(e instanceof TypeError))throw e
+   if(attempt>=2)throw networkError()
+   await retryDelay(attempt?1200:450,signal)
+   if(renew){url=await renew(url);renew=undefined}
+   continue
+  }
+  if(res.ok)return res
+  const until=retryTime(res)
+  const limited=res.status===429||res.status===403&&until>Date.now()
+  if(limited||res.status===503&&until>Date.now()){
+   const end=Math.max(until,Date.now()+(limited&&!until?30000:0))
+   if(end>(blockedUntil.get(origin)?.end||0))blockedUntil.set(origin,{status:res.status,end})
+  }
+  if(renew&&attempt<2&&!until&&[401,403,410].includes(res.status)){
+   await res.body?.cancel()
+   signal.throwIfAborted()
+   url=await renew(url);renew=undefined
+   continue
+  }
+  if(!transient(res.status)&&!limited)return res
+  await res.body?.cancel()
+  const wait=Math.max(attempt?1200:450,until-Date.now(),(blockedUntil.get(origin)?.end||0)-Date.now())
+  if(attempt>=2||wait>5000||limited&&attempt)throw networkError(res.status,Math.max(until,blockedUntil.get(origin)?.end||0))
+  await retryDelay(wait,signal)
+ }
+}
+async function request(url:string,signal:AbortSignal,renew?:RenewLink){
+ const res=await fetchSource(url,signal,{},renew)
+ if(!res.ok)throw networkError(res.status,retryTime(res))
  return res
 }
-async function textFile(url:string,signal:AbortSignal,max=64*1024*1024){
- const r=await request(url,signal)
- if(Number(r.headers.get('content-length'))>max){await r.body?.cancel();fail(t('Слишком большой файл','File too large'))}
- const buf=await r.arrayBuffer()
- if(buf.byteLength>max)fail(t('Слишком большой файл','File too large'))
- return new TextDecoder().decode(buf)
+// Only complete, buffered responses can be read again after a broken body.
+async function buffered<T>(run:()=>Promise<T>,signal:AbortSignal){
+ try{return await run()}catch(e){
+  signal.throwIfAborted()
+  if(!(e instanceof TypeError))throw e
+  await retryDelay(500,signal)
+  try{return await run()}catch(last){
+   signal.throwIfAborted()
+   if(last instanceof TypeError)throw networkError()
+   throw last
+  }
+ }
+}
+async function textFile(url:string,signal:AbortSignal,max=64*1024*1024,renew?:RenewLink){
+ return buffered(async()=>{
+  const r=await request(url,signal,renew)
+  if(Number(r.headers.get('content-length'))>max){await r.body?.cancel();fail(t('Слишком большой файл','File too large'))}
+  const buf=await r.arrayBuffer()
+  if(buf.byteLength>max)fail(t('Слишком большой файл','File too large'))
+  return new TextDecoder().decode(buf)
+ },signal)
 }
 const api='https://cloud-api.yandex.net/v1/disk/public/resources'
 const MiB=1048576
@@ -176,9 +298,10 @@ function zipMime(name:string){
  const types:Record<string,string>={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',avif:'image/avif',bmp:'image/bmp',svg:'image/svg+xml',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',ogv:'video/ogg',mov:'video/quicktime',pdf:'application/pdf',txt:'text/plain'}
  return types[name.split('.').at(-1)?.toLowerCase()||'']||'application/octet-stream'
 }
-async function zipFetch(url:string,signal:AbortSignal,options:RequestInit={}){
- try{return await fetchSource(url,signal,options)}
- catch(e){signal.throwIfAborted();return zipRange()}
+async function zipFetch(url:string,signal:AbortSignal,options:RequestInit={},renew?:RenewLink){
+ const res=await fetchSource(url,signal,options,renew)
+ if(!res.ok&&res.status!==416)throw networkError(res.status)
+ return res
 }
 function totalOf(response:Response){
  const size=Number(response.headers.get('Content-Range')?.match(/^bytes \d+-\d+\/(\d+)$/i)?.[1])
@@ -189,7 +312,10 @@ async function directSize(url:string,signal:AbortSignal){
   const head=await zipFetch(url,signal,{method:'HEAD'})
   const size=Number(head.headers.get('Content-Length'))
   if(head.ok&&Number.isSafeInteger(size)&&size>0)return size
- }catch{signal.throwIfAborted()}
+ }catch(e){
+  signal.throwIfAborted()
+  if(e instanceof SourceFailure&&e.status&&![405,501].includes(e.status))throw e
+ }
  const r=await zipFetch(url,signal,{headers:{Range:'bytes=0-0'}})
  await r.body?.cancel()
  if(r.status!==206)zipRange()
@@ -228,16 +354,17 @@ function indexKey(source:string,name:string,item?:Item){
  return item?.md5&&/^[a-f0-9]{32}$/i.test(item.md5)?JSON.stringify([source,name,item.md5,item.size]):''
 }
 class RemoteZip{
+ renewable=false
  entries=new Map<string,ZipMember>()
  private normalized=new Map<string,ZipMember|null>()
- constructor(readonly size:number,private endpoint?:((signal:AbortSignal)=>Promise<string>)|undefined,private localFile?:File,private range?:(offset:number,length:number,signal:AbortSignal)=>ReadableStream<Uint8Array>){}
+ constructor(readonly size:number,private endpoint?:((signal:AbortSignal,old?:string)=>Promise<string>)|undefined,private localFile?:File,private range?:(offset:number,length:number,signal:AbortSignal)=>ReadableStream<Uint8Array>){}
  private async span(offset:number,length:number,signal:AbortSignal){
   if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(length)||offset<0||length<1||length>this.size-offset)zipBad()
   signal.throwIfAborted()
   if(this.range)return this.range(offset,length,signal)
   if(this.localFile)return this.localFile.slice(offset,offset+length).stream()
   const finish=offset+length-1
-  const r=await zipFetch(await this.endpoint!(signal),signal,{headers:{Range:'bytes='+offset+'-'+finish}})
+  const r=await zipFetch(await this.endpoint!(signal),signal,{headers:{Range:'bytes='+offset+'-'+finish}},this.renewable?old=>this.endpoint!(signal,old):undefined)
   const cr=r.headers.get('Content-Range'), len=r.headers.get('Content-Length')
   if(r.status!==206){await r.body?.cancel();return zipRange()}
   if(!r.body||(cr!==null&&cr!==`bytes ${offset}-${finish}/${this.size}`)||(len!==null&&Number(len)!==length)){await r.body?.cancel();return zipBad()}
@@ -248,7 +375,29 @@ class RemoteZip{
   }))
  }
  private async bytes(start:number,length:number,signal:AbortSignal){
-  const bytes=new Uint8Array(await new Response(await this.span(start,length,signal)).arrayBuffer())
+  const stream=await this.span(start,length,signal)
+  // Reading the custom stream directly preserves the MEGA error instead of a generic TypeError.
+  if(this.range){
+   const reader=stream.getReader(),out=new Uint8Array(length)
+   let pos=0
+   try{
+    for(;;){
+     const {value,done}=await reader.read()
+     signal.throwIfAborted()
+     if(done)break
+     if(value.length>length-pos)zipBad()
+     out.set(value,pos);pos+=value.length
+    }
+    if(pos!==length)zipBad()
+    return out
+   }finally{reader.releaseLock()}
+  }
+  let initial:ReadableStream<Uint8Array>|undefined=stream
+  const bytes=await buffered(async()=>{
+   const body=initial??await this.span(start,length,signal)
+   initial=undefined
+   return new Uint8Array(await new Response(body).arrayBuffer())
+  },signal)
   signal.throwIfAborted();return bytes
  }
  async index(signal:AbortSignal,key=''){
@@ -451,10 +600,11 @@ class Source {
  private async loadGitHub(){
   const target=this.github!
   const split=target.indexOf('/refs/')
-  const res=await fetchSource('https://api.github.com/repos/'+target.slice(0,split)+'/git/trees/'+target.slice(split+1)+'?recursive=1',this.signal)
-  if(res.status===403||res.status===429)fail(t('GitHub ограничил запросы. Попробуйте позже или откройте ZIP с устройства.','GitHub rate limit. Retry later or open a local ZIP.'))
-  if(!res.ok)fail('GitHub · HTTP '+res.status)
-  const data=await res.json()
+  const data=await buffered(async()=>{
+   const res=await fetchSource('https://api.github.com/repos/'+target.slice(0,split)+'/git/trees/'+target.slice(split+1)+'?recursive=1',this.signal)
+   if(!res.ok)throw networkError(res.status)
+   return res.json()
+  },this.signal)
   if(data.truncated||!Array.isArray(data.tree))fail(t('GitHub вернул неполный список. Откройте ZIP с устройства.','Incomplete GitHub file list. Open a local ZIP.'))
   this.folded=undefined;this.files.clear()
   for(const entry of data.tree){
@@ -486,10 +636,10 @@ class Source {
   this.key=this.ia?m[1]:u.origin+m[1]
   this.start=decodeURIComponent(m[2]||'').replace(/\/+$/,'')
  }
- async json(url:string){return (await request(url,this.signal)).json()}
+ async json(url:string,signal=this.signal){return buffered(async()=>(await request(url,signal)).json(),signal)}
  async list(dir:string){
   const k=dir.replace(/\/$/,'')
-  if(!this.lists.has(k))this.lists.set(k,this.loadFolder(k))
+  if(!this.lists.has(k))this.lists.set(k,this.loadFolder(k).catch(e=>{this.lists.delete(k);throw e}))
   return this.lists.get(k)!
  }
  async loadFolder(dir:string){
@@ -555,7 +705,7 @@ class Source {
    await zip.index(this.signal);this.remote=zip;this.files=zip.entries;return
   }
   let cacheKey=''
-  let endpoint:(signal:AbortSignal)=>Promise<string>, size:number
+  let endpoint:(signal:AbortSignal,old?:string)=>Promise<string>, size:number
   if(this.yd){
    const q=new URLSearchParams({public_key:this.key})
    if(this.start)q.set('path','/'+this.start)
@@ -564,10 +714,12 @@ class Source {
    size=Number(item.size)
    cacheKey=indexKey(this.key,this.start,item)
    let link:{url:string,expires:number}|undefined, pending:Promise<string>|undefined
-   endpoint=async signal=>{
+   endpoint=async(signal,old)=>{
+    if(old&&link?.url===old)link=undefined
     if(link&&link.expires>Date.now())return link.url
     if(!pending)pending=(async()=>{
-     const obj=await (await request(api+'/download?'+q,signal)).json()
+     const obj=await this.json(api+'/download?'+q,signal)
+     if(typeof obj?.href!=='string'||!/^https:\/\//i.test(obj.href))fail(t('Нет ссылки на ZIP','ZIP download link unavailable'))
      const dl=new URL(obj.href)
      if(dl.protocol!=='https:'||dl.username||dl.password)fail(t('Нет ссылки на ZIP','ZIP download link unavailable'))
      link={url:dl.href,expires:Date.now()+240000};return dl.href
@@ -583,6 +735,7 @@ class Source {
   }
   if(!Number.isSafeInteger(size)||size<=0)zipSize()
   const zip=new RemoteZip(size,endpoint)
+  zip.renewable=!!this.yd
   await zip.index(this.signal,cacheKey);this.remote=zip;this.files=zip.entries
  }
  // Some IA collections keep the game list in media.zip and the ROMs in sibling ZIPs.
@@ -726,9 +879,12 @@ class Source {
    try{
     const xml=await textFile('https://archive.org/cors/'+this.key+'/'+enc(p),signal,max)
     if(!/^\s*(?:<!doctype html|<html)/i.test(xml))return xml
-   }catch{signal.throwIfAborted()}
+   }catch(e){
+    signal.throwIfAborted()
+    if(e instanceof SourceFailure&&(e.status===429||e.until>Date.now()))throw e
+   }
   }
-  if(!this.remote)return textFile(await this.link(p),signal,max)
+  if(!this.remote)return textFile(await this.link(p,signal),signal,max,this.renewal(p,signal))
   return (await this.remote.response(p,signal,max)).text()
  }
  async retrieve(p:string,signal:AbortSignal,max=Number.MAX_SAFE_INTEGER):Promise<Response>{
@@ -737,7 +893,7 @@ class Source {
   if(ext)return ext.source.retrieve(ext.path,signal,max)
 
   p=this.aliases.get(p)||p
-  return this.remote?this.remote.response(p,signal,max):request(await this.link(p),signal)
+  return this.remote?this.remote.response(p,signal,max):request(await this.link(p,signal),signal,this.renewal(p,signal))
  }
  async discover():Promise<Candidate[]>{
   if(this.github){
@@ -799,7 +955,15 @@ class Source {
   return result
  }
  deferredMedia=new Map<string,()=>Promise<void>>()
- async link(p:string):Promise<string>{
+ renewal(p:string,signal:AbortSignal):RenewLink|undefined{
+  if(!this.yd||this.remote||this.extraMedia.has(p))return
+  const key=this.aliases.get(p)||p
+  return async old=>{
+   if(this.links.get(key)?.url===old)this.links.delete(key)
+   return this.link(p,signal)
+  }
+ }
+ async link(p:string,signal=this.signal):Promise<string>{
   await this.deferredMedia.get(p)?.()
   const ext=this.extraMedia.get(p)
   if(ext)return ext.source.link(ext.path)
@@ -839,7 +1003,7 @@ class Source {
    return this.archiveBase()+(zip?enc(zip)+'/':'')+enc(item?.member||p)
   }
   const old=this.links.get(p);if(old&&old.until>Date.now())return old.url
-  const obj=await this.json(api+'/download?'+new URLSearchParams({public_key:this.key,path:'/'+p}))
+  const obj=await this.json(api+'/download?'+new URLSearchParams({public_key:this.key,path:'/'+p}),signal)
   if(!obj.href?.startsWith('https://'))fail(t('Нет ссылки на файл','File link unavailable'))
   this.links.set(p,{url:obj.href,until:Date.now()+240000});return String(obj.href)
  }
@@ -910,8 +1074,9 @@ async function readGameData(s:Source,p:string){
  if(!/gamelist\.zip$/i.test(p))return s.read(p)
  const limit=32*MiB
  const response=s.ia&&!s.zip&&path(p)===p
-  ?await request('https://archive.org/cors/'+s.key+'/'+enc(p),s.signal).catch(()=>{
+  ?await request('https://archive.org/cors/'+s.key+'/'+enc(p),s.signal).catch(e=>{
     s.signal.throwIfAborted()
+    if(e instanceof SourceFailure&&(e.status===429||e.until>Date.now()))throw e
     return s.retrieve(p,s.signal,limit)
    })
   :await s.retrieve(p,s.signal,limit)
@@ -1032,6 +1197,10 @@ const playable=(p:string)=>!isList(p)&&path(p)===p&&!p.split('/').some(v=>v.star
  /\.(?:zip|7z|nes|unf|unif|fds|sfc|smc|gb|gbc|gba|gbx|sgb|md|mdx|smd|gen|bin|32x|sms|gg|sg|z64|n64|v64|nds|3ds|pce|ngp|ngc|ws|wsc|a26|a52|a78|lnx|j64|jag|vec|vb|col|int|rom|d64|t64|tap|tzx|z80|adf|dsk|chd|iso|cso|zso|pbp|m3u|gdi|ccd|cue|img|cdi|rvz|gcz|wbfs|wad|dol|gcm|nsp|xci|vpk|neo)$/i.test(p)
 class OpenHint extends Error{
  constructor(public heading:string,message:string,public advice:string){super(message)}
+}
+class MegaConnectionError extends OpenHint{}
+function canRetry(e:unknown){
+ return e instanceof MegaConnectionError||e instanceof SourceFailure&&(!e.status||transient(e.status)||e.until>Date.now())
 }
 const archiveFormat=/\.(7z|rar|tar(?:\.gz)?|tgz|xz|gz|bz2)$/i
 function singleFileHint(name:string){
@@ -1472,7 +1641,7 @@ async function picture(cat:Catalog,p:string):Promise<Picture>{
   if(cached)return {blob:cached}
   const url=await s.link(p)
   try{
-   const res=await request(url,s.signal)
+   const res=await request(url,s.signal,s.renewal(p,s.signal))
    const max=8*MiB
    if(!res.body||Number(res.headers.get('Content-Length'))>max){void res.body?.cancel();return url}
    const reader=res.body.getReader(),chunks:Uint8Array[]=[]
@@ -1492,8 +1661,9 @@ async function picture(cat:Catalog,p:string):Promise<Picture>{
    return {blob,save(){
     if(!s.signal.aborted&&cat.versions.get(p)===version)void storePicture(key,version,blob)
    }}
-  }catch{
+  }catch(e){
    s.signal.throwIfAborted()
+   if(e instanceof SourceFailure&&e.status)throw e
    return url // Some hosts allow embedding but block cross-origin reads.
   }
  }
@@ -2894,7 +3064,27 @@ modal.addEventListener('click',e=>{
  startedOnBackdrop=false
  if(e.detail>0&&startedOutside&&outsideGameDialog(e))cancel()
 })
-function errorPopup(e:unknown){
+function errorPopup(e:unknown,retry?:()=>void){
+ showError(e)
+ if(!retry||!canRetry(e))return
+ const button=document.createElement('button')
+ button.className='full primary'
+ button.textContent=t('Повторить','Retry')
+ button.onclick=()=>{button.disabled=true;retry()}
+ if(e instanceof SourceFailure&&e.until>Date.now()){
+  button.disabled=true
+  const tick=()=>{
+   if(!button.isConnected)return
+   const secs=Math.ceil((e.until-Date.now())/1000)
+   button.disabled=secs>0
+   button.textContent=t('Повторить','Retry')+(secs>0?' · '+secs+t(' с',' s'):'')
+   if(secs>0)setTimeout(tick,1000)
+  }
+  setTimeout(tick,0)
+ }
+ modal.append(button)
+}
+function showError(e:unknown){
  if(e instanceof OpenHint){
   const input=el<HTMLInputElement>('#url')
   popup(e.heading,`<p>${h(e.message)}</p><p>${h(e.advice)}</p>
@@ -2953,7 +3143,7 @@ async function openURL(url:string,known?:Candidate,localFile=known?.localFile,fo
    if(g)showGame(g)
    else say(t('Игра больше не найдена в сборнике','Game no longer in this collection'))
   }
- }catch(e){if(!sig.aborted)errorPopup(e)}
+ }catch(e){if(!sig.aborted)errorPopup(e,localFile?undefined:()=>void openURL(url,known,localFile,focusPath,token,undefined,menu||indexed?.ydMenu,autoList))}
 }
 // Compare XML records locally without polling or storing URLs issued by providers.
 function signatures(games:Game[]){
@@ -3085,8 +3275,9 @@ async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  s.signal=fresh();cur={...data,title:catalogTitle(data)}
  task=undefined;modal.close();catalog();restoreView(view)
 }
-async function watch(){
- const books=saved.slice(),total=books.length
+async function watch(books=saved.slice()){
+ const failed:Saved[]=[]
+ const total=books.length
  if(!total)return
  task?.abort()
  const job=task=new AbortController(),sig=job.signal
@@ -3136,6 +3327,7 @@ async function watch(){
   }catch(e){
    if(sig.aborted||!panel.isConnected)return
    errors++
+   if(canRetry(e))failed.push(c)
    row.className='failed'
    label.textContent=t('Ошибка: ','Error: ')+errorText(e)
   }
@@ -3148,6 +3340,12 @@ async function watch(){
  el('.watch-state').remove()
  button.textContent=t('Готово','Done')
  button.classList.add('primary')
+ if(failed.length){
+  const again=document.createElement('button')
+  again.textContent=t('Повторить для ошибок','Retry failed checks')+' · '+failed.length
+  again.onclick=()=>void watch(failed.filter(c=>saved.includes(c)))
+  panel.append(again)
+ }
 }
 type RomRef={path:string,size?:number,md5?:string,sha1?:string,crc?:number}
 type MatchKind='missing'|'newer'|'different'|'found'
@@ -3434,8 +3632,8 @@ function compareMenu(cat:Catalog){
  el('#cmp-book').onclick=()=>choose(books.map(b=>({
   label:b.title+' · '+source(b.url),next:(sig:AbortSignal)=>remoteComparison(b.url,sig,b.title,b)
  })),t('Выберите сборник','Choose a collection'))
- function retry(e:unknown){
-  errorPopup(e)
+ function retry(e:unknown,again:()=>void){
+  errorPopup(e,again)
   const button=document.createElement('button')
   button.className='full';button.textContent=t('Изменить выбор','Change selection')
   button.onclick=()=>compareMenu(cat);modal.append(button)
@@ -3446,7 +3644,7 @@ function compareMenu(cat:Catalog){
    const opts=await get(sig);sig.throwIfAborted()
    if(!opts.length)fail(t('Подходящие игры не найдены','No matching game files found'))
    if(cur===cat)choose(opts,heading)
-  }catch(e){if(!sig.aborted)retry(e)}
+  }catch(e){if(!sig.aborted)retry(e,()=>void load(get,heading))}
  }
  function choose(opts:CompareStep[],heading:string){
   const go=(o:CompareStep)=>'next' in o?load(o.next):run(o)
@@ -3500,7 +3698,7 @@ function compareMenu(cat:Catalog){
    }
    comparisons.set(cat,comparison)
    cancel();catalog()
-  }catch(e){if(!sig.aborted)retry(e)}
+  }catch(e){if(!sig.aborted)retry(e,()=>void run(o))}
  }
 }
 async function listOptions(files:File[],sig:AbortSignal){
@@ -4461,7 +4659,7 @@ function exportGame(doc:XMLDocument,g:Game,options:ExportOptions,index:number){
  doc.documentElement.append(node)
  return paths
 }
-type Planned={sourcePath?:string,name:string,size:number,url:string,png?:'onion'|'layout',renamed?:boolean,text?:string,open?:(signal:AbortSignal,max?:number)=>Promise<Response>}
+type Planned={renew?:RenewLink,sourcePath?:string,name:string,size:number,url:string,png?:'onion'|'layout',renamed?:boolean,text?:string,open?:(signal:AbortSignal,max?:number)=>Promise<Response>}
 function filePlanner(cat:Catalog,profile:string,signal:AbortSignal,estimate:boolean,playlist=false){
  const miyoo=usesMiyooList(profile),outputName=listName(profile)
  const origins=new Map<string,string>(),files=new Map<string,Planned>(),visiting=new Set<string>()
@@ -4489,7 +4687,7 @@ function filePlanner(cat:Catalog,profile:string,signal:AbortSignal,estimate:bool
    }
    if(/\.ccd$/i.test(p)){const sub=p.slice(0,-4)+'.sub';if(await s.lookup(cat.base+sub))await add(sub,folder(dest)+leaf(sub))}
   }
-  visiting.delete(p);files.set(dest,{name:dest,sourcePath:info.path,size:info.size||0,url,png,open:deferred?(signal,max)=>s.retrieve(actual,signal,max):undefined,renamed:miyoo&&dest!==p})
+  visiting.delete(p);files.set(dest,{name:dest,sourcePath:info.path,renew:s.renewal(info.path,signal),size:info.size||0,url,png,open:deferred?(signal,max)=>s.retrieve(actual,signal,max):undefined,renamed:miyoo&&dest!==p})
  }
  return {add,files,origins}
 }
@@ -4557,7 +4755,7 @@ function setZipProgress(current:number,total:number,name:string,bytes:number){
 async function exportBlob(file:Planned,signal:AbortSignal){
  if(file.text!==undefined)return new Blob([file.text],{type:'text/plain;charset=utf-8'})
  const max=(file.png?32:128)*1048576
- const res=await (file.open?file.open(signal,max):request(file.url,signal))
+ const res=await (file.open?file.open(signal,max):request(file.url,signal,file.renew))
  if(!res.body||/text\/html/i.test(res.headers.get('content-type')||''))fail(t('Не удалось получить файл: ','Could not read file: ')+file.name)
  if(Number(res.headers.get('content-length'))>max||file.size>max){
   await res.body!.cancel()
@@ -4603,7 +4801,7 @@ async function pack(files:Planned[],xml:Uint8Array,outputName:string,name:string
    const entry=new fflate.ZipPassThrough(file.name);zip.add(entry);entry.push(data,true);await flush
    continue
   }
-  const res=await (file.open?file.open(signal,max):request(file.url,signal))
+  const res=await (file.open?file.open(signal,max):request(file.url,signal,file.renew))
   if(!res.body||/text\/html/i.test(res.headers.get('content-type')||''))throw Error(file.name)
   const rd=res.body.getReader(),entry=new fflate.ZipPassThrough(file.name);zip.add(entry)
   let n=0
