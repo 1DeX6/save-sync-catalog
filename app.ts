@@ -2505,6 +2505,7 @@ function confirmRemoval(title:string,message:string,action=t('Удалить','D
    box.remove()
    resolve(box.returnValue==='yes'&&(!parent||parent.open))
   }
+  closeOnBackdrop(box,dismiss)
   box.showModal()
  })
 }
@@ -2857,6 +2858,7 @@ function shareDialog(c?:Candidate & {title?:string},g?:Game,l?:Playlist){
    out.value=next;out.parentElement!.hidden=false;notice.textContent='';out.focus()
   }catch{notice.textContent=badShare()}
  }
+ closeOnBackdrop(d,()=>d.close())
  d.showModal()
 }
 function checkPublished(url:string){
@@ -3038,7 +3040,7 @@ function popup(title:string,html:string,game=false){
  previewSizeJob?.abort()
  activeImageGallery?.close();resetMediaPreview()
  modal.classList.toggle('game-dialog',game)
- startedOnBackdrop=false
+ resetBackdrop()
  modal.innerHTML=`<div class="section modal-head"><h3 id="modal-title">${h(title)}</h3>${btn('close','x',t('Закрыть','Close'))}</div>${html}`
  modal.scrollTop=0
  if(!modal.open)modal.showModal()
@@ -3051,19 +3053,31 @@ function busy(msg:string,files=false){
 }
 function cancel(){previewSizeJob?.abort();single?.abort();single=undefined;task?.abort();task=undefined;choices=[];choiceSource=undefined;individualFiles=[];modal.close()}
 modal.oncancel=cancel
-let startedOnBackdrop=false
-function outsideGameDialog(e:MouseEvent){
- if(!modal.open||!modal.classList.contains('game-dialog')||e.target!==modal)return false
- const {left,top,right,bottom}=modal.getBoundingClientRect()
- return e.clientX<left||e.clientX>=right||e.clientY<top||e.clientY>=bottom
+// A dialog's padding and its backdrop both target the dialog itself.
+function closeOnBackdrop(box:HTMLDialogElement,dismiss:()=>void){
+ let start:{x:number,y:number}|undefined
+ const reset=()=>{start=undefined}
+ function outside(e:MouseEvent){
+  if(!box.open||e.target!==box)return false
+  const {left,top,right,bottom}=box.getBoundingClientRect()
+  return e.clientX<left||e.clientX>=right||e.clientY<top||e.clientY>=bottom
+ }
+ box.addEventListener('pointerdown',e=>{
+  start=e.isPrimary&&e.button===0&&outside(e)?{x:e.clientX,y:e.clientY}:undefined
+ })
+ box.addEventListener('pointermove',e=>{
+  if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>10)reset()
+ })
+ box.addEventListener('pointercancel',reset)
+ box.addEventListener('close',reset)
+ box.addEventListener('click',e=>{
+  const down=start
+  reset()
+  if(down&&e.detail>0&&outside(e)&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=10)dismiss()
+ })
+ return reset
 }
-modal.addEventListener('pointerdown',e=>{startedOnBackdrop=e.isPrimary&&e.button===0&&outsideGameDialog(e)})
-modal.addEventListener('pointercancel',()=>{startedOnBackdrop=false})
-modal.addEventListener('click',e=>{
- const startedOutside=startedOnBackdrop
- startedOnBackdrop=false
- if(e.detail>0&&startedOutside&&outsideGameDialog(e))cancel()
-})
+const resetBackdrop=closeOnBackdrop(modal,cancel)
 function errorPopup(e:unknown,retry?:()=>void){
  showError(e)
  if(!retry||!canRetry(e))return
@@ -4408,6 +4422,7 @@ function showImageGallery(k:string){
   if(mediaPath(game.node,choices[i])===initialPath&&trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus({preventScroll:true})
   else void preview(choices[i],true)
  },{once:true})
+ closeOnBackdrop(box,()=>box.close())
  document.body.append(box);box.showModal();void show()
 }
 let batch:Game[]=[]
