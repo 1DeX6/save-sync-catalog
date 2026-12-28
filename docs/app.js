@@ -3890,11 +3890,18 @@ function startCatalog() {
     function indexedSwitch(previous, s, c) {
         return !!s.ydMenu && s.ydMenu === previous.s.ydMenu || !!s.github && previous.s.files === s.files || !!s.remote && previous.s.remote === s.remote;
     }
+    function catalogTitle({ s, c, xml }) {
+        const savedTitle = findSaved(c)?.title;
+        if (savedTitle)
+            return savedTitle;
+        const name = folderMedia(c) ? t('Системы', 'Systems') : field(xml.documentElement, "provider > system") || (s.ia && !s.zip && norm(c.xml) === 'gamelist.zip' && s.archiveTitle) || (s.ydMenu ? leaf(s.start).replace(/\.zip$/i, '') : titleOf(c));
+        return titleMap[norm(name)] || name;
+    }
     async function enter(s, c, sig, focusPath) {
         el('#status').textContent = fromFiles(c) ? t('Собираем список игр…', 'Building game list…') : t('Читаем список игр…', 'Reading game list…');
         const data = await scan(s, c);
         sig.throwIfAborted();
-        const old = findSaved(c), name = folderMedia(c) ? t('Системы', 'Systems') : field(data.xml.documentElement, "provider > system") || (s.ia && !s.zip && norm(c.xml) === 'gamelist.zip' && s.archiveTitle) || (s.ydMenu ? leaf(s.start).replace(/\.zip$/i, '') : titleOf(c));
+        const old = findSaved(c);
         if (old && !s.incomplete) {
             await snapshot(old, data.games);
             sig.throwIfAborted();
@@ -3919,7 +3926,7 @@ function startCatalog() {
         else
             selected = new Set(data.games.filter(g => selected.has(g.path)).map(g => g.path));
         s.signal = fresh();
-        cur = { ...data, title: old?.title || titleMap[norm(name)] || name };
+        cur = { ...data, title: catalogTitle(data) };
         task = undefined;
         modal.close();
         catalog();
@@ -4193,7 +4200,7 @@ function startCatalog() {
                     }
                     await comparisonMetadata(data, sig);
                     s.requireComplete();
-                    return { ...data, title: label };
+                    return { ...data, title: catalogTitle(data) };
                 } };
         });
     }
@@ -4407,6 +4414,7 @@ function startCatalog() {
                 if (!Array.isArray(result)) {
                     // Both catalogues share the browsing lifetime, independent of the progress dialog.
                     result.s.signal = cat.s.signal;
+                    comparison.label = result.title;
                     comparison.peer = { cat: result };
                 }
                 comparisons.set(cat, comparison);
