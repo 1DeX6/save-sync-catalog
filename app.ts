@@ -3062,10 +3062,16 @@ async function scan(s:Source,c:Candidate){
 function indexedSwitch(previous:Catalog,s:Source,c:Candidate){
  return !!s.ydMenu&&s.ydMenu===previous.s.ydMenu||!!s.github&&previous.s.files===s.files||!!s.remote&&previous.s.remote===s.remote
 }
+function catalogTitle({s,c,xml}:{s:Source,c:Candidate,xml:Document}){
+ const savedTitle=findSaved(c)?.title
+ if(savedTitle)return savedTitle
+ const name=folderMedia(c)?t('Системы','Systems'):field(xml.documentElement, "provider > system")||(s.ia&&!s.zip&&norm(c.xml)==='gamelist.zip'&&s.archiveTitle)||(s.ydMenu?leaf(s.start).replace(/\.zip$/i,''):titleOf(c))
+ return titleMap[norm(name)]||name
+}
 async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  el('#status').textContent=fromFiles(c)?t('Собираем список игр…','Building game list…'):t('Читаем список игр…','Reading game list…')
  const data=await scan(s,c);sig.throwIfAborted()
- const old=findSaved(c),name=folderMedia(c)?t('Системы','Systems'):field(data.xml.documentElement, "provider > system")||(s.ia&&!s.zip&&norm(c.xml)==='gamelist.zip'&&s.archiveTitle)||(s.ydMenu?leaf(s.start).replace(/\.zip$/i,''):titleOf(c))
+ const old=findSaved(c)
  if(old&&!s.incomplete){await snapshot(old,data.games);sig.throwIfAborted()}
  const refresh=cur&&id(cur.c)===id(c)
  if(!cur)homeY=scrollY
@@ -3076,7 +3082,7 @@ async function enter(s:Source,c:Candidate,sig:AbortSignal,focusPath?:string){
  sort=read('order.'+id(c),'name')
  if(!refresh){selected.clear();if(!cur||!indexedSwitch(cur,s,c))history.pushState({catalog:true},'')}
  else selected=new Set(data.games.filter(g=>selected.has(g.path)).map(g=>g.path))
- s.signal=fresh();cur={...data,title:old?.title||titleMap[norm(name)]||name}
+ s.signal=fresh();cur={...data,title:catalogTitle(data)}
  task=undefined;modal.close();catalog();restoreView(view)
 }
 async function watch(){
@@ -3312,7 +3318,7 @@ function compareEntries(s:Source,paths:string[],base:string,title:string,kind:Co
    }
    await comparisonMetadata(data,sig)
    s.requireComplete()
-   return {...data,title:label}
+   return {...data,title:catalogTitle(data)}
   }}
  })
 }
@@ -3489,6 +3495,7 @@ function compareMenu(cat:Catalog){
    if(!Array.isArray(result)){
     // Both catalogues share the browsing lifetime, independent of the progress dialog.
     result.s.signal=cat.s.signal
+    comparison.label=result.title
     comparison.peer={cat:result}
    }
    comparisons.set(cat,comparison)
