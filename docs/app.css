@@ -397,22 +397,23 @@ dialog:has(#export-media){width:min(96vw,660px)}
 #pick-name,#send-lists{width:100%;margin-top:10px}
 .game-dialog #modal-title{margin-right:auto}
 .modal-head [data-a="share-bookmark"]{margin-left:auto}
-#app #bar button{min-height:50px;font-size:16px}
-#app #bar [data-a=pick-many]{min-width:50px;padding:8px}
+#app #bar button{min-height:max(44px, 1.45rem + 22px);font-size:16px;padding-block:8px}
+#app #bar [data-a=pick-many]{min-width:44px;padding:8px}
 #bar button .icon{width:24px;height:24px}
 #bar [data-a=clear] .icon{display:none}
 @media(max-width:700px){
  #bar:not(:empty){gap:6px;padding:5px 6px;bottom:calc(8px + env(safe-area-inset-bottom))}
  #app #bar b{min-width:0;padding-left:3px;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
  #bar #sum-rom{margin-top:3px;font-size:12px}
- #app #bar button{min-height:52px;font-size:15px;padding:6px 12px;gap:6px}
- #app #bar [data-a=pick-many]{width:52px;padding:6px}
+ #app #bar button{font-size:15px}
+ #app #bar button{padding:6px 12px;gap:6px}
+ #app #bar [data-a=pick-many]{width:44px;padding:6px}
  body:has(#bar:not(:empty)) #toast{bottom:calc(82px + env(safe-area-inset-bottom))}
 }
 @media(max-width:500px){
  #bar [data-a=clear] span{display:none}
  #bar [data-a=clear] .icon{display:block}
- #app #bar [data-a=clear]{width:52px;padding:6px}
+ #app #bar [data-a=clear]{width:44px;padding:6px}
 }
 @media(max-width:415px){
  #bar [data-a=download] .icon{display:none}
@@ -624,3 +625,4 @@ dialog[open]:has(.watch-progress){display:flex;flex-direction:column;width:min(9
 .catalog [data-a=new] b{background:var(--chip)}
 .catalog [data-a=new].active b{background:var(--btn);color:var(--strong)}
 @media(max-width:420px){.catalog .actions:has([data-a=new]) button{padding-inline:8px;font-size:14px}}
+@media(max-width:480px){#app #bar button{min-height:44px}}
