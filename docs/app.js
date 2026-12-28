@@ -4015,7 +4015,7 @@ function startCatalog() {
             case 'list': return { missing: t('Нет в списке', 'Not on the list'), found: t('Есть в списке', 'On the list') };
             case 'folder': return { missing: t('Нет на устройстве', 'Not on device'), found: t('Есть на устройстве', 'On device') };
             case 'zip': return { missing: t('Нет в архиве', 'Not in the archive'), found: t('Есть в архиве', 'In the archive') };
-            case 'book': return { missing: t('Нет во втором сборнике', 'Not in the second collection'), found: t('Есть в обоих', 'In both collections') };
+            case 'book': return { missing: t('Нет во втором', 'Not in the second collection'), found: t('Есть в обоих', 'In both collections') };
         }
     }
     function matchNames(kind) {
