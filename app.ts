@@ -3490,8 +3490,11 @@ function compareEntries(s:Source,paths:string[],base:string,title:string,kind:Co
  const files=kind==='zip'||kind==='folder'
  const inputs=files?paths.filter(p=>!isList(p)):paths
  const lists=fileLists(inputs,base)
- // For unfamiliar system names keep the combined view and offer each top-level directory.
- if(lists.length===1&&lists[0]===base+virtualList){
+ // A shared root list groups category folders, even when comparing physical ROMs.
+ // Keep separate choices for recognized systems and independent nested lists.
+ const sharedList=files&&paths.some(p=>isList(p)&&folder(p)===base)&&
+  !paths.some(p=>p.startsWith(base)&&isList(p)&&folder(p)!==base)
+ if(!sharedList&&lists.length===1&&lists[0]===base+virtualList){
   const roots=new Set<string>()
   for(const p of inputs){
    if(!p.startsWith(base)||!playable(p))continue
